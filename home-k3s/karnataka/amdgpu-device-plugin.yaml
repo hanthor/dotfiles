@@ -22,7 +22,7 @@ spec:
         - key: CriticalAddonsOnly
           operator: Exists
       containers:
-        - image: docker.io/rocm/k8s-device-plugin@sha256:e4df5dc9a7fa34e2344852256dcc5762171a6d68f1f9a34026ce26786ae335e2
+        - image: docker.io/rocm/k8s-device-plugin@sha256:fc22c67579af1e8c5b5ba52bd92b81d4ec92764d98391a95819e30681e0b8827
           name: amdgpu-dp-cntr
           securityContext:
             privileged: true
