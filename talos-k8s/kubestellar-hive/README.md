@@ -4,7 +4,7 @@ KubeStellar Hive contributor pod running on the Talos cluster, backed by Lemonad
 
 > **Postmortem:** See [cluster-fixes-2026-06.md](cluster-fixes-2026-06.md) for the June 2026 death-loop incident and all fixes applied.
 
-Uses the upstream `ghcr.io/kubestellar/hive-contributor` image (pre-built with goose + gh + scripts).
+Uses the upstream `ghcr.io/hivecommons/hive-contributor` image (pre-built with goose + gh + scripts).
 
 ## Setup
 

@@ -59,7 +59,7 @@ spec:
               value: "0"
             - name: CARGO_PROFILE_TEST_DEBUG
               value: "0"
-          image: ghcr.io/kubestellar/hive-contributor:latest
+          image: ghcr.io/hivecommons/hive-contributor:stable
           imagePullPolicy: Always
           livenessProbe:
             exec:
@@ -109,7 +109,7 @@ spec:
               value: "0"
             - name: CARGO_PROFILE_TEST_DEBUG
               value: "0"
-          image: ghcr.io/kubestellar/hive-contributor:latest
+          image: ghcr.io/hivecommons/hive-contributor:stable
           imagePullPolicy: Always
           name: watchdog
           resources:
@@ -214,7 +214,7 @@ spec:
               value: "0"
             - name: CARGO_PROFILE_TEST_DEBUG
               value: "0"
-          image: ghcr.io/kubestellar/hive-contributor:latest
+          image: ghcr.io/hivecommons/hive-contributor:stable
           imagePullPolicy: Always
           livenessProbe:
             exec:
@@ -266,7 +266,7 @@ spec:
               value: "0"
             - name: CARGO_PROFILE_TEST_DEBUG
               value: "0"
-          image: ghcr.io/kubestellar/hive-contributor:latest
+          image: ghcr.io/hivecommons/hive-contributor:stable
           imagePullPolicy: Always
           name: watchdog
           resources:
@@ -382,7 +382,7 @@ spec:
               value: "0"
             - name: CARGO_PROFILE_TEST_DEBUG
               value: "0"
-          image: ghcr.io/kubestellar/hive-contributor:latest
+          image: ghcr.io/hivecommons/hive-contributor:stable
           imagePullPolicy: Always
           livenessProbe:
             exec:
@@ -432,7 +432,7 @@ spec:
               value: "0"
             - name: CARGO_PROFILE_TEST_DEBUG
               value: "0"
-          image: ghcr.io/kubestellar/hive-contributor:latest
+          image: ghcr.io/hivecommons/hive-contributor:stable
           imagePullPolicy: Always
           name: watchdog
           resources:
