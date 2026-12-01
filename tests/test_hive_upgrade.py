@@ -272,7 +272,7 @@ def cluster(stub_env, tmp_path):
             "hive/hive": {"container": "hive", "image": OLD_SPOKE, "generation": 1, "annotations": {}},
             "hive-hub/hive-hub": {"container": "hub", "image": OLD_HUB, "generation": 1, "annotations": {}},
             "hive-contributors/claude-contributor": {"container": "contributor",
-                                                     "image": "ghcr.io/kubestellar/hive-contributor:latest@sha256:" + "c" * 64,
+                                                     "image": "ghcr.io/hivecommons/hive-contributor:stable@sha256:" + "c" * 64,
                                                      "generation": 1},
         },
         "branding": {"hive-reef": {"product_name": "REEF", "mark": "🪸"},

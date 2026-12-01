@@ -26,7 +26,7 @@ In this order. The first target is the canary.
 | 3 | `hive` (branded SCHOOL, school.tunaos.org; legacy alias hive.tunaos.org) | `hive` / `hive` | the same as reef |
 | 4 | `hive-hub` (hub.tunaos.org) | `hive-hub` / `hub` | Ready, and `GET /` through the Service returns 200 with the hub page |
 
-Spokes run `ghcr.io/hivecommons/hive:<tag>@<digest>` and the hub runs `ghcr.io/hivecommons/hive-hub:<tag>@<digest>`. The contributors in `hive-contributors` run `ghcr.io/kubestellar/hive-contributor:latest`. The script only reports on them and never changes them.
+Spokes run `ghcr.io/hivecommons/hive:<tag>@<digest>` and the hub runs `ghcr.io/hivecommons/hive-hub:<tag>@<digest>`. The contributors in `hive-contributors` run `ghcr.io/hivecommons/hive-contributor:stable`. The script only reports on them and never changes them.
 
 ## Why it works this way
 
