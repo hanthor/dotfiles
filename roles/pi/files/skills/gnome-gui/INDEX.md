@@ -5,7 +5,7 @@
 
 ## Core References
 
-- [COMPONENT-LIBRARY.md](COMPONENT-LIBRARY.md) — 42-widget catalog with
+- [COMPONENT-LIBRARY.md](COMPONENT-LIBRARY.md) — 36-widget catalog with
   Blueprint/XML examples
 - [INTENT-MAP.md](INTENT-MAP.md) — intent-to-pattern lookup with implementation
   examples

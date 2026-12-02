@@ -1,6 +1,6 @@
 ---
 name: gnome-gui
-description: Authoritative resource for building, auditing, and improving GNOME GTK4/libadwaita apps. Design tokens, 22 focused skills, a 42-widget component library, 47 mirrored HIG pages, and implementation maps. Use when building a GNOME app, adding GNOME GUI features, auditing HIG compliance, packaging for Flatpak/Flathub, or when the user mentions GTK, libadwaita, Adw, Blueprint, or GNOME HIG.
+description: Authoritative resource for building, auditing, and improving GNOME GTK4/libadwaita apps. Design tokens, 22 focused skills, a 36-widget component library, 47 mirrored HIG pages, and implementation maps. Use when building a GNOME app, adding GNOME GUI features, auditing HIG compliance, packaging for Flatpak/Flathub, or when the user mentions GTK, libadwaita, Adw, Blueprint, or GNOME HIG.
 ---
 
 # GNOME GUI — Router
