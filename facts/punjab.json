@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "host": "punjab",
-  "updated": "2026-12-02T00:11:07Z",
+  "updated": "2026-12-03T00:22:21Z",
   "groups": [
     "server"
   ],
@@ -24,9 +24,9 @@
     "memory_gb": 23.5
   },
   "virtualization": "kvm",
-  "uptime_days": 0.3,
+  "uptime_days": 1.3,
   "last_apply": {
-    "at": "2026-12-01T00:19:53Z",
+    "at": "2026-12-02T00:11:09Z",
     "ok": false
   }
 }
