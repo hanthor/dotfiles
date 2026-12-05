@@ -11,9 +11,9 @@ projectbluefin/dakota (+ dakota-iso for the ISO/e2e side):
 | Repo | Desktop | Junction | Installer flatpak |
 |---|---|---|---|
 | tuna-os/tromso | KDE Plasma (+ Aurora layer) | hanthor/kde-build-meta | org.tunaos.InstallerKde |
-| tuna-os/xfce-linux | XFCE Wayland (xfwl4) | gnome-build-meta (gnome-50) + freedesktop-sdk | org.tunaos.InstallerXfce |
+| tuna-os/brussels (was xfce-linux) | XFCE Wayland (xfwl4) | gnome-build-meta (gnome-50) + freedesktop-sdk | org.tunaos.InstallerXfce |
 | RazorfinOS-org/cosmic-build-meta | COSMIC (complete bst OS repo: signed ISOs, own cosmonaut-installer, track-sources; lacks multirunner + e2e) | freedesktop-sdk | cosmonaut-installer (native) |
-| zirconium-dev/zirconium-hawaii | Niri (CASD remote cache; **no AI-generated issues/PRs — maintainer preference**) | freedesktop-sdk | org.tunaos.InstallerNiri |
+| zirconium-dev/zirconium-hawaii | Niri (CASD remote cache; **no AI-generated issues/PRs — maintainer preference**) | freedesktop-sdk | none baked (no tuna-os remote or `org.tunaos.Installer*` on testing/edge/stable, checked 2026-12-05) |
 
 Canonical, fully-wired references: **tromso** and **xfce-linux** (as of
 2026-07-19; see each repo's `docs/ci-and-iso-pipeline.md`).
@@ -34,9 +34,17 @@ Canonical, fully-wired references: **tromso** and **xfce-linux** (as of
 3. **LUKS e2e** — `test-luks-install.yml` + `luks-*-qemu` recipes +
    `src/luks-unlock.py`; screenshots published to a `ci-screenshots` branch
    and PR comments.
-4. **Installer baking** — desktop-matching `org.tunaos.Installer*` from the
-   tuna-os OCI remote (`https://tunaos.org/flatpak/tuna-os.flatpakrepo`),
-   ISO-only (never OS images), fisherman symlinked to
+4. **Installer baking** — the desktop-matching `org.tunaos.Installer*`
+   (Ohio: `org.bootcinstaller.Installer`) is built into the ISO only (never
+   OS images) from its Flatpak OCI bundle
+   `ghcr.io/tuna-os/bootc-installer:<frontend>-x86_64`, pinned by manifest
+   digest (`INSTALLER_OCI_DIGEST`): a Debian `installer-flatpak` Containerfile
+   stage runs skopeo + `flatpak build-import-bundle --oci`, and
+   `install-flatpaks.sh` installs from a temporary `file://` remote it then
+   deletes. **Never use the tuna-os Flatpak remote** (tunaos.org/flatpak):
+   the owner retired it for all consumers; the installers are not FlatPark
+   material either (they manage the host). Bump the digest on purpose with
+   `skopeo inspect`. Fisherman symlinked to
    `/usr/local/bin/fisherman`, shared `org.tunaos.Installer.install` polkit
    action + liveuser rule. Contract: `INSTALLER-FRONTENDS.md` in the
    tuna-os workspace.
