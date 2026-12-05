@@ -131,6 +131,35 @@ Verify with `just doctor` on the new host — should be all green and report
 
 ---
 
+## I am retiring a machine — how do I remove it from the fleet?
+
+Removal is the reverse of onboarding, and it is manual: nothing in the repo
+deletes a machine for you. The order matters because every other host rebuilds
+`authorized_keys` from the Bitwarden items on its next secrets-enabled apply
+(see [ssh_keys](roles/ssh_keys.md)).
+
+```bash
+# 1. Remove the machine from the repo, then commit and push (review as usual).
+#    Delete its entry in inventory.yml and its host_vars/<name>.yml.
+
+# 2. In Bitwarden, delete the SSH item named james@<name>. Until it is gone,
+#    other hosts keep authorizing the retired machine's key.
+
+# 3. Remove the node from the tailnet in the Tailscale admin console.
+
+# 4. On each remaining host, run a full apply so authorized_keys is rewritten
+#    without the retired key (the no-secrets timer skips ssh_keys):
+dots-apply
+```
+
+If the machine is only powered down, not retired (bihar and karnataka are the
+current examples), do **not** follow this procedure: keep its inventory entry,
+`host_vars` and Bitwarden items so it can rejoin. See
+[Operational readiness](operational-readiness.md) for recovery from total
+machine loss.
+
+---
+
 ## I added a flatpak / brew package — how do I roll it out?
 
 Edit the package list — `system_flatpaks` in `roles/flatpak/vars/main.yml`,

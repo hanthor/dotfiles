@@ -10,6 +10,7 @@
 - [Onboarding a New Machine](onboarding.md)
 - [QR Secret Onboarding](qr-onboarding.md)
 - [Operational Runbook](runbook.md)
+- [Operational Readiness](operational-readiness.md)
 - [Bots, Agents & Guardrails](automation.md)
 - [Utility Scripts](scripts.md)
 
