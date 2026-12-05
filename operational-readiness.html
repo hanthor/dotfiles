@@ -1,0 +1,345 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Operational Readiness - Infrastructure Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="James Reilly&#x27;s personal fleet (Ansible dotfiles) and the TunaOS infrastructure it administers">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon.svg">
+        <link rel="shortcut icon" href="favicon.png">
+        <link rel="stylesheet" href="css/variables.css">
+        <link rel="stylesheet" href="css/general.css">
+        <link rel="stylesheet" href="css/chrome.css">
+        <link rel="stylesheet" href="css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" href="highlight.css">
+        <link rel="stylesheet" href="tomorrow-night.css">
+        <link rel="stylesheet" href="ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root to javascript -->
+        <script>
+            var path_to_root = "";
+            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc.js"></script>
+    </head>
+    <body>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                var theme = localStorage.getItem('mdbook-theme');
+                var sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            var theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            var sidebar = null;
+            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+            }
+            sidebar_toggle.checked = sidebar === 'visible';
+            html.classList.remove('sidebar-visible');
+            html.classList.add("sidebar-" + sidebar);
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Infrastructure Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles" title="Git repository" aria-label="Git repository">
+                            <i id="git-repository-button" class="fa fa-github"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles/edit/master/src/operational-readiness.md" title="Suggest an edit" aria-label="Suggest an edit">
+                            <i id="git-edit-button" class="fa fa-edit"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <h1 id="fleet-operational-readiness"><a class="header" href="#fleet-operational-readiness">Fleet Operational Readiness</a></h1>
+<p><strong>Status</strong>: Planning phase<br />
+<strong>Updated</strong>: October 2026<br />
+<strong>Horizon</strong>: Pre-scaled operations</p>
+<p>This document outlines operational procedures, failure modes, disaster recovery, and scaling strategy for the dotfiles fleet.</p>
+<h2 id="overview"><a class="header" href="#overview">Overview</a></h2>
+<p>The dotfiles fleet consists of 14+ machines across desktop, server, VPS, and test environments, managed by Ansible with centralized configuration in git and secrets in Bitwarden. Non-laptop machines apply changes from a daily systemd user timer (<code>dotfiles-update.timer</code>); laptops run <code>dotfiles-update.service</code> on login instead of a timer.</p>
+<p><strong>RTO/RPO targets</strong> (provisional):</p>
+<ul>
+<li>Desktop machines: RTO 4 hours (manual reimaging), RPO 1 day (daily sync)</li>
+<li>Server/cluster: RTO 2 hours (orchestrated failover), RPO 15 min (distributed state)</li>
+</ul>
+<h2 id="common-operations"><a class="header" href="#common-operations">Common Operations</a></h2>
+<h3 id="add-a-new-machine"><a class="header" href="#add-a-new-machine">Add a New Machine</a></h3>
+<ol>
+<li>Register the machine and bootstrap it. <code>just add-machine &lt;name&gt; [desktop|server|vps]</code> adds the inventory entry and <code>host_vars/&lt;name&gt;.yml</code>, pushes them, then runs <code>bootstrap.sh</code> on the host over SSH. Use it when the host is already reachable by SSH.</li>
+<li>For a fresh install that is not yet reachable, run <code>just onboard &lt;name&gt; [desktop|server|vps]</code> instead. It registers and pushes the machine, then prints the <code>bootstrap.sh</code> command to run on the new host.</li>
+<li>On the new machine, run <code>just apply</code> to apply the full configuration, then <code>just doctor</code> to verify it is healthy.</li>
+</ol>
+<p><strong>Expected time</strong>: 20 minutes (automated bootstrap included)</p>
+<h3 id="rotate-bitwarden-credentials"><a class="header" href="#rotate-bitwarden-credentials">Rotate Bitwarden Credentials</a></h3>
+<ol>
+<li>Rotate the credentials in Bitwarden itself (master password or API key, as appropriate). No repository file stores the token.</li>
+<li>On each machine, unlock with <code>bw unlock</code>; the <code>bitwarden</code> role resolves the session from <code>BW_SESSION</code>, then <code>/tmp/bw_session</code>, then an interactive unlock (see <a href="bitwarden.html">Secrets with Bitwarden</a>).</li>
+<li>Dry-run to confirm secrets resolve: <code>just check</code> (a local <code>--check --diff</code> run, no host argument).</li>
+<li>Apply: <code>just apply</code> on a single machine, or <code>just apply-all</code> to apply to every online fleet machine.</li>
+</ol>
+<p><strong>Frequency</strong>: Quarterly or after security incident<br />
+<strong>Expected time</strong>: 15 minutes</p>
+<h3 id="retire-a-machine"><a class="header" href="#retire-a-machine">Retire a Machine</a></h3>
+<ol>
+<li>Comment out entry in <code>inventory.yml</code></li>
+<li>Remove <code>host_vars/&lt;name&gt;.yml</code></li>
+<li>Remove from Tailscale admin console</li>
+<li>Power down machine (do not destroy hardware yet for 30 days)</li>
+</ol>
+<p><strong>Verification</strong>: Machine no longer appears in <code>ansible-inventory</code></p>
+<h3 id="recover-from-failed-auto-update"><a class="header" href="#recover-from-failed-auto-update">Recover from Failed Auto-Update</a></h3>
+<p>If a machine fails daily sync:</p>
+<ol>
+<li>SSH to machine: <code>ssh &lt;name&gt;</code></li>
+<li>Check the update unit: <code>systemctl --user status dotfiles-update.timer</code> (laptops have no timer; check <code>dotfiles-update.service</code>)</li>
+<li>Trigger manual apply: <code>just apply-nosecrets</code></li>
+<li>Check for git merge conflicts: <code>cd ~/.local/share/dotfiles &amp;&amp; git status</code></li>
+<li>If conflicts exist, resolve manually in <code>host_vars/&lt;name&gt;.yml</code> then <code>git pull</code></li>
+</ol>
+<p><strong>Recovery time</strong>: 5 minutes (usually just a git pull)</p>
+<h2 id="failure-modes"><a class="header" href="#failure-modes">Failure Modes</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>Failure</th><th>Detection</th><th>Recovery</th></tr></thead><tbody>
+<tr><td><strong>Machine offline</strong></td><td>Ansible host unreachable</td><td>SSH to machine, check network; if unrecoverable, re-bootstrap</td></tr>
+<tr><td><strong>Bitwarden down</strong></td><td>Secret resolution fails on apply</td><td>Retry on next scheduled update (daily timer, or next login on laptops); run <code>just apply</code> after <code>bw unlock</code> if urgent</td></tr>
+<tr><td><strong>Git repository unavailable</strong></td><td>Clone/pull fails</td><td>Machine continues with cached config; retry on next scheduled update (DNS/network usually recovers in &lt;10 min)</td></tr>
+<tr><td><strong>SSH key compromised</strong></td><td>Detected by audit</td><td>Regenerate key, update <code>authorized_keys</code> on all machines, audit git signing keys</td></tr>
+<tr><td><strong>Secrets leaked to git</strong></td><td>Pre-commit hook catches; never committed by design</td><td>N/A — design prevents this</td></tr>
+<tr><td><strong>Cluster node failure</strong> (Talos)</td><td>Kubernetes node status</td><td>Automated failover; if persistent, reimage node via <code>talosctl</code></td></tr>
+</tbody></table>
+</div>
+<h2 id="disaster-recovery"><a class="header" href="#disaster-recovery">Disaster Recovery</a></h2>
+<h3 id="total-machine-loss-hardware-failure"><a class="header" href="#total-machine-loss-hardware-failure">Total Machine Loss (Hardware Failure)</a></h3>
+<ol>
+<li>Identify replacement hardware or cloud instance</li>
+<li>Create new <code>host_vars/&lt;name&gt;.yml</code> for the replacement</li>
+<li>Run <code>just add-machine &lt;replacement-name&gt;</code> if the host is reachable over SSH, or <code>just onboard &lt;replacement-name&gt;</code> and then the printed <code>bootstrap.sh</code> command on fresh hardware (same logical name, new hardware)</li>
+<li>Machine re-joins fleet with same Tailscale identity (rotated keys, same node ID)</li>
+<li>Services resume from last synced state (1-day RPO for desktops, 15-min for servers)</li>
+</ol>
+<p><strong>Time to recovery</strong>: 30 minutes + application startup time</p>
+<h3 id="talos-cluster-node-loss"><a class="header" href="#talos-cluster-node-loss">Talos Cluster Node Loss</a></h3>
+<ol>
+<li>Mark node as drained: <code>kubectl drain &lt;node&gt;</code></li>
+<li>Reimage node: <code>talosctl reset &lt;node&gt;</code></li>
+<li>Rejoin cluster: <code>talosctl apply-config -n &lt;node&gt; --file controlplane.yaml</code></li>
+<li>Verify node rejoined: <code>kubectl get nodes</code></li>
+</ol>
+<p><strong>Time to recovery</strong>: 10 minutes</p>
+<h3 id="total-cluster-loss"><a class="header" href="#total-cluster-loss">Total Cluster Loss</a></h3>
+<p>Not currently addressed. Clusters are rebuilt from infrastructure-as-code (Talos patches, deployments in git), but persistent volumes require separate backup.</p>
+<p><strong>Action items</strong>: Define backup strategy for etcd and persistent volumes (outside current scope).</p>
+<h2 id="scaling-strategy"><a class="header" href="#scaling-strategy">Scaling Strategy</a></h2>
+<h3 id="machines--20"><a class="header" href="#machines--20">Machines &lt; 20</a></h3>
+<p>Current model is sustainable. All machines apply daily; no coordination needed. Bitwarden unlocked once per administrator per day.</p>
+<h3 id="machines-2050"><a class="header" href="#machines-2050">Machines 20–50</a></h3>
+<p>Projected state: Cost/complexity still manageable.<br />
+<strong>Action items</strong>:</p>
+<ul>
+<li>Distribute daily apply times to avoid thundering herd (the timer already adds a 30 minute randomized delay)</li>
+<li>Consider adding a batched apply recipe for staged rollouts (none exists today; <code>just apply-all</code> applies to every online host in parallel)</li>
+<li>Monitor Bitwarden API rate limits (currently unused)</li>
+</ul>
+<h3 id="machines--50"><a class="header" href="#machines--50">Machines &gt; 50</a></h3>
+<p>Requires architectural change (not in current scope):</p>
+<ul>
+<li>Centralized state server (e.g., Vault instead of Bitwarden)</li>
+<li>Event-driven apply (git webhook → targeted machines)</li>
+<li>Observability layer (currently none)</li>
+</ul>
+<h2 id="testing-and-validation"><a class="header" href="#testing-and-validation">Testing and Validation</a></h2>
+<h3 id="pre-deployment-checklist"><a class="header" href="#pre-deployment-checklist">Pre-Deployment Checklist</a></h3>
+<ul>
+<li><input disabled="" type="checkbox"/>
+Changes tested on <code>vm</code> machine first (VM group)</li>
+<li><input disabled="" type="checkbox"/>
+No secrets in git: <code>git diff --cached | grep -i secret</code></li>
+<li><input disabled="" type="checkbox"/>
+Lint passes: <code>ansible-lint</code></li>
+<li><input disabled="" type="checkbox"/>
+All machines in <code>inventory.yml</code> have corresponding <code>host_vars</code></li>
+<li><input disabled="" type="checkbox"/>
+SSH keys present for all new machines</li>
+</ul>
+<h3 id="annual-disaster-recovery-drill"><a class="header" href="#annual-disaster-recovery-drill">Annual Disaster Recovery Drill</a></h3>
+<ul>
+<li><input disabled="" type="checkbox"/>
+Reimage one desktop machine from scratch</li>
+<li><input disabled="" type="checkbox"/>
+Verify Talos cluster node can rejoin</li>
+<li><input disabled="" type="checkbox"/>
+Measure actual RTO and compare against targets</li>
+</ul>
+<h2 id="known-limitations"><a class="header" href="#known-limitations">Known Limitations</a></h2>
+<ol>
+<li><strong>Single Bitwarden vault</strong> — no redundancy. If vault is inaccessible, no new secrets can be resolved (existing cached credentials continue to work for ~24 hours).</li>
+<li><strong>Centralized git control</strong> — all machines pull from one repository. If repo is unavailable, machines continue with cached config until next sync succeeds.</li>
+<li><strong>No cross-region</strong> — all machines are on one Tailscale network and in same cloud regions. No active-active failover.</li>
+<li><strong>Test fleet not automated</strong> — <code>test_fleet</code> machines are manual-apply only, not on auto-update timer.</li>
+</ol>
+<h2 id="next-steps"><a class="header" href="#next-steps">Next Steps</a></h2>
+<ol>
+<li><strong>Validate RTO/RPO</strong> — run annual drill and measure actual times</li>
+<li><strong>Document cluster recovery</strong> — add procedures for Talos/Kubernetes emergencies</li>
+<li><strong>Backup strategy</strong> — design and test etcd/persistent volume backups</li>
+<li><strong>Scaling model</strong> — decide on 20–50 machine architecture before reaching that scale</li>
+</ol>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="runbook.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="automation.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="runbook.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="automation.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr.min.js"></script>
+        <script src="mark.min.js"></script>
+        <script src="searcher.js"></script>
+
+        <script src="clipboard.min.js"></script>
+        <script src="highlight.js"></script>
+        <script src="book.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+    </div>
+    </body>
+</html>
