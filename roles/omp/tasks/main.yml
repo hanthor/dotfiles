@@ -109,7 +109,7 @@
 
 # ccleft has no tags; pinned to a main commit, bumped by Renovate (git-refs).
 - name: Install ccleft (provider quota-remaining probe)
-  ansible.builtin.command: go install github.com/tuna-os/ccleft/cmd/ccleft@7f02a66a25f90a65300364a3cbe4e43295101a9f
+  ansible.builtin.command: go install github.com/tuna-os/ccleft/cmd/ccleft@e72934eb9b7491185ff9ccb0806988dd09be6dc6
   environment:
     PATH: "{{ ansible_facts['env']['HOME'] }}/.local/bin:/home/linuxbrew/.linuxbrew/bin:{{ ansible_env_path }}"
   args:
