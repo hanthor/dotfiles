@@ -16,6 +16,11 @@
 #   4. On any failed check, restores compose + state and recreates the old stack.
 # Never uses :v6-latest: pins stay digest-exact (see RUNBOOK, 2026-11-18 incident).
 #
+# Pins: a file $H/pin/<service> (e.g. pin/school) holds that service on whatever
+#   image and binary it runs now: the repin leaves its compose block alone, and the
+#   binary/dashboard retention never deletes a file the compose still mounts. The
+#   file's first line says why (and who to ask). Remove the file to release the pin;
+#   the next run then upgrades the service with the rest of the fleet.
 # Env: DRY_RUN=1 (plan only), TAG=v6.x.y (force a tag, ignores soak), SOAK_H=12,
 #      WATCH_MIN=6 (post-upgrade watch window), CHECK=1 (print target and exit),
 #      PRUNE=1 (only remove old hive images; with DRY_RUN=1, just list them).
@@ -56,6 +61,15 @@ podman inspect -f '{{.State.Running}}' hives-school-1 2>/dev/null | grep -q true
   || { log "hives are not running on $HOST (standby), skipping"; exit 0; }
 
 [ "${PRUNE:-0}" = 1 ] && { prune_images; exit 0; }
+
+# Pinned services: their compose blocks are skipped by the repin below.
+PINNED=""; PIN_SKIP=()
+for f in $H/pin/*; do
+  [ -f "$f" ] || continue
+  s=$(basename "$f"); PINNED="$PINNED $s"
+  PIN_SKIP+=(-e "/^  $s:\$/,/^  [a-z][a-z0-9_-]*:\$/b")
+done
+[ -n "$PINNED" ] && log "pinned (left on their current image/binary):$PINNED"
 
 cur=$(grep -oE 'hive-[0-9]+\.[0-9]+\.[0-9]+-amd64' $COMPOSE | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
 [ -n "$cur" ] || { log "cannot read the running version from $COMPOSE"; exit 1; }
@@ -105,7 +119,7 @@ for s in $SPOKES; do before[$s]=$(api hives-$s-1 /api/status | jq '[.agents[]|se
 log "backing up state to $BK (agents before: $(for s in $SPOKES; do printf '%s=%s ' $s ${before[$s]}; done))"
 for d in hub $SPOKES; do rsync -a --exclude=/data/home --exclude=/data/*/node_modules $HIVES/$d/ $BK/$d/ 2>/dev/null; done
 
-sed -E -i \
+sed -E -i "${PIN_SKIP[@]}" \
   -e "s#(ghcr.io/hivecommons/hive)@sha256:[0-9a-f]{64}#\1@$dig_hive#" \
   -e "s#(ghcr.io/hivecommons/hive-hub)@sha256:[0-9a-f]{64}#\1@$dig_hub#" \
   -e "s#bin/hive-hub-[0-9.]+-amd64#bin/hive-hub-$ver-amd64#" \
@@ -152,7 +166,9 @@ printf '{"version":"%s","tag":"%s","hive":"%s","hub":"%s","at":"%s","previous":"
 log "upgraded $cur -> $ver ($checks health passes)"; notify "hive-upgrade: hives now on $ver (was $cur)"
 # retention: last 3 backups; binaries other than current + previous
 ls -1dt $H/upgrade-backups/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf
+# Never delete a file the compose still mounts (a pinned service's binary).
+inuse=$(grep -oE 'hives-host/bin/[^: "]+' $COMPOSE | sed 's#.*/bin/##' | sort -u)
 for pat in 'hive-[0-9]*.[0-9]*.[0-9]*-amd64' 'hive-hub-[0-9]*.[0-9]*.[0-9]*-amd64' 'dashboard-[0-9]*.[0-9]*.[0-9]*.html'; do
-  ls -1t $BIN/$pat 2>/dev/null | grep -v -E "$ver|$cur" | tail -n +2 | xargs -r rm -f
+  ls -1t $BIN/$pat 2>/dev/null | grep -v -E "$ver|$cur" | grep -v -x -F -f <(printf '%s\n' $inuse | sed "s#^#$BIN/#") | tail -n +2 | xargs -r rm -f
 done
 prune_images
