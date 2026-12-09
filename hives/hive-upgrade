@@ -1,0 +1,174 @@
+#!/bin/bash
+# hive-upgrade: daily, soaked, canaried upgrade of the tuna-os hives to the newest
+# upstream v6 release (2026-12-07). Replaces the manual "Upgrade the hive binary"
+# procedure in RUNBOOK.md. Runs as root from hive-upgrade.timer on the ACTIVE host.
+#
+# What it does
+#   1. Picks the newest non-draft, non-prerelease v6.x.y release that is at least
+#      SOAK_H hours old and newer than what is running (upstream cuts a release every
+#      ~30 min; the soak keeps us off the freshest, least-exercised ones).
+#   2. Pulls hive + hive-hub at that tag, checks they carry every CLI we rely on,
+#      and extracts the stock binaries/dashboard into /var/srv/hives-host/bin (the base
+#      compose layers still mount fork binaries by target path, so the host layer keeps
+#      overriding them with binaries taken from the pinned image).
+#   3. Backs up compose + hive state, rewrites the digest pins and mount paths in
+#      compose.<host>.yaml, recreates the stack, and watches it for a few minutes.
+#   4. On any failed check, restores compose + state and recreates the old stack.
+# Never uses :v6-latest: pins stay digest-exact (see RUNBOOK, 2026-11-18 incident).
+#
+# Pins: a file $H/pin/<service> (e.g. pin/school) holds that service on whatever
+#   image and binary it runs now: the repin leaves its compose block alone, and the
+#   binary/dashboard retention never deletes a file the compose still mounts. The
+#   file's first line says why (and who to ask). Remove the file to release the pin;
+#   the next run then upgrades the service with the rest of the fleet.
+# Env: DRY_RUN=1 (plan only), TAG=v6.x.y (force a tag, ignores soak), SOAK_H=12,
+#      WATCH_MIN=6 (post-upgrade watch window), CHECK=1 (print target and exit),
+#      PRUNE=1 (only remove old hive images; with DRY_RUN=1, just list them).
+set -uo pipefail
+H=/var/srv/hives-host; HIVES=/var/srv/hives; BIN=$H/bin
+HOST=$(hostname -s); COMPOSE=$H/compose.$HOST.yaml
+SOAK_H=${SOAK_H:-12}; WATCH_MIN=${WATCH_MIN:-6}; DRY_RUN=${DRY_RUN:-0}; TAG=${TAG:-}; CHECK=${CHECK:-0}
+SPOKES="school reef hanthor"
+REPO=hivecommons/hive
+
+log()    { logger -t hive-upgrade -- "$*"; echo "hive-upgrade: $*"; }
+NTFY_TOPIC=$(sed -nE 's/^NTFY_TOPIC="?([^"]*)"?$/\1/p' $HIVES/.env 2>/dev/null | head -1)
+notify() { [ -n "$NTFY_TOPIC" ] && curl -fsS -m 10 -d "$*" "https://ntfy.sh/$NTFY_TOPIC" >/dev/null 2>&1 || true; }
+TOKEN=$(sed -nE 's/^HIVE_DASHBOARD_TOKEN="?([^"]*)"?$/\1/p' $HIVES/.env | head -1)
+api() { podman exec "$1" curl -sS -m 30 -H "X-Hive-Internal: $TOKEN" "http://127.0.0.1:3002$2"; }
+
+# Remove hive/hive-hub images other than the ones pinned now and the previous version
+# (pins from the newest backup, for rollback). Other images on the host are not ours.
+prune_images() {
+  local last keep="" ref id n=0
+  last=$(ls -1dt $H/upgrade-backups/*/ 2>/dev/null | head -1)
+  [ -n "$last" ] || { log "prune: no backup to name the previous version, skipping"; return 0; }
+  for ref in $(grep -ohE 'ghcr.io/hivecommons/hive(-hub)?@sha256:[0-9a-f]{64}' $COMPOSE ${last}compose.yaml | sort -u); do
+    id=$(podman image inspect -f '{{.Id}}' $ref 2>/dev/null) && keep="$keep $id"
+  done
+  [ -n "$keep" ] || { log "prune: could not resolve the pinned images, skipping"; return 0; }
+  for id in $(podman images --no-trunc --format '{{.Repository}} {{.ID}}' \
+      | awk '$1=="ghcr.io/hivecommons/hive" || $1=="ghcr.io/hivecommons/hive-hub" {sub(/^sha256:/,"",$2); print $2}' | sort -u); do
+    case " $keep " in *" $id "*) continue ;; esac
+    if [ "$DRY_RUN" = 1 ]; then log "prune: would remove ${id:0:12}"; else podman rmi $id >/dev/null 2>&1 && n=$((n+1)); fi
+  done
+  log "prune: removed $n old hive images"
+}
+
+exec 9>/run/hive-upgrade.lock; flock -n 9 || { log "another run holds the lock"; exit 0; }
+[ -e $H/maintenance ] && { log "maintenance file present, skipping"; exit 0; }
+podman inspect -f '{{.State.Running}}' hives-school-1 2>/dev/null | grep -q true \
+  || { log "hives are not running on $HOST (standby), skipping"; exit 0; }
+
+[ "${PRUNE:-0}" = 1 ] && { prune_images; exit 0; }
+
+# Pinned services: their compose blocks are skipped by the repin below.
+PINNED=""; PIN_SKIP=()
+for f in $H/pin/*; do
+  [ -f "$f" ] || continue
+  s=$(basename "$f"); PINNED="$PINNED $s"
+  PIN_SKIP+=(-e "/^  $s:\$/,/^  [a-z][a-z0-9_-]*:\$/b")
+done
+[ -n "$PINNED" ] && log "pinned (left on their current image/binary):$PINNED"
+
+cur=$(grep -oE 'hive-[0-9]+\.[0-9]+\.[0-9]+-amd64' $COMPOSE | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+[ -n "$cur" ] || { log "cannot read the running version from $COMPOSE"; exit 1; }
+
+# ---- 1. pick the target -------------------------------------------------------
+if [ -z "$TAG" ]; then
+  rel=$(curl -fsS -m 30 "https://api.github.com/repos/$REPO/releases?per_page=100") \
+    || { log "release list fetch failed"; exit 1; }
+  now=$(date +%s)
+  TAG=$(jq -r --argjson now "$now" --argjson soak "$SOAK_H" '
+      [.[] | select(.draft==false and .prerelease==false and (.tag_name|test("^v6\\.[0-9]+\\.[0-9]+$")))
+           | select(($now - (.published_at|fromdateiso8601)) >= ($soak*3600)) | .tag_name] | .[]' <<<"$rel" \
+    | sort -V | tail -1)
+  [ -n "$TAG" ] || { log "no v6 release older than ${SOAK_H}h found"; exit 0; }
+fi
+ver=${TAG#v}
+if [ "$(printf '%s\n%s\n' "$cur" "$ver" | sort -V | tail -1)" = "$cur" ]; then
+  log "running $cur, target $ver is not newer: nothing to do"; exit 0
+fi
+log "running $cur, target $ver"
+[ "$CHECK" = 1 ] && exit 0
+
+# ---- 2. pull + gate the candidate --------------------------------------------
+if [ "$DRY_RUN" = 1 ]; then log "DRY_RUN: would pull $TAG, back up, repin, recreate, watch ${WATCH_MIN}m"; exit 0; fi
+for r in hive hive-hub; do podman pull -q ghcr.io/hivecommons/$r:$TAG >/dev/null || { log "pull of $r:$TAG failed"; exit 1; }; done
+dig_hive=$(podman images --digests --format '{{.Digest}}' ghcr.io/hivecommons/hive:$TAG | head -1)
+dig_hub=$(podman images --digests --format '{{.Digest}}' ghcr.io/hivecommons/hive-hub:$TAG | head -1)
+[[ $dig_hive == sha256:* && $dig_hub == sha256:* ]] || { log "could not resolve digests for $TAG"; exit 1; }
+need=$(podman run --rm --entrypoint sh ghcr.io/hivecommons/hive@$dig_hive -c \
+  'for b in hive pi omp opencode muse claude codex goose; do command -v $b >/dev/null || echo "$b "; done')
+[ -z "$need" ] || { log "candidate $TAG is missing: $need; refusing"; notify "hive-upgrade: $TAG skipped, image lacks: $need"; exit 1; }
+
+mkdir -p $BIN
+for pair in "hive:hive-$ver-amd64" "hive-hub:hive-hub-$ver-amd64"; do
+  img=${pair%%:*}; out=${pair#*:}; dig=$dig_hive; [ "$img" = hive-hub ] && dig=$dig_hub
+  c=$(podman create ghcr.io/hivecommons/$img@$dig) && podman cp $c:/usr/local/bin/hive $BIN/$out && podman rm $c >/dev/null
+  chmod 755 $BIN/$out; chcon -t container_file_t $BIN/$out 2>/dev/null
+done
+c=$(podman create ghcr.io/hivecommons/hive@$dig_hive) && podman cp $c:/opt/hive/proxy/public/index.html $BIN/dashboard-$ver.html && podman rm $c >/dev/null
+chmod 644 $BIN/dashboard-$ver.html; chcon -t container_file_t $BIN/dashboard-$ver.html 2>/dev/null
+
+# ---- 3. backup, repin, recreate ----------------------------------------------
+ts=$(date -u +%Y%m%d-%H%M%S); BK=$H/upgrade-backups/$ts-$cur
+mkdir -p $BK; chmod 700 $BK; cp -p $COMPOSE $BK/compose.yaml
+declare -A before
+for s in $SPOKES; do before[$s]=$(api hives-$s-1 /api/status | jq '[.agents[]|select(.enabled!=false)]|length' 2>/dev/null || echo 0); done
+log "backing up state to $BK (agents before: $(for s in $SPOKES; do printf '%s=%s ' $s ${before[$s]}; done))"
+for d in hub $SPOKES; do rsync -a --exclude=/data/home --exclude=/data/*/node_modules $HIVES/$d/ $BK/$d/ 2>/dev/null; done
+
+sed -E -i "${PIN_SKIP[@]}" \
+  -e "s#(ghcr.io/hivecommons/hive)@sha256:[0-9a-f]{64}#\1@$dig_hive#" \
+  -e "s#(ghcr.io/hivecommons/hive-hub)@sha256:[0-9a-f]{64}#\1@$dig_hub#" \
+  -e "s#bin/hive-hub-[0-9.]+-amd64#bin/hive-hub-$ver-amd64#" \
+  -e "s#bin/hive-[0-9]+\.[0-9]+\.[0-9]+-amd64#bin/hive-$ver-amd64#" \
+  -e "s#bin/dashboard-[0-9]+\.[0-9]+\.[0-9]+\.html#bin/dashboard-$ver.html#" $COMPOSE
+chcon -t container_file_t $COMPOSE 2>/dev/null
+$H/hives config -q >/dev/null 2>&1 || { log "new compose does not validate"; cp -p $BK/compose.yaml $COMPOSE; exit 1; }
+
+rollback() { # <reason>
+  log "ROLLBACK to $cur: $1"; notify "hive-upgrade: $ver failed ($1); rolling back to $cur"
+  $H/hives stop >/dev/null 2>&1
+  cp -p $BK/compose.yaml $COMPOSE; chcon -t container_file_t $COMPOSE 2>/dev/null
+  for d in hub $SPOKES; do [ -d $BK/$d ] && rsync -a --delete --exclude=/data/home $BK/$d/ $HIVES/$d/ 2>/dev/null; done
+  $H/hives up -d >/dev/null 2>&1; sleep 60
+  log "rolled back; stack state: $(podman ps --format '{{.Names}}={{.Status}}' | grep hives- | tr '\n' ' ')"
+  exit 1
+}
+
+log "recreating the stack on $ver ($dig_hive)"
+$H/hives up -d >/dev/null 2>&1 || rollback "compose up failed"
+
+# ---- 4. watch ---------------------------------------------------------------
+checks=0; deadline=$(( $(date +%s) + WATCH_MIN*60 )); start_iso=$(date -u +%Y-%m-%dT%H:%M:%S)
+sleep 90
+while [ "$(date +%s)" -lt "$deadline" ]; do
+  for c in hub $SPOKES; do
+    podman inspect -f '{{.State.Running}} {{.RestartCount}}' hives-$c-1 2>/dev/null | grep -q '^true 0$' || rollback "hives-$c-1 is not up cleanly"
+  done
+  # One boot-time "failed to write token cache" WARN is benign (the hub container has no
+  # /var/run/hive-metrics; seen on every v6.9x boot). Repeats mean the 2026-11-18 failure.
+  [ "$(podman logs --since "$start_iso" hives-hub-1 2>&1 | grep -a -c -i 'failed to write token cache')" -ge 3 ] && rollback "hub: repeated token cache write failures"
+  for s in $SPOKES; do
+    n=$(api hives-$s-1 /api/status | jq '[.agents[]|select(.enabled!=false)]|length' 2>/dev/null || echo 0)
+    [ "${n:-0}" -ge "${before[$s]:-0}" ] && [ "${n:-0}" -gt 0 ] || rollback "$s reports $n agents (was ${before[$s]})"
+    podman exec hives-$s-1 sh -c 'test -r /run/kiro/api-key && test -x /usr/local/sbin/pi && /usr/local/sbin/pi --version >/dev/null 2>&1' \
+      || rollback "$s lost the pi/Kiro wiring"
+  done
+  checks=$((checks+1)); sleep 45
+done
+[ "$checks" -ge 3 ] || rollback "only $checks health passes in the watch window"
+
+# ---- 5. keep it ---------------------------------------------------------------
+printf '{"version":"%s","tag":"%s","hive":"%s","hub":"%s","at":"%s","previous":"%s"}\n' "$ver" "$TAG" "$dig_hive" "$dig_hub" "$(date -u +%FT%TZ)" "$cur" > $H/upgrade-state.json
+log "upgraded $cur -> $ver ($checks health passes)"; notify "hive-upgrade: hives now on $ver (was $cur)"
+# retention: last 3 backups; binaries other than current + previous
+ls -1dt $H/upgrade-backups/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf
+# Never delete a file the compose still mounts (a pinned service's binary).
+inuse=$(grep -oE 'hives-host/bin/[^: "]+' $COMPOSE | sed 's#.*/bin/##' | sort -u)
+for pat in 'hive-[0-9]*.[0-9]*.[0-9]*-amd64' 'hive-hub-[0-9]*.[0-9]*.[0-9]*-amd64' 'dashboard-[0-9]*.[0-9]*.[0-9]*.html'; do
+  ls -1t $BIN/$pat 2>/dev/null | grep -v -E "$ver|$cur" | grep -v -x -F -f <(printf '%s\n' $inuse | sed "s#^#$BIN/#") | tail -n +2 | xargs -r rm -f
+done
+prune_images

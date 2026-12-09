@@ -1,0 +1,12 @@
+[Unit]
+Description=Soaked, canaried upgrade of the tuna-os hives to the newest upstream v6 release
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/var/srv/hives-host/hive-upgrade
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /var/srv/hives-host/hive-upgrade
+TimeoutStartSec=45min
+Nice=10
+SELinuxContext=system_u:system_r:unconfined_t:s0
