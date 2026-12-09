@@ -22,6 +22,12 @@ pytestmark = pytest.mark.skipif(not shutil.which("git"),
                                 reason="git not available")
 
 GIT_ENV = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1",
+           # Pin the initial branch: runners whose git defaults to `master`
+           # would otherwise clone/init onto `master` and the fixture's
+           # `git push -u origin main` would match no refspec.
+           "GIT_CONFIG_COUNT": "1",
+           "GIT_CONFIG_KEY_0": "init.defaultBranch",
+           "GIT_CONFIG_VALUE_0": "main",
            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.t",
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t.t"}
 
