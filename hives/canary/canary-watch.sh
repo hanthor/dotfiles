@@ -10,7 +10,7 @@ fail() { log "health check failed: $1"; CANARY_FROM_WATCH=1 exec $C/canary-rollb
 sleep 120
 while [ "$(date +%s)" -lt "$deadline" ]; do
   podman inspect -f '{{.State.Running}} {{.RestartCount}}' $CTR 2>/dev/null | grep -q '^true 0$' || fail "$CTR not up cleanly"
-  podman exec $CTR hive --version 2>/dev/null | grep -q cc7fc79 || fail "school is not running the canary binary"
+  podman exec $CTR hive --version 2>/dev/null | grep -q da1f0fd || fail "school is not running the canary binary"
   code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' http://100.66.158.127:3102/api/health); [ "$code" = 200 ] || fail "/api/health returned $code"
   n=$(agents); [ "${n:-0}" -ge "$before" ] && [ "${n:-0}" -gt 0 ] || fail "school reports $n agents (was $before)"
   podman exec $CTR sh -c 'test -r /run/kiro/api-key && test -x /usr/local/sbin/pi && /usr/local/sbin/pi --version >/dev/null 2>&1' || fail "pi/Kiro wiring lost"

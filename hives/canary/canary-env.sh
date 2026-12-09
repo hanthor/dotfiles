@@ -3,8 +3,8 @@
 H=/var/srv/hives-host; HIVES=/var/srv/hives; BIN=$H/bin; C=$H/canary
 HOST=$(hostname -s); COMPOSE=$H/compose.$HOST.yaml
 SVC=school; CTR=hives-school-1
-FORK_BIN=hive-6.108.0-stacked-cc7fc79fe-amd64
-FORK_DASH=dashboard-6.108.0-stacked-cc7fc79fe.html
+FORK_BIN=hive-6.108.0-stacked-da1f0fd38-amd64
+FORK_DASH=dashboard-6.108.0-stacked-da1f0fd38.html
 STOCK_BIN=hive-6.108.0-amd64
 STOCK_DASH=dashboard-6.108.0.html
 STATE=$C/state            # backups of compose, hive-upgrade, school data
