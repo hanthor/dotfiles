@@ -11,3 +11,11 @@ sshd_harden: true
 kirocrew_enabled: true
 # Always-on fleet observer; reuse this account's existing Tailscale/SSH access.
 osquery_poller_enabled: true
+# disk-guard (systemd role): / hit 96% on 2026-11-18 with 156 GB of agent
+# worktrees under ~/dev. The guard reclaims provably-safe stale worktrees
+# under both worktree roots (plus caches / podman) before the disk can
+# fill again. See docs/src/servers/punjab/README.md#disk.
+disk_guard_enabled: true
+disk_guard_roots:
+  - "~/dev"
+  - "~/tuna-wt"

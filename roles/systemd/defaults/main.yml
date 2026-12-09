@@ -21,3 +21,22 @@ disk_check_paths:
   - /
   - /var
   - /home
+
+# disk-guard: the active sibling of disk-usage-check. Where the check only
+# alerts, the guard reclaims space in graduated tiers — stale git worktrees
+# it can prove are safe (clean, pushed, no live tmux pane or process,
+# untouched for the staleness window), regenerable tool caches, podman
+# prunes — and fails (so notify-failure fires) only when the disk is still
+# critical after everything safe is gone. Fleet default OFF: it deletes
+# files, so a host opts in explicitly in host_vars (punjab, whose ~/dev
+# worktrees filled / to 96% on 2026-11-18).
+disk_guard_enabled: false
+disk_guard_roots:
+  - "~/dev"
+disk_guard_tier1_percent: 80
+disk_guard_tier2_percent: 88
+disk_guard_tier3_percent: 94
+disk_guard_stale_days: 14
+disk_guard_stale_days_high: 7
+disk_guard_stale_days_emergency: 3
+disk_guard_cache_days: 30

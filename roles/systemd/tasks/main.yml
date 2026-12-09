@@ -153,6 +153,55 @@
   when: not (disk_check_enabled | bool)
   notify: Reload systemd user daemon
 
+# ── disk-guard (opt-in remediation; defaults above) ────────────────────
+- name: Deploy disk-guard script
+  ansible.builtin.copy:
+    src: disk-guard.py
+    dest: "{{ ansible_facts['env']['HOME'] }}/.local/bin/disk-guard.py"
+    mode: "0755"
+  when: disk_guard_enabled | bool
+
+- name: Deploy disk-guard units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/{{ item }}"
+    mode: "0644"
+  loop:
+    - disk-guard.service
+    - disk-guard.timer
+  when: disk_guard_enabled | bool
+  notify: Reload systemd user daemon
+
+- name: Enable and start disk-guard timer
+  ansible.builtin.systemd:
+    name: disk-guard.timer
+    scope: user
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: disk_guard_enabled | bool
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Stop and disable disk-guard timer when turned off
+  ansible.builtin.systemd:
+    name: disk-guard.timer
+    scope: user
+    enabled: false
+    state: stopped
+  when: not (disk_guard_enabled | bool)
+  failed_when: false
+
+- name: Remove disabled disk-guard units and script
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/disk-guard.service"
+    - "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/disk-guard.timer"
+    - "{{ ansible_facts['env']['HOME'] }}/.local/bin/disk-guard.py"
+  when: not (disk_guard_enabled | bool)
+  notify: Reload systemd user daemon
+
 - name: Deploy dotfiles-update service
   ansible.builtin.template:
     src: dotfiles-update.service.j2

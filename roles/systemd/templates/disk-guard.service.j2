@@ -1,0 +1,10 @@
+[Unit]
+Description=Disk guard: reclaim space before the disk fills (tiers at {{ disk_guard_tier1_percent }}/{{ disk_guard_tier2_percent }}/{{ disk_guard_tier3_percent }}%)
+OnFailure=notify-failure@%n.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=2h
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/bin/python3 %h/.local/bin/disk-guard.py --roots {{ disk_guard_roots | join(' ') }} --tier1 {{ disk_guard_tier1_percent }} --tier2 {{ disk_guard_tier2_percent }} --tier3 {{ disk_guard_tier3_percent }} --stale-days {{ disk_guard_stale_days }} --stale-days-high {{ disk_guard_stale_days_high }} --stale-days-emergency {{ disk_guard_stale_days_emergency }} --cache-days {{ disk_guard_cache_days }}
