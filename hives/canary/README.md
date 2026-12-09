@@ -8,6 +8,7 @@ Reef, hanthor and the hub stay on the stock image that `hive-upgrade` manages.
 |---|---|
 | `canary-deploy.sh` | Takes a full copy of `/var/srv/hives/school` and backs up the compose host layer and `hive-upgrade`. Then it writes `pin/school`, installs the pin-aware `hive-upgrade`, points school's binary and dashboard mounts at the fork build (`bin/hive-6.108.0-stacked-<sha>-amd64`), recreates school only, and starts the 30-minute watch. |
 | `canary-watch.sh` | Every minute for 30 minutes it checks that the container is up with no restarts, the binary is the canary, `/api/health` returns 200, the agent count has not dropped, pi/Kiro wiring is present, there are no panics, and there is no ERROR spike. At the end it also requires at least one completed governor eval and relay task activity. Any failure runs the rollback. |
+| `canary-update.sh <bin> <dash>` | Swaps the pinned canary build for a newer one (staged in `canary/`), updates `canary-env.sh` and restarts the watch. |
 | `canary-rollback.sh [--restore-data] [reason]` | Puts school back on `bin/hive-6.108.0-amd64`, removes `pin/school`, recreates school and, with `--restore-data`, restores the pre-canary copy of school's directory. |
 
 The fork binary keeps `hive-upgrade`'s version detection working: its name (`hive-6.108.0-stacked-…`)
