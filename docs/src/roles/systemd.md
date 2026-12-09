@@ -68,6 +68,32 @@ notify-failure. Read-only mounts are skipped (on bootc hosts the composefs
 root always reads 100%), and so is a second path on a filesystem that was
 already checked. To remove the timer, set `disk_check_enabled: false`.
 
+### disk-guard
+
+The remediation sibling of disk-usage-check, opt-in per host
+(`disk_guard_enabled`, fleet default `false` — it deletes files). A timer
+runs `~/.local/bin/disk-guard.py` every 30 minutes. It acts in graduated
+tiers as the filesystem holding `$HOME` fills (defaults 80/88/94%):
+routine `git worktree prune` and size reporting; then removal of
+*provably safe* stale worktrees (clean tree, every commit pushed or
+contained elsewhere, no tmux pane or process inside, untouched for
+14 days — 7 at tier 2, 3 at tier 3), age-trimming of regenerable caches
+(pip, uv, npm, go-build, Homebrew, sccache), `git gc` on idle repos and
+conservative podman prunes (dangling images, then stopped containers and
+unused images, unused volumes only at tier 3); at tier 2 also old `/tmp`
+files, the user journal and the trash. The safety proofs are never
+relaxed at any tier, and removal goes through `git worktree remove`
+without `--force` so git re-checks dirtiness itself. It exits 1 — and so
+fires notify-failure — only when the disk is still at tier 3 after
+everything safe is gone. Every removal is logged to the journal and to
+`~/.local/state/disk-guard/removals.log`; the last run's summary is in
+`~/.local/state/disk-guard/last-run.json`.
+
+Run it by hand with `~/.local/bin/disk-guard.py --dry-run` to see what it
+would do. To disable it without an apply:
+`touch ~/.config/disk-guard/disabled`. To remove it entirely, set
+`disk_guard_enabled: false` and apply.
+
 ### atuin-daemon
 
 Keeps [Atuin](https://atuin.sh/) shell history synced in the background.
@@ -102,3 +128,10 @@ A Python daemon that monitors for Lenovo EC firmware bugs:
 | `disk_check_enabled` | `true` | Deploy the disk-usage-check timer |
 | `disk_check_threshold` | `90` | Alert above this percent used |
 | `disk_check_paths` | `/`, `/var`, `/home` | Filesystems to check |
+| `disk_guard_enabled` | `false` | Deploy the disk-guard remediation timer (opt-in) |
+| `disk_guard_roots` | `~/dev` | Directories scanned for git repos/worktrees |
+| `disk_guard_tier1_percent` | `80` | First remediation tier |
+| `disk_guard_tier2_percent` | `88` | Second remediation tier |
+| `disk_guard_tier3_percent` | `94` | Emergency tier; still full after it → alert |
+| `disk_guard_stale_days` | `14` | Worktree staleness window at tier 1 (7 / 3 at tiers 2 / 3) |
+| `disk_guard_cache_days` | `30` | Age cutoff for cache trimming |

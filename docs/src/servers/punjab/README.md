@@ -28,6 +28,22 @@ See [EC2 history](#ec2-history-retired).
 On 2026-11-18 `/` was **96% full (19 GB free)**. `~/dev` used 156 GB. Delete
 stale worktrees under `~/dev` and `~/tuna-wt` before you make the PVC larger.
 
+That cleanup is now automated by **disk-guard** (`disk_guard_enabled: true`
+in this host's vars; see the [systemd role doc](../../roles/systemd.md#disk-guard)).
+A user timer runs it every 30 minutes; it removes only worktrees it can
+prove are safe — clean, fully pushed, no tmux pane or process inside,
+untouched for two weeks (less as the disk gets fuller) — plus old tool
+caches and conservative podman prunes, and it pages via ntfy only if the
+disk is still ≥94% after everything safe is gone. Check on it with:
+
+```bash
+systemctl --user status disk-guard.timer
+journalctl --user -u disk-guard.service        # what it did, and why it kept the rest
+cat ~/.local/state/disk-guard/last-run.json     # last run summary
+~/.local/bin/disk-guard.py --dry-run            # what it would do right now
+touch ~/.config/disk-guard/disabled             # stop it without an apply
+```
+
 ## Dependencies
 
 punjab is a VM on karnataka. When karnataka restarts or k3s restarts its VMs,
