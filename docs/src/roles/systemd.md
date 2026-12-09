@@ -130,6 +130,18 @@ systemctl show systemd-resolved -p OOMScoreAdjust
 To remove it entirely, set `dns_resilience_enabled: false` and apply (this
 also removes the drop-ins, returning DNS to the single-upstream setup).
 
+### swapfile
+
+Keeps a swap file at a fixed size (`swapfile_enabled`, fleet default
+`false`; `swapfile_path` default `/swapfile`, `swapfile_size_gb` default
+8). Punjab shipped with a 2 GiB swapfile, and on 2026-12-09 swap
+exhaustion during parallel container builds caused global OOM kills — the
+incident behind the dns-resilience work above. The role resizes the file
+only when its on-disk size differs from the configured size (swapoff,
+reallocate, mkswap, swapon), keeps it active, and persists it in
+`/etc/fstab`. Resizing needs enough free RAM to drain the old swap, which
+the task does not check — don't shrink swap on a loaded box.
+
 ### atuin-daemon
 
 Keeps [Atuin](https://atuin.sh/) shell history synced in the background.

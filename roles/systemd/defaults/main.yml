@@ -62,3 +62,13 @@ dns_watchdog_probes:
   - api.anthropic.com
   - github.com
 dns_watchdog_max_failures: 2
+
+# swapfile: keep a swap file at a fixed size. Punjab shipped with a 2 GiB
+# /swapfile, undersized for parallel container builds: on 2026-12-09 swap
+# exhaustion during build spikes caused global OOM kills (the user session
+# manager, and systemd-resolved separately). Fleet default OFF; a host
+# opts in and sets the size in host_vars (punjab: 8 GiB, approved by James
+# 2026-12-09).
+swapfile_enabled: false
+swapfile_path: /swapfile
+swapfile_size_gb: 8

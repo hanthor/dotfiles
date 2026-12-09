@@ -302,6 +302,71 @@
   when: not (dns_resilience_enabled | bool)
   notify: Restart systemd-resolved
 
+# ── swapfile (opt-in; defaults above) ─────────────────────────────────
+# Punjab shipped with a 2 GiB swapfile; on 2026-12-09 swap exhaustion
+# during parallel container builds caused global OOM kills. Keeps
+# {{ swapfile_path }} at {{ swapfile_size_gb }} GiB: resizes only when the
+# on-disk size differs (swapoff, reallocate, mkswap, swapon), keeps the
+# file active, and persists it in /etc/fstab.
+- name: Check current swapfile size
+  ansible.builtin.stat:
+    path: "{{ swapfile_path }}"
+  register: swapfile_stat
+  become: true
+  when: swapfile_enabled | bool
+
+- name: Check active swap devices
+  ansible.builtin.command: swapon --show=NAME --noheadings
+  register: swapfile_active
+  changed_when: false
+  failed_when: false
+  become: true
+  when: swapfile_enabled | bool
+
+- name: Resize swapfile to the configured size
+  when:
+    - swapfile_enabled | bool
+    - not swapfile_stat.stat.exists or swapfile_stat.stat.size != (swapfile_size_gb | int) * 1073741824
+  become: true
+  block:
+    - name: Deactivate swapfile before resizing
+      ansible.builtin.command: "swapoff {{ swapfile_path }}"
+      when: swapfile_path in swapfile_active.stdout_lines
+
+    - name: Allocate swapfile
+      ansible.builtin.command: "fallocate -l {{ swapfile_size_gb }}G {{ swapfile_path }}"
+
+    - name: Restrict swapfile permissions
+      ansible.builtin.file:
+        path: "{{ swapfile_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Format swapfile
+      ansible.builtin.command: "mkswap {{ swapfile_path }}"
+
+    - name: Activate resized swapfile
+      ansible.builtin.command: "swapon {{ swapfile_path }}"
+
+- name: Ensure swapfile is active when the size already matches
+  ansible.builtin.command: "swapon {{ swapfile_path }}"
+  become: true
+  when:
+    - swapfile_enabled | bool
+    - swapfile_stat.stat.exists
+    - swapfile_stat.stat.size == (swapfile_size_gb | int) * 1073741824
+    - swapfile_path not in swapfile_active.stdout_lines
+
+- name: Persist swapfile in /etc/fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: "^{{ swapfile_path }}\\s"
+    line: "{{ swapfile_path }} none swap sw 0 0"
+    state: present
+  become: true
+  when: swapfile_enabled | bool
+
 - name: Deploy dotfiles-update service
   ansible.builtin.template:
     src: dotfiles-update.service.j2

@@ -27,3 +27,10 @@ disk_guard_roots:
 # the box the same day; this codifies it so a reprovision keeps it. See
 # docs/src/servers/punjab/README.md#dns.
 dns_resilience_enabled: true
+
+# swapfile (systemd role): the stock 2 GiB /swapfile was exhausted on
+# 2026-12-09 during parallel container builds, causing global OOM kills
+# (the user session manager and systemd-resolved among them). 8 GiB gives
+# build spikes room to land. Approved by James 2026-12-09.
+swapfile_enabled: true
+swapfile_size_gb: 8

@@ -61,6 +61,16 @@ this host's vars; see the [systemd role doc](../../roles/systemd.md#dns-resilien
 Check on it with `resolvectl status`, `systemctl status dns-watchdog.timer`,
 and `journalctl -t dns-watchdog`.
 
+## Memory
+
+The stock 2 GiB swapfile was the other half of the 2026-12-09 incident:
+parallel container builds exhausted swap, and the resulting global OOM
+kills took the user session manager and (separately) systemd-resolved.
+The systemd role's swapfile block keeps `/swapfile` at 8 GiB
+(`swapfile_enabled: true`, `swapfile_size_gb: 8` in this host's vars),
+applied live the same day with James's approval. Check with
+`swapon --show` and `free -h`.
+
 ## Dependencies
 
 punjab is a VM on karnataka. When karnataka restarts or k3s restarts its VMs,
