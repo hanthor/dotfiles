@@ -4,9 +4,23 @@
     daemon_reload: true
     scope: user
 
+- name: Reload systemd system daemon
+  ansible.builtin.systemd:
+    daemon_reload: true
+    scope: system
+  become: true
+
 - name: Restart podman socket
   ansible.builtin.systemd:
     name: podman.socket
+    scope: system
+    state: restarted
+    daemon_reload: true
+  become: true
+
+- name: Restart systemd-resolved
+  ansible.builtin.systemd:
+    name: systemd-resolved
     scope: system
     state: restarted
     daemon_reload: true

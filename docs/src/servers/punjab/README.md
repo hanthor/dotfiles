@@ -44,6 +44,33 @@ cat ~/.local/state/disk-guard/last-run.json     # last run summary
 touch ~/.config/disk-guard/disabled             # stop it without an apply
 ```
 
+## DNS
+
+On 2026-12-09 every agent session on Punjab stalled: the box resolves all
+public names through one upstream, the k3s cluster's CoreDNS, and that path
+failed intermittently all day (166 `EAI_AGAIN` errors in the session logs).
+Memory pressure had also SIGKILLed systemd-resolved itself that morning.
+The fix, codified in the systemd role (`dns_resilience_enabled: true` in
+this host's vars; see the [systemd role doc](../../roles/systemd.md#dns-resilience)):
+
+- fallback DNS (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`) for systemd-resolved,
+- `OOMScoreAdjust=-900` on the resolver so a build spike can't kill it,
+- a `dns-watchdog` timer every 2 minutes that restarts the resolver after
+  two consecutive failed probes of `api.anthropic.com` and `github.com`.
+
+Check on it with `resolvectl status`, `systemctl status dns-watchdog.timer`,
+and `journalctl -t dns-watchdog`.
+
+## Memory
+
+The stock 2 GiB swapfile was the other half of the 2026-12-09 incident:
+parallel container builds exhausted swap, and the resulting global OOM
+kills took the user session manager and (separately) systemd-resolved.
+The systemd role's swapfile block keeps `/swapfile` at 8 GiB
+(`swapfile_enabled: true`, `swapfile_size_gb: 8` in this host's vars),
+applied live the same day with James's approval. Check with
+`swapon --show` and `free -h`.
+
 ## Dependencies
 
 punjab is a VM on karnataka. When karnataka restarts or k3s restarts its VMs,
