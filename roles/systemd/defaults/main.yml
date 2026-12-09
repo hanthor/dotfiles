@@ -40,3 +40,25 @@ disk_guard_stale_days: 14
 disk_guard_stale_days_high: 7
 disk_guard_stale_days_emergency: 3
 disk_guard_cache_days: 30
+
+# dns-resilience: Punjab's only DNS upstream is the k3s cluster CoreDNS, and
+# on 2026-12-09 it failed intermittently all day (166 EAI_AGAIN errors in
+# the agent session logs), stalling every Claude Code session; memory
+# pressure had also SIGKILLed systemd-resolved that morning. Fleet default
+# OFF: it changes system DNS behaviour and restarts the resolver, so a host
+# opts in explicitly in host_vars (punjab).
+dns_resilience_enabled: false
+# Public fallback resolvers, used only when the cluster DNS stops answering.
+# Split DNS is untouched: cluster.local and tailnet names keep resolving
+# through their own servers.
+dns_fallback_servers:
+  - 1.1.1.1
+  - 8.8.8.8
+  - 9.9.9.9
+# Hosts the watchdog resolves (via getent, the way applications resolve)
+# every 2 minutes; after this many consecutive failed runs it restarts
+# systemd-resolved so the fallback DNS can take over.
+dns_watchdog_probes:
+  - api.anthropic.com
+  - github.com
+dns_watchdog_max_failures: 2

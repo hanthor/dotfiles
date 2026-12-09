@@ -94,6 +94,42 @@ would do. To disable it without an apply:
 `touch ~/.config/disk-guard/disabled`. To remove it entirely, set
 `disk_guard_enabled: false` and apply.
 
+### dns-resilience
+
+Punjab resolves every public name through one upstream — the k3s cluster's
+CoreDNS — with no fallback. On 2026-12-09 that path failed intermittently
+all day (166 `EAI_AGAIN` errors in the agent session logs), stalling every
+Claude Code session on the box; memory pressure had also SIGKILLed
+systemd-resolved itself that morning. Three opt-in pieces
+(`dns_resilience_enabled`, fleet default `false` — it changes system DNS
+behaviour and restarts the resolver), all applied live on Punjab the same
+day and codified here so a reprovision keeps them:
+
+- **Fallback DNS**: `/etc/systemd/resolved.conf.d/90-fallback-dns.conf`
+  sets `FallbackDNS=1.1.1.1 8.8.8.8 9.9.9.9`, used only when the cluster DNS
+  stops answering. Split DNS is untouched: `cluster.local` and tailnet names
+  still resolve through their own servers.
+- **OOM protection**: `/etc/systemd/system/systemd-resolved.service.d/oom-protect.conf`
+  sets `OOMScoreAdjust=-900`, so a build spike can't kill the resolver.
+- **Watchdog**: a system timer runs `/usr/local/bin/dns-watchdog` every 2
+  minutes. It resolves the probe hosts (`dns_watchdog_probes`, default
+  `api.anthropic.com` and `github.com`) the way applications do, via
+  `getent`; if any probe fails to resolve `dns_watchdog_max_failures`
+  times in a row (default 2), it restarts systemd-resolved and logs the
+  restart to the journal (tag `dns-watchdog`).
+
+Check on it with:
+
+```bash
+resolvectl status                      # fallback DNS listed under Global
+systemctl status dns-watchdog.timer
+journalctl -t dns-watchdog             # probe failures and restarts
+systemctl show systemd-resolved -p OOMScoreAdjust
+```
+
+To remove it entirely, set `dns_resilience_enabled: false` and apply (this
+also removes the drop-ins, returning DNS to the single-upstream setup).
+
 ### atuin-daemon
 
 Keeps [Atuin](https://atuin.sh/) shell history synced in the background.

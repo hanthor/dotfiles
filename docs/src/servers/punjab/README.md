@@ -44,6 +44,23 @@ cat ~/.local/state/disk-guard/last-run.json     # last run summary
 touch ~/.config/disk-guard/disabled             # stop it without an apply
 ```
 
+## DNS
+
+On 2026-12-09 every agent session on Punjab stalled: the box resolves all
+public names through one upstream, the k3s cluster's CoreDNS, and that path
+failed intermittently all day (166 `EAI_AGAIN` errors in the session logs).
+Memory pressure had also SIGKILLed systemd-resolved itself that morning.
+The fix, codified in the systemd role (`dns_resilience_enabled: true` in
+this host's vars; see the [systemd role doc](../../roles/systemd.md#dns-resilience)):
+
+- fallback DNS (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`) for systemd-resolved,
+- `OOMScoreAdjust=-900` on the resolver so a build spike can't kill it,
+- a `dns-watchdog` timer every 2 minutes that restarts the resolver after
+  two consecutive failed probes of `api.anthropic.com` and `github.com`.
+
+Check on it with `resolvectl status`, `systemctl status dns-watchdog.timer`,
+and `journalctl -t dns-watchdog`.
+
 ## Dependencies
 
 punjab is a VM on karnataka. When karnataka restarts or k3s restarts its VMs,

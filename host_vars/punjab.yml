@@ -19,3 +19,11 @@ disk_guard_enabled: true
 disk_guard_roots:
   - "~/dev"
   - "~/tuna-wt"
+
+# dns-resilience (systemd role): 2026-12-09 the cluster DNS failed
+# intermittently all day and systemd-resolved itself was OOM-killed,
+# stalling every agent session. Fallback DNS + OOM protection + a watchdog
+# that restarts the resolver after repeated probe failures. Applied live on
+# the box the same day; this codifies it so a reprovision keeps it. See
+# docs/src/servers/punjab/README.md#dns.
+dns_resilience_enabled: true

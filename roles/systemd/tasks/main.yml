@@ -202,6 +202,106 @@
   when: not (disk_guard_enabled | bool)
   notify: Reload systemd user daemon
 
+# ── dns-resilience (opt-in; defaults above) ─────────────────────────────
+# Punjab, 2026-12-09: the cluster DNS failed intermittently all day and
+# systemd-resolved itself was OOM-killed, stalling every agent session.
+# Three pieces, all system-level (become): fallback DNS for resolved, OOM
+# protection for the resolver, and a watchdog timer that restarts it after
+# repeated probe failures.
+- name: Create systemd-resolved drop-in directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /etc/systemd/resolved.conf.d
+    - /etc/systemd/system/systemd-resolved.service.d
+  become: true
+  when: dns_resilience_enabled | bool
+
+- name: Deploy fallback DNS for systemd-resolved
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf.d/90-fallback-dns.conf
+    mode: "0644"
+    content: |
+      # Fallback resolvers, used only when the configured DNS (k3s CoreDNS)
+      # stops answering. Split DNS is untouched: cluster.local and tailnet
+      # names still resolve through their own servers.
+      [Resolve]
+      FallbackDNS={{ dns_fallback_servers | join(' ') }}
+  become: true
+  when: dns_resilience_enabled | bool
+  notify: Restart systemd-resolved
+
+- name: Deploy OOM protection for systemd-resolved
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/systemd-resolved.service.d/oom-protect.conf
+    mode: "0644"
+    content: |
+      # The resolver must not be the thing the OOM killer takes when a build
+      # spikes: on 2026-12-09 it was SIGKILLed repeatedly during a memory
+      # crisis, which knocked DNS sideways for every session on the box.
+      [Service]
+      OOMScoreAdjust=-900
+  become: true
+  when: dns_resilience_enabled | bool
+  notify: Restart systemd-resolved
+
+- name: Deploy dns-watchdog script
+  ansible.builtin.copy:
+    src: dns-watchdog.sh
+    dest: /usr/local/bin/dns-watchdog
+    mode: "0755"
+  become: true
+  when: dns_resilience_enabled | bool
+
+- name: Deploy dns-watchdog units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - dns-watchdog.service
+    - dns-watchdog.timer
+  become: true
+  when: dns_resilience_enabled | bool
+  notify: Reload systemd system daemon
+
+- name: Enable and start dns-watchdog timer
+  ansible.builtin.systemd:
+    name: dns-watchdog.timer
+    scope: system
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true
+  when: dns_resilience_enabled | bool
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Stop and disable dns-watchdog timer when turned off
+  ansible.builtin.systemd:
+    name: dns-watchdog.timer
+    scope: system
+    enabled: false
+    state: stopped
+  become: true
+  when: not (dns_resilience_enabled | bool)
+  failed_when: false
+
+- name: Remove disabled dns-watchdog units, script and drop-ins
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/dns-watchdog.service
+    - /etc/systemd/system/dns-watchdog.timer
+    - /usr/local/bin/dns-watchdog
+    - /etc/systemd/resolved.conf.d/90-fallback-dns.conf
+    - /etc/systemd/system/systemd-resolved.service.d/oom-protect.conf
+  become: true
+  when: not (dns_resilience_enabled | bool)
+  notify: Restart systemd-resolved
+
 - name: Deploy dotfiles-update service
   ansible.builtin.template:
     src: dotfiles-update.service.j2
