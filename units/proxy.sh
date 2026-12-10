@@ -116,12 +116,28 @@ if [ "$changed" = 1 ]; then
     finish
   fi
 fi
-if as_root systemctl enable --now caddy.service; then
-  note "ok    enable and start Caddy"
-else
-  step "enable and start Caddy" false
-  finish
-fi
+# A quadlet-generated unit cannot be enabled (systemd refuses, and the
+# quadlet's [Install] section already wires boot activation); start it
+# directly. Only a regular unit file gets enable --now.
+unit_file_state=$(as_root systemctl show caddy.service --property=UnitFileState 2>/dev/null)
+case "$unit_file_state" in
+  *'UnitFileState=generated'*)
+    if as_root systemctl start caddy.service; then
+      note "ok    start Caddy (quadlet-generated unit)"
+    else
+      step "start Caddy" false
+      finish
+    fi
+    ;;
+  *)
+    if as_root systemctl enable --now caddy.service; then
+      note "ok    enable and start Caddy"
+    else
+      step "enable and start Caddy" false
+      finish
+    fi
+    ;;
+esac
 if ! serve=$(inspect_serve); then
   step "inspect Tailscale serve status" false
   finish

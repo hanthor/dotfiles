@@ -39,7 +39,7 @@ if name == 'yq':
 if name in ('systemctl', 'tailscale', 'loginctl'):
     record()
     if name == 'systemctl' and args[:1] == ['show']:
-        print('LoadState=loaded\nActiveState=active\nUnitFileState=enabled')
+        print('LoadState=loaded\nActiveState=active\nUnitFileState=' + os.environ.get('CADDY_UNIT_FILE_STATE', 'enabled'))
     if name == 'tailscale' and args[:2] == ['status', '--json']:
         print(json.dumps({'Self': {'DNSName': 'workstation.example.ts.net.'}}))
     if name == 'tailscale' and args[:2] == ['serve', 'status']:
@@ -239,3 +239,17 @@ def test_dashboard_template_uses_correct_project_and_service_scope():
         result = subprocess.run([sys.executable, str(renderer), 'dashboard', str(template), project, image], capture_output=True, text=True, check=True)
         assert f'--log /var/tmp/{image}-build.log --target oci/{image}.bst --project {project}' in result.stdout
         assert 'WantedBy=default.target' in result.stdout and 'Restart=always' in result.stdout
+
+
+def test_proxy_quadlet_generated_unit_is_started_not_enabled(fake_system):
+    # A quadlet-generated caddy.service cannot be enabled; systemd refuses.
+    # The unit must start it directly, and the deployed quadlet must relabel
+    # the Caddyfile mount (,Z) or SELinux denies the container read access.
+    repo, root, env = fake_system
+    result = run_unit('proxy', env, DOTFILES_DIR=str(repo), CADDY_UNIT_FILE_STATE='generated')
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = system_calls(root)
+    assert 'systemctl start caddy.service' in calls
+    assert 'systemctl enable' not in calls
+    quadlet = (root / 'etc/containers/systemd/caddy.container').read_text()
+    assert 'Volume=/etc/caddy/Caddyfile:/etc/caddy/Caddyfile:ro,Z' in quadlet
