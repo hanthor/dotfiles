@@ -2,10 +2,11 @@
 
 > **ARCHIVED (2026-11-18).** This page describes the home Talos cluster, which was replaced by Bluefin + k3s. See [Fleet status](../../fleet.md).
 
-> **Status: powered down and in storage (as of 2026-08-27), expected back.**
-> Temporarily offline, *not* decommissioned — keep its configs, Bitwarden notes
-> (`kubeconfig` / `talosconfig`), and `talos-k8s/` manifests. `kubectl` and
-> `just doctor` will fail against it until it returns. Matrix and the School,
+> **Do not run the reinstall, reset, bootstrap, configuration, migration, or
+> workload commands below against the repurposed nodes** (bihar and karnataka
+> now run Bluefin + k3s). They are historical examples for a separately
+> planned recovery. Keep the configs, Bitwarden notes (`kubeconfig` /
+> `talosconfig`), and `talos-k8s/` manifests as recovery material. Matrix and the School,
 > Reef and Hub Hives now run on the [OCI Spindle VPS](../../servers/spindle-vps/README.md).
 > The [AWS Talos cluster](../../servers/aws-k8s/cluster.md) was terminated on 2026-10-25.
 >

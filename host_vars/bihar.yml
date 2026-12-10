@@ -1,6 +1,6 @@
 # Headless (multi-user.target) bootc box: no desktop audio stack needed.
 skip_pipewire_audio: true
-# The kube role would overwrite ~/.kube/config (contexts bihar, its1, wds1)
+# The kube unit would overwrite ~/.kube/config (contexts bihar, its1, wds1)
 # with the retired Talos kubeconfig from Bitwarden.
 skip_kube: true
 has_proxy: true

@@ -98,7 +98,7 @@ def test_api_key_items_are_looked_up_with_the_unlocked_session(login):
     run, log, _ = login
     r = run()
     for item in ("deepseek-api-key", "tavily-api-key", "meta-api-key"):
-        assert f"✓ {item} (in Bitwarden; exported by shell_ai role)" in r.stdout
+        assert f"✓ {item} (in Bitwarden; exported by shell-ai unit)" in r.stdout
         assert f"bw get item {item} BW_SESSION=sess-123" in log.read_text()
 
 

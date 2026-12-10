@@ -1,4 +1,4 @@
-"""roles/systemd/files/disk-guard.py: the worktree safety proofs.
+"""units/laptop-services/disk-guard.py: the worktree safety proofs.
 
 The guard deletes directories, so its tests build real git repos in a tmp
 dir and assert the decision for each state a worktree can be in. The rule
@@ -17,7 +17,7 @@ import pytest
 
 from conftest import REPO
 
-SCRIPT = REPO / "roles" / "systemd" / "files" / "disk-guard.py"
+SCRIPT = REPO / "units" / "laptop-services" / "disk-guard.py"
 pytestmark = pytest.mark.skipif(not shutil.which("git"),
                                 reason="git not available")
 

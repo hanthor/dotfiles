@@ -3,8 +3,8 @@
 
 Usage: record-apply.py EXIT_CODE [LABEL [SKIP_TAGS [PULL_EXIT_CODE]]]
 
-Called from each apply* recipe in the Justfile right after the ansible-playbook
-invocation. `just doctor` reads the file to report convergence freshness.
+Called from each apply recipe in the Justfile after running native units.
+`just doctor` reads the file to report convergence freshness.
 PULL_EXIT_CODE, when given, is the exit code of the recipe's `git pull`; it is
 stored as `pull_exit_code` so a failed pull is visible next to the apply.
 """

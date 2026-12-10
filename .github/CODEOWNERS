@@ -20,7 +20,6 @@
 /roles/pi/files/package.json
 /tools/secret-broker/go.mod
 /tools/secret-broker/go.sum
-/aws/.terraform.lock.hcl
 
 # ── Always owned, even inside carve-outs (later rules win) ──────────────
 /.github/ @hanthor

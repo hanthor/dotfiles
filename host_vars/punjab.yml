@@ -1,17 +1,16 @@
-# Headless agent box: no tailnet Caddy proxy (needs podman quadlets, absent on stock Ubuntu)
+# Headless agent box: keep the existing no-proxy policy during migration.
 skip_proxy: true
-# Runs the OpenTofu config in aws/ (the AWS account's IaC) — see docs/src/servers/aws/README.md
+# AWS administration tools remain useful on the Karnataka replacement.
+# aws/ still describes the old EC2 resources; see docs/src/servers/aws/README.md.
 extra_brews:
   - awscli
   - session-manager-plugin
   - opentofu
-# Internet-facing EC2 box: stricter sshd drop-in (sshd role)
+# Retain stricter sshd policy on the replacement (sshd role).
 sshd_harden: true
-# Kiro Crew gateway (kirocrew role)
-kirocrew_enabled: true
 # Always-on fleet observer; reuse this account's existing Tailscale/SSH access.
 osquery_poller_enabled: true
-# disk-guard (systemd role): / hit 96% on 2026-11-18 with 156 GB of agent
+# disk-guard: / hit 96% on 2026-11-18 with 156 GB of agent
 # worktrees under ~/dev. The guard reclaims provably-safe stale worktrees
 # under both worktree roots (plus caches / podman) before the disk can
 # fill again. See docs/src/servers/punjab/README.md#disk.
@@ -20,7 +19,7 @@ disk_guard_roots:
   - "~/dev"
   - "~/tuna-wt"
 
-# dns-resilience (systemd role): 2026-12-09 the cluster DNS failed
+# dns-resilience: 2026-12-09 the cluster DNS failed
 # intermittently all day and systemd-resolved itself was OOM-killed,
 # stalling every agent session. Fallback DNS + OOM protection + a watchdog
 # that restarts the resolver after repeated probe failures. Applied live on
@@ -28,7 +27,7 @@ disk_guard_roots:
 # docs/src/servers/punjab/README.md#dns.
 dns_resilience_enabled: true
 
-# swapfile (systemd role): the stock 2 GiB /swapfile was exhausted on
+# swapfile: the stock 2 GiB /swapfile was exhausted on
 # 2026-12-09 during parallel container builds, causing global OOM kills
 # (the user session manager and systemd-resolved among them). 8 GiB gives
 # build spikes room to land. Approved by James 2026-12-09.

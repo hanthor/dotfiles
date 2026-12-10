@@ -1,0 +1,56 @@
+---
+flatpak_remotes:
+  - name: flathub
+    url: https://dl.flathub.org/repo/flathub.flatpakrepo
+  - name: flatpark
+    url: https://dl.flatpark.org/flatpark.flatpakrepo
+
+system_flatpaks:
+  - io.typora.Typora
+  - com.github.fabiocolacio.marker
+  - com.tailscale.tailscale
+  - com.visualstudio.code
+  - app.zen_browser.zen
+  - com.github.tchx84.Flatseal
+  - com.mattjakeman.ExtensionManager
+  - com.ranfdev.DistroShelf
+  - dev.vencord.Vesktop
+  - dev.zed.Zed
+  - io.github.flattool.Warehouse
+  - io.gitlab.news_flash.NewsFlash
+  - io.missioncenter.MissionCenter
+  - md.obsidian.Obsidian
+  - page.codeberg.Imaginer.Imaginer
+  - com.github.unrud.VideoDownloader
+  - com.jeffser.Alpaca
+  - be.alexandervanhee.gradia
+  - it.mijorus.smile
+  - net.nokyan.Resources
+  - org.gnome.baobab
+  - org.gnome.Calculator
+  - org.gnome.Calendar
+  - org.gnome.Characters
+  - org.gnome.clocks
+  - org.gnome.Connections
+  - org.gnome.Contacts
+  - org.gnome.DejaDup
+  - org.gnome.FileRoller
+  - org.gnome.Firmware
+  - org.gnome.font-viewer
+  - org.gnome.Logs
+  - org.gnome.Loupe
+  - org.gnome.Maps
+  - org.gnome.NautilusPreviewer
+  - org.gnome.Papers
+  - org.gnome.SimpleScan
+  - org.gnome.TextEditor
+  - org.gnome.Weather
+  - com.github.finefindus.eyedropper
+  - io.github.dvlv.boxbuddyrs
+  - org.gnome.Hitori
+  - com.belmoussaoui.Obfuscate
+  - org.nickvision.money
+
+# Installed system-wide from the flatpark remote (extra-data apps not on Flathub).
+flatpark_flatpaks:
+  - com.automattic.Beeper

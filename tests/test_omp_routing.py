@@ -1,4 +1,4 @@
-"""roles/omp routing: every model it names must be usable.
+"""units/omp routing: every model it names must be usable.
 
 omp silently skips a fallback entry that is not allow-listed, and an id that
 does not exist in the catalog only shows up as a failed fallback mid-session.
@@ -11,8 +11,8 @@ import re
 import yaml
 
 REPO = Path(__file__).resolve().parent.parent
-ROUTING = REPO / "roles/omp/files/routing.yml"
-ROUTE = REPO / "roles/omp/files/omp-route"
+ROUTING = REPO / "units/omp/routing.yml"
+ROUTE = REPO / "units/omp/omp-route"
 
 # ids that do not exist in omp's catalog, with what to use instead
 NOT_IN_CATALOG = {

@@ -1,4 +1,4 @@
-"""roles/systemd/files/disk-usage-check.py: threshold, skip rules and exit codes.
+"""units/laptop-services/disk-usage-check.py: threshold, skip rules and exit codes.
 
 The script reads real filesystems, so each test loads it fresh and swaps its
 os.stat / os.statvfs for fakes keyed by path.
@@ -11,7 +11,7 @@ import pytest
 
 from conftest import REPO
 
-SCRIPT = REPO / "roles" / "systemd" / "files" / "disk-usage-check.py"
+SCRIPT = REPO / "units" / "laptop-services" / "disk-usage-check.py"
 
 
 def load():

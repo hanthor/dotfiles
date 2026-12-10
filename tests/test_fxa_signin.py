@@ -1,4 +1,4 @@
-"""roles/browser_fxa/files/fxa_signin.py: profile discovery and signedInUser.json writing.
+"""units/browser-fxa/fxa_signin.py: profile discovery and signedInUser.json writing.
 
 PyFxA is faked in sys.modules so no test touches the network, and the browser
 base directories are pointed at tmp_path so nothing reads the real $HOME.
@@ -12,7 +12,7 @@ import pytest
 
 from conftest import REPO
 
-SCRIPT = REPO / "roles" / "browser_fxa" / "files" / "fxa_signin.py"
+SCRIPT = REPO / "units" / "browser-fxa" / "fxa_signin.py"
 
 
 @pytest.fixture
@@ -210,22 +210,24 @@ def test_already_verified_exits_0_without_touching_pyfxa(fxa, signed_in, monkeyp
     signed_in.write_text(original)
     monkeypatch.setitem(sys.modules, "fxa", None)  # any import of PyFxA would raise
     assert run_main(fxa) == 0
-    assert "Already signed in as old@example.com" in capsys.readouterr().err
+    assert "Already signed in" in capsys.readouterr().err
     assert signed_in.read_text() == original
 
 
-def test_unverified_existing_file_is_replaced(fxa, signed_in, pyfxa):
+def test_unverified_existing_file_is_left_untouched(fxa, signed_in, pyfxa):
+    # The native unit never replaces existing account data, verified or not.
     signed_in.parent.mkdir()
-    signed_in.write_text(json.dumps({"accountData": {"email": "old@example.com", "verified": False}}))
-    fxa.main()
-    assert json.loads(signed_in.read_text())["accountData"]["email"] == "me@example.com"
+    original = json.dumps({"accountData": {"email": "old@example.com", "verified": False}})
+    signed_in.write_text(original)
+    assert run_main(fxa) == 1
+    assert signed_in.read_text() == original
 
 
-def test_malformed_existing_file_is_overwritten(fxa, signed_in, pyfxa):
+def test_malformed_existing_file_is_left_untouched(fxa, signed_in, pyfxa):
     signed_in.parent.mkdir()
     signed_in.write_text("{not json")
-    fxa.main()
-    assert json.loads(signed_in.read_text())["accountData"]["verified"] is True
+    assert run_main(fxa) == 1
+    assert signed_in.read_text() == "{not json"
 
 
 def test_missing_pyfxa_exits_3(fxa, signed_in, monkeypatch, capsys):

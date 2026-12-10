@@ -2,8 +2,8 @@ import subprocess
 
 from conftest import REPO, write_stub
 
-NOTIFY = REPO / "roles/systemd/files/notify-failure.sh"
-DISK = REPO / "roles/systemd/files/disk-usage-check.py"
+NOTIFY = REPO / "units/laptop-services/notify-failure.sh"
+DISK = REPO / "units/laptop-services/disk-usage-check.py"
 
 
 def run_notify(env, *args):

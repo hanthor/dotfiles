@@ -1,4 +1,4 @@
-"""roles/systemd/files/dns-watchdog.sh: the DNS probe / restart logic.
+"""units/laptop-services/dns-watchdog.sh: the DNS probe / restart logic.
 
 The watchdog runs every 2 minutes on punjab. It resolves the probe hosts
 the way applications do (getent -> NSS -> systemd-resolved); if any probe
@@ -15,7 +15,7 @@ import pytest
 
 from conftest import REPO, write_stub
 
-SCRIPT = REPO / "roles" / "systemd" / "files" / "dns-watchdog.sh"
+SCRIPT = REPO / "units" / "laptop-services" / "dns-watchdog.sh"
 
 
 @pytest.fixture

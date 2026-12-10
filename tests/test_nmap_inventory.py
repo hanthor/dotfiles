@@ -88,6 +88,7 @@ def test_subnet_argument_is_passed_to_nmap(env):
     assert open(e["STUB_LOG"]).read().strip() == "-sn -oX - 10.0.0.0/24"
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root runs privileged; note only prints for non-root")
 def test_unprivileged_note_when_sudo_unavailable(env):
     bindir, e = env
     write_stub(bindir, "tailscale", "exit 1\n")

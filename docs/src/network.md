@@ -19,10 +19,11 @@ crosswalk.
 | esp32 | Unidentified IoT device (static address) |
 | dilli | Laptop (WiFi, when online) |
 
-## Fleet nodes (Tailscale MagicDNS)
+## Fleet nodes and known names
 
-Hosts are reached by MagicDNS name; `ansible_host` in `inventory.yml` holds the
-tailnet address where one is needed.
+For inventory hosts, `ansible_host` in `inventory.yml` holds the tailnet address
+where one is needed. A listed name or reserved address does not establish that
+the host or MagicDNS is currently reachable.
 
 | Hostname | LAN | Group |
 |----------|-----|-------|
@@ -37,4 +38,4 @@ tailnet address where one is needed.
 | matrix | remote | vps — retired |
 | telengana | remote | vps — retired |
 | bihar | — (separate site, WiFi) | desktop — home server, hive host |
-| karnataka | reserved | not in inventory (native units) — k3s host |
+| karnataka | reserved | server — k3s host; Tailscale `100.66.158.127` |

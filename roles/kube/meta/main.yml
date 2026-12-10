@@ -1,4 +1,0 @@
----
-# Cluster credentials are stored in Bitwarden.
-dependencies:
-  - role: bitwarden

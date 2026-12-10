@@ -1,4 +1,4 @@
-"""roles/systemd/files/system-mitigator.py: throttle and journald-crash-loop detection.
+"""units/laptop-services/system-mitigator.py: throttle and journald-crash-loop detection.
 
 The script runs its polling loop at import time and reads absolute sysfs paths,
 so each test loads a fresh copy with sleep, subprocess, the clock and glob
@@ -16,7 +16,7 @@ import pytest
 
 from conftest import REPO
 
-SCRIPT = REPO / "roles" / "systemd" / "files" / "system-mitigator.py"
+SCRIPT = REPO / "units" / "laptop-services" / "system-mitigator.py"
 _REAL_GLOB = real_glob.glob
 START = 100_000.0  # far past the 900s / 300s rate-limit windows
 

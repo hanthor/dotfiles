@@ -6,6 +6,7 @@ all:
     # punjab is a KubeVirt VM on karnataka since 2026-10-27 (corral-vms/punjab).
     # The old EC2 instance is tailnet node punjab-aws-retired (100.78.73.8).
     punjab:
+      # Karnataka replacement; the EC2 node is named punjab-aws-retired.
       ansible_host: 100.103.187.46
       ansible_user: ubuntu  # Ubuntu 24.04 image; there is no `james` here
       ansible_connection: ssh
@@ -44,8 +45,11 @@ all:
       ansible_host: 100.103.44.48
       ansible_user: james
       ansible_connection: ssh
-    # karnataka: k3s/KubeVirt host (punjab runs on it). Configured from the
-    # feat/native-laptop-units branch (hanthor/dotfiles#348), not this inventory.
+    # karnataka: k3s/KubeVirt host (punjab runs on it).
+    karnataka:
+      ansible_host: 100.66.158.127
+      ansible_user: james
+      ansible_connection: ssh
     matrix:
       ansible_host: 100.73.19.81
       ansible_connection: ssh
@@ -54,8 +58,10 @@ all:
       ansible_host: 100.101.234.32
       ansible_connection: ssh
     himachal:
-      ansible_host: 100.73.3.51
+      ansible_host: 100.79.182.70
+      ansible_user: james
       ansible_connection: ssh
+      tailnet_name: himachal-1
     dilli:
       ansible_host: dilli
       ansible_user: james
@@ -91,6 +97,7 @@ all:
         punjab:
         vm:
         goa:
+        karnataka:
     test_fleet:
       hosts:
         test-fleet-fedora:
