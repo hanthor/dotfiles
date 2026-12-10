@@ -34,6 +34,31 @@ def test_fstab_entry_is_added_once_without_clobbering_existing_lines(tmp_path):
     assert not hardening.update(fstab, "^" + rule + "$", rule)
 
 
+def test_ssh_block_with_drifted_values_is_updated_in_place(tmp_path):
+    config = tmp_path / "sshd_config"
+    drifted = hardening.SSH_BLOCK.replace("MaxStartups 3:50:10", "MaxStartups 10:30:100")
+    config.write_text(drifted + "\nPort 22\n")
+    assert hardening.update_ssh(config, check=True)
+    assert config.read_text() == drifted + "\nPort 22\n"
+    assert hardening.update_ssh(config)
+    assert config.read_text() == hardening.SSH_BLOCK + "\nPort 22\n"
+    assert not hardening.update_ssh(config)
+
+
+def test_ssh_block_not_at_start_is_refused(tmp_path):
+    config = tmp_path / "sshd_config"
+    config.write_text("Port 22\n" + hardening.SSH_BLOCK)
+    with pytest.raises(ValueError, match="malformed"):
+        hardening.update_ssh(config)
+
+
+def test_ssh_block_without_end_marker_is_refused(tmp_path):
+    config = tmp_path / "sshd_config"
+    config.write_text("# BEGIN dotfiles server-hardening\nMaxSessions 10\nPort 22\n")
+    with pytest.raises(ValueError, match="malformed"):
+        hardening.update_ssh(config)
+
+
 def run_retired_function(env, scope, path):
     return subprocess.run(["bash", "-c", 'source "$1"; retired_stop "$2" "$3"', "bash",
                            str(REPO / "units/retired-services.sh"), scope, path],
