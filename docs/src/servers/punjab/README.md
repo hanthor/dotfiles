@@ -5,10 +5,14 @@ separately on the [OCI spindle VPS](../spindle-vps/README.md).
 
 ## Active replacement
 
-- KubeVirt VM: `corral-vms/punjab`, on Karnataka's local-path storage.
-- Ubuntu 24.04, 4 vCPUs, 12 GiB RAM, 320 GiB virtual root disk.
-- Tailscale: **punjab**, `100.103.187.46`; SSH user **ubuntu**.
-- Connect with `ssh ubuntu@punjab` or `ssh ubuntu@100.103.187.46`.
+| | |
+|---|---|
+| Runs on | karnataka k3s, `corral-vms/punjab` (VM created 2026-10-27), local-path storage |
+| Resources | 12 cores, 24 Gi of RAM, 500 Gi root PVC (`punjab-root`) |
+| OS | Ubuntu 24.04 LTS |
+| Tailnet | `punjab` / `100.103.187.46` |
+| Access | `ssh ubuntu@punjab` (there is no `james` user). For the VM console, run `virtctl console -n corral-vms punjab` from a host that has karnataka's kubeconfig |
+
 - `/etc/dotfiles-machine` is `punjab`. The guest keeps its own SSH host keys,
   machine ID and Tailscale identity; none were copied from EC2.
 - The old EC2 tailnet node is named `punjab-aws-retired`.
@@ -42,6 +46,12 @@ secret-dependent setup reports partial/skipped rather than pretending to run.
 
 - omp authenticates through the Spindle broker at `http://100.113.75.88:8765`.
   The obsolete shell override pointing at EC2 was removed by chezmoi adoption.
+- Agent host: Claude Code, OMP and Codex sessions in tmux. Most git worktrees
+  are in `~/dev`.
+- `kubectl` against karnataka's k3s: `~/.kube/config`.
+- Hive fork builds: `~/dev/hive-v6-port` (`tuna-os/hive`, deploy branches). The
+  amd64 binary that bihar and karnataka run was built here. See [Hives hosting](../hives.md).
+- `sccache.service` (user) is a shared compiler cache for cargo builds.
 - Atuin history was subsequently merged with readable cloud, Kerala and raw
   shell history under the canonical Bitwarden key. Punjab, Karnataka and Kerala
   now sync successfully with 23,761 history entries. Prior keys, databases and
@@ -56,6 +66,53 @@ secret-dependent setup reports partial/skipped rather than pretending to run.
 **Kiro Crew is retired.** Its service is disabled/masked, the launcher and
 fleet integration are removed, and its private recovery data is quarantined.
 Kiro CLI and omp integrations are separate and remain available.
+
+## Disk
+
+On 2026-11-18 `/` was **96% full (19 GB free)**. `~/dev` used 156 GB. Delete
+stale worktrees under `~/dev` and `~/tuna-wt` before you make the PVC larger.
+
+That cleanup is automated by **disk-guard** (`disk_guard_enabled: true` in
+this host's vars; see the [systemd doc](../../roles/systemd.md)). A user
+timer runs it every 30 minutes; it removes only worktrees it can prove are
+safe — clean, fully pushed, no tmux pane or process inside, untouched for
+two weeks (less as the disk gets fuller) — plus old tool caches and
+conservative podman prunes, and it pages via ntfy only if the disk is still
+≥94% after everything safe is gone. Check on it with:
+
+```bash
+systemctl --user status disk-guard.timer
+journalctl --user -u disk-guard.service        # what it did, and why it kept the rest
+cat ~/.local/state/disk-guard/last-run.json     # last run summary
+~/.local/bin/disk-guard.py --dry-run            # what it would do right now
+touch ~/.config/disk-guard/disabled             # stop it without an apply
+```
+
+## DNS
+
+On 2026-12-09 every agent session on Punjab stalled: the box resolves all
+public names through one upstream, the k3s cluster's CoreDNS, and that path
+failed intermittently all day (166 `EAI_AGAIN` errors in the session logs).
+Memory pressure had also SIGKILLed systemd-resolved itself that morning.
+The fix (`dns_resilience_enabled: true` in this host's vars; see the
+[systemd doc](../../roles/systemd.md)):
+
+- fallback DNS (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`) for systemd-resolved,
+- `OOMScoreAdjust=-900` on the resolver so a build spike can't kill it,
+- a `dns-watchdog` timer every 2 minutes that restarts the resolver after
+  two consecutive failed probes of `api.anthropic.com` and `github.com`.
+
+Check on it with `resolvectl status`, `systemctl status dns-watchdog.timer`,
+and `journalctl -t dns-watchdog`.
+
+## Memory
+
+The stock 2 GiB swapfile was the other half of the 2026-12-09 incident:
+parallel container builds exhausted swap, and the resulting global OOM
+kills took the user session manager and (separately) systemd-resolved.
+`/swapfile` is kept at 8 GiB (`swapfile_enabled: true`,
+`swapfile_size_gb: 8` in this host's vars), applied live the same day with
+James's approval. Check with `swapon --show` and `free -h`.
 
 ## Preserved migration data
 
@@ -97,7 +154,8 @@ removed; do not restore archived AWS source as routine configuration drift.
 
 ### Earlier cutover history
 
-At the October 28 cutover, EC2 was initially stopped and recovery storage was
+From 2026-08 to 2026-10, punjab was an EC2 `t3.large` in `us-east-1`. At the
+October 28 cutover, EC2 was initially stopped and recovery storage was
 retained. `punjab-aws-cutover.service` succeeded at 19:27:15 UTC and released
 EIP `eipalloc-00f40f76478a3ea02` before logging out of AWS. The root-only
 `/srv/punjab-migration/aws-cutover-receipt.json` retains that journal-backed

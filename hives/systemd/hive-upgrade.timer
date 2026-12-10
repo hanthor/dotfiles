@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily hive upgrade check (04:00 EST / 09:00 UTC)
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

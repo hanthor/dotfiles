@@ -28,7 +28,7 @@ spec:
       - name: ghcr-secret
       containers:
       - name: contributor
-        image: ghcr.io/kubestellar/hive-contributor:latest
+        image: ghcr.io/hivecommons/hive-contributor:stable
         imagePullPolicy: Always
         envFrom:
         - configMapRef:

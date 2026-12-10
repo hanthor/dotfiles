@@ -82,9 +82,6 @@ file = "units/pipewire-audio.sh"
 [tasks."unit:syncthing"]
 file = "units/syncthing.sh"
 
-[tasks."unit:hive-ops"]
-file = "units/hive-ops.sh"
-
 [tasks."unit:laptop-services"]
 file = "units/laptop-services.sh"
 

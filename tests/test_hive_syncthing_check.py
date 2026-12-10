@@ -23,68 +23,9 @@ def snapshot(home):
 def stub_yq(bindir):
     write_stub(bindir, "yq", '''
 case "$*" in
-  *'.hive_ops_timers[]'*) echo hive-watchdog ;;
   *) echo false ;;
 esac
 ''')
-
-
-def test_hive_check_reports_file_and_service_drift_without_changes(stub_env, tmp_path):
-    bindir, env = stub_env
-    stub_yq(bindir)
-    log = tmp_path / "systemctl-calls"
-    env["SYSTEMCTL_LOG"] = str(log)
-    write_stub(bindir, "systemctl", '''
-echo "$*" >> "$SYSTEMCTL_LOG"
-case "$*" in
-  *--property=LoadState*) echo loaded ;;
-  *--property=UnitFileState*) echo disabled ;;
-  *--property=ActiveState*) echo inactive ;;
-  *) exit 99 ;;
-esac
-''')
-    repo = repo_for(tmp_path, "hive_ops_enabled: true\n")
-    home = Path(env["HOME"])
-    dest = home / ".local/bin/hive-peak.sh"
-    dest.parent.mkdir(parents=True)
-    dest.write_text("old helper")
-    before = snapshot(home)
-    result = run_unit("hive-ops", env, DOTFILES_DIR=str(repo), DOTFILES_MACHINE="laptop", UNITS_CHECK="1")
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "CHANGE: update" in result.stdout and "hive-peak.sh" in result.stdout
-    assert "CHANGE: enable hive-watchdog.timer" in result.stdout
-    assert "CHANGE: start hive-watchdog.timer" in result.stdout
-    assert snapshot(home) == before
-    assert all(" show " in f" {line} " for line in log.read_text().splitlines())
-
-
-def test_hive_check_reports_opt_out_and_keeps_files(stub_env, tmp_path):
-    bindir, env = stub_env
-    stub_yq(bindir)
-    write_stub(bindir, "systemctl", 'exit 99\n')
-    repo = repo_for(tmp_path, "hive_ops_enabled: false\n")
-    home = Path(env["HOME"])
-    timer = home / ".config/systemd/user/hive-watchdog.timer"
-    timer.parent.mkdir(parents=True)
-    timer.write_text("old")
-    before = snapshot(home)
-    result = run_unit("hive-ops", env, DOTFILES_DIR=str(repo), DOTFILES_MACHINE="laptop", UNITS_CHECK="1")
-    assert result.returncode == 0
-    assert "CHANGE: disable and stop hive-watchdog.timer" in result.stdout
-    assert "CHANGE: remove" in result.stdout
-    assert snapshot(home) == before
-
-
-def test_hive_check_service_inspection_failure_is_error(stub_env, tmp_path):
-    bindir, env = stub_env
-    stub_yq(bindir)
-    write_stub(bindir, "systemctl", 'exit 1\n')
-    repo = repo_for(tmp_path, "hive_ops_enabled: true\n")
-    home = Path(env["HOME"])
-    before = snapshot(home)
-    result = run_unit("hive-ops", env, DOTFILES_DIR=str(repo), DOTFILES_MACHINE="laptop", UNITS_CHECK="1")
-    assert result.returncode != 0 and "FAIL  check hive-watchdog.timer" in result.stdout
-    assert snapshot(home) == before
 
 
 @pytest.mark.skipif(Path("/home/linuxbrew/.linuxbrew/bin/syncthing").exists(), reason="requires missing system syncthing")

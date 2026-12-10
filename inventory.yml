@@ -3,10 +3,12 @@ all:
   hosts:
     # `tailnet_name`: the host's MagicDNS name when it isn't the inventory
     # name; scripts/online_hosts.py matches online peers by it.
+    # punjab is a KubeVirt VM on karnataka since 2026-10-27 (corral-vms/punjab).
+    # The old EC2 instance is tailnet node punjab-aws-retired (100.78.73.8).
     punjab:
       # Karnataka replacement; the EC2 node is named punjab-aws-retired.
       ansible_host: 100.103.187.46
-      ansible_user: ubuntu
+      ansible_user: ubuntu  # Ubuntu 24.04 image; there is no `james` here
       ansible_connection: ssh
     # This targets the Debian VM running via Android's Virtualization
     # Framework on the phone (tailnet node name "mumbai"), not the raw
@@ -36,7 +38,14 @@ all:
     vm:
       ansible_host: localhost
       ansible_connection: local
-    # Bihar's current OS is unverified; its former Talos configuration is retained.
+    # ── Home servers (Bluefin + k3s since 2026-10/11; the Talos cluster is archived) ──
+    # bihar: active hive host + KubeStellar hub. Bootstrapped with `just apply`
+    # on 2026-11-17 (desktop group, as bootstrap.sh registered it).
+    bihar:
+      ansible_host: 100.103.44.48
+      ansible_user: james
+      ansible_connection: ssh
+    # karnataka: k3s/KubeVirt host (punjab runs on it).
     karnataka:
       ansible_host: 100.66.158.127
       ansible_user: james
@@ -73,12 +82,13 @@ all:
   children:
     desktop:
       hosts:
+        bihar:
         mumbai:
         kerala:
         kanpur:
         himachal:
         dilli:
-    # llm group is dormant.
+    # llm group is dormant — karnataka (former LLM host) now runs k3s workloads
     # llm:
     #   hosts:
     #     karnataka:

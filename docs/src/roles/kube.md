@@ -79,4 +79,6 @@ kubectl --context karnataka-k3s get nodes
 kubectl --context karnataka-k3s get pods -A
 ```
 
+`host_vars/bihar.yml` sets `skip_kube: true`: bihar's `~/.kube/config` holds its k3s and KubeStellar contexts (`bihar`, `its1`, `wds1`) and must not be overwritten with the karnataka default.
+
 Historical Talos commands require a deliberately restored cluster. Do not interpret retained contexts as evidence that the old cluster is running, and do not apply historical recovery commands to repurposed Karnataka.

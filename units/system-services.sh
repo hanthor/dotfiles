@@ -179,6 +179,7 @@ if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
 fi
 brew_prefix=$(host_var brew_prefix /home/linuxbrew/.linuxbrew)
 delay=$(host_var dotfiles_update_delay_seconds 60)
+upgrade=$(host_var dotfiles_update_upgrade true)
 if [[ ! "$delay" =~ ^[0-9]+$ ]]; then
   step "invalid dotfiles update delay" false
   finish
@@ -216,7 +217,10 @@ render_service() {
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
       '{% if is_laptop | bool %}') branch=0; continue ;;
-      '{% else %}') branch=1; continue ;;
+      '{% if dotfiles_update_upgrade | bool %}')
+        if [ "$upgrade" = true ]; then branch=1; else branch=0; fi
+        continue ;;
+      '{% else %}') branch=$((1 - branch)); continue ;;
       '{% endif %}') branch=1; continue ;;
     esac
     [ "$branch" = 1 ] || continue

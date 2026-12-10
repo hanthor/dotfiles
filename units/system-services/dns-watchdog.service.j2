@@ -1,0 +1,7 @@
+[Unit]
+Description=DNS watchdog: restart systemd-resolved after repeated probe failures
+After=systemd-resolved.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/dns-watchdog --max-failures {{ dns_watchdog_max_failures }} {{ dns_watchdog_probes | join(' ') }}

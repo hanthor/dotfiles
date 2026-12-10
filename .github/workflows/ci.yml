@@ -22,25 +22,32 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install tools
         run: |
-          pip install yamllint
+          pip install yamllint==1.38.0
           sudo apt-get install -y shellcheck
 
       - name: yamllint
         run: |
           yamllint -d "{extends: default, rules: {line-length: disable, document-start: disable, truthy: disable, comments-indentation: disable, comments: disable, braces: disable, indentation: disable, commas: disable, empty-lines: disable}}" .
 
+      # Select by shebang as well as *.sh, so extensionless scripts
+      # (hives/hive-*, hives/hives, scripts/kubevirt-node, ...) are checked.
+      # Excluded: *.j2 Jinja templates (not valid shell until rendered) and
+      # zsh scripts (shellcheck has no zsh support).
       - name: shellcheck
         run: |
-          find . -name "*.sh" -not -path "./.git/*" -type f -print0 | xargs -0 shellcheck -x -S error
+          {
+            git ls-files -z | xargs -0 grep -lIZE '^#!.*\b(ba|da|k)?sh\b' || true
+            git ls-files -z '*.sh'
+          } | sort -zu | grep -zv '\.j2$' | xargs -0 shellcheck -x -S error
 
   python:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Check JSON validity
         run: |
@@ -56,9 +63,11 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: astral-sh/setup-uv@v10.3.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
 
       - uses: extractions/setup-just@v4
 
@@ -71,7 +80,7 @@ jobs:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install native inventory dependency
         run: |
@@ -126,7 +135,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -143,10 +152,10 @@ jobs:
   justfile:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install just
-        uses: extractions/setup-just@v4
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
 
       - name: Validate Justfile
         run: just --justfile Justfile --list
@@ -157,9 +166,9 @@ jobs:
       run:
         working-directory: tools/secret-broker
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: tools/secret-broker/go.mod
           cache-dependency-path: tools/secret-broker/go.sum

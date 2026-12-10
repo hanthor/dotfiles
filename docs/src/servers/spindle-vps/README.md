@@ -1,20 +1,43 @@
-# Spindle VPS (Matrix and Hive)
+# Spindle VPS (Matrix and the public front door)
 
 The Oracle Cloud VPS in Frankfurt runs the Matrix homeserver that was on the AWS Talos cluster,
-terminated 2026-10-25. **Spindle**, **MAS** (delegated login), **Postgres** (MAS database only),
-standalone **LiveKit** and **lk-jwt-service** (MatrixRTC; no ESS chart/runtime), and **Caddy** run
-as Docker Compose services under `/srv/spindle`.
+terminated 2026-10-25. **Spindle**, **Postgres**, standalone **LiveKit** and **lk-jwt-service**
+(MatrixRTC; no ESS chart/runtime), **synctap** and **Caddy** run as Docker Compose services under
+`/srv/spindle` (state on 2026-11-18). On 2026-11-16, Spindle's built-in OIDC replaced **MAS**
+(`auth.reilly.asia` now goes to Spindle). The MAS sections below are history.
 
-The School and Reef Hives, Hub and branded hub frontend run separately under `/srv/hives`, sharing
-the `spindle_default` network and Caddy ingress. The `omp-auth-broker` user service also runs on
-this host. The Hive deployment's runtime configuration and data are not restored by `deploy.sh`;
-preserve and back them up separately.
+**The hives moved off this host on 2026-11-18.** School, Reef, Hub and the hub
+frontend now run on [bihar](../bihar.md), with [karnataka](../karnataka.md) as a cold
+standby. The `hanthor` spoke (`hive.reilly.asia`) joined them on 2026-11-19. Spindle keeps three hive roles:
+
+- **Caddy front door:** `school`, `reef`, `hub.tunaos.org` and `hive.reilly.asia` go to the active host's
+  tailnet IP on ports 3100-3104 (`hive.reilly.asia` on 3104). `hive-failover` rewrites these upstreams.
+- **Failover coordinator:** the lease in `/var/lib/hive-failover/active`,
+  `/usr/local/sbin/hive-failover`, and `hive-failover.timer`.
+- **OMP auth broker:** the `omp-auth-broker` user service on `100.113.75.88:8765`. The hives
+  connect to it over the tailnet. The `omp-auth-broker-docker-proxy` socket
+  (`172.18.0.1:18765`) was used only by the hives when they ran on this host.
+  The broker's `~/.omp/agent/config.yml` holds only `retry.usageReservePct: 0` and
+  `retry.usageReservePolicy: auto`. Without that file the broker holds a 10% usage
+  reserve on every pooled account, including Claude Max. The clients'
+  `routing.yml` sets the same 0. Restart the service after editing the file:
+  `systemctl --user restart omp-auth-broker`.
+  The `omp-broker-update.timer` user timer (03:15 UTC, plus a random delay of up to 30
+  minutes) runs `~/.local/bin/omp-broker-update`. The script runs `omp update`,
+  rewrites the zero-reserve config if it has drifted, and restarts the broker only
+  when the version or config changed. It rolls back to `~/.local/bin/omp.prev` if
+  the broker does not answer on `:8765` within 30 seconds. To see the result:
+  `journalctl --user -u omp-broker-update`.
+
+See [Hives hosting and failover](../hives.md). The stopped copy in `/srv/hives` is
+kept for rollback only (`MOVED-TO-BIHAR.txt`). This removes the 2560 MB per-spoke
+memory budget from this host.
 
 | Piece | Source |
 |---|---|
 | Host | Oracle Cloud Always Free, `VM.Standard.A1.Flex`, Ubuntu 24.04 aarch64, `eu-frankfurt-1` AD-1; public IPv4 `92.5.82.232`, Tailscale `100.113.75.88` |
-| Spindle | `ghcr.io/tuna-os/spindle:perf-723-de17805-arm64`, the production commit (`main` + #723, amd64 digest `7021ada8…`) built for arm64 from `tuna-os/spindle` branch `ops/arm64-perf-723` |
-| MatrixRTC | `livekit-server:v1.13.5` + `lk-jwt-service:0.6.0` as standalone containers |
+| Spindle | `ghcr.io/tuna-os/spindle:v0.1.7` in [`compose.yaml`](compose.yaml) (v0.1.6 was running on 2026-11-18; v0.1.1 deployed 2026-11-07; arm64 release images). The upgrade from the `outbox-hotfix-arm64` build and its rehearsal are in [upgrade-to-main.md](upgrade-to-main.md) |
+| MatrixRTC | `livekit-server:v1.13.11` + `lk-jwt-service:0.10.0` as standalone containers (versions from `compose.yaml`) |
 | Data | `ess_ess-spindle-data.tar.gz` (the store, taken 15:33 UTC) and `postgres/2026-10-25/mas.dump` (15:22 UTC), from `~/backups/tunaos-aws-2026-10-25` on himachal-1 |
 | Config | production runtime + delegated-auth block, MAS under/overrides and LiveKit template; deploy.sh renders credentials from cluster-state |
 
@@ -88,8 +111,8 @@ at this VPS or removing the Worker domain would take the homepage offline. The W
 same `https://call.reilly.asia` MatrixRTC service as this deployment.
 
 `call.reilly.asia` routes JWT requests to the standalone `lk-jwt-service` and LiveKit signaling to
-the standalone SFU. The separate authorizer preserves federated Matrix participants; Spindle's
-built-in minter only supports local users.
+the standalone SFU. Since `v0.1.1` Spindle's built-in minter also serves federated participants;
+moving to it is the consolidation step, not yet applied here.
 
 This is manual DNS cutover, not automatic failover. The zone is on Cloudflare Free; health-checked
 Load Balancing is an add-on, and no second Matrix origin is available. A 60-second TTL only limits
@@ -97,6 +120,11 @@ resolver caching; it does not detect failures or switch records automatically.
 
 The authorizer resolves `matrix.reilly.asia` and `call.reilly.asia` through Docker's host gateway
 to avoid public-IP hairpin routing; `reilly.asia` remains on the portfolio Worker.
+
+## Incidents
+
+- [2026-11-16/17: slow sync, missing avatars, Element X image errors](incident-2026-11-17-media.md):
+  causes, fixes, the live state left behind, and how to diagnose on this host.
 
 ## Caveats
 
@@ -114,8 +142,8 @@ to avoid public-IP hairpin routing; `reilly.asia` remains on the portfolio Worke
   complete replacement for the deleted cloud history. Stopping the VPS stack
   is an outage, not a rollback; recovery requires an independently verified
   off-AWS backup and a provisioned target.
-- When `tuna-os/spindle` publishes an arm64 release containing #723, switch the image in
-  `compose.yaml` and delete the `ops/arm64-perf-723` branch.
+- `v0.1.1` contains #723, #736 and #794, so the `ops/arm64-perf-723`, `ops/legacy-media-compat`
+  and `ops/outbox-hotfix` branches can be deleted once production has run it for a week.
 - LiveKit is capped at 2 GiB and 1 OCPU to leave room for Spindle and the Hives on this 2-OCPU host;
   suitable for light personal calls, not high-concurrency conferencing. No TURN relay is configured,
   so clients on networks that block UDP may fail to connect.

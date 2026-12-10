@@ -10,3 +10,26 @@ extra_brews:
 sshd_harden: true
 # Always-on fleet observer; reuse this account's existing Tailscale/SSH access.
 osquery_poller_enabled: true
+# disk-guard: / hit 96% on 2026-11-18 with 156 GB of agent
+# worktrees under ~/dev. The guard reclaims provably-safe stale worktrees
+# under both worktree roots (plus caches / podman) before the disk can
+# fill again. See docs/src/servers/punjab/README.md#disk.
+disk_guard_enabled: true
+disk_guard_roots:
+  - "~/dev"
+  - "~/tuna-wt"
+
+# dns-resilience: 2026-12-09 the cluster DNS failed
+# intermittently all day and systemd-resolved itself was OOM-killed,
+# stalling every agent session. Fallback DNS + OOM protection + a watchdog
+# that restarts the resolver after repeated probe failures. Applied live on
+# the box the same day; this codifies it so a reprovision keeps it. See
+# docs/src/servers/punjab/README.md#dns.
+dns_resilience_enabled: true
+
+# swapfile: the stock 2 GiB /swapfile was exhausted on
+# 2026-12-09 during parallel container builds, causing global OOM kills
+# (the user session manager and systemd-resolved among them). 8 GiB gives
+# build spikes room to land. Approved by James 2026-12-09.
+swapfile_enabled: true
+swapfile_size_gb: 8

@@ -12,11 +12,13 @@
 - [Onboarding a New Machine](onboarding.md)
 - [QR Secret Onboarding](qr-onboarding.md)
 - [Operational Runbook](runbook.md)
+- [Operational Readiness](operational-readiness.md)
 - [Bots, Agents & Guardrails](automation.md)
 - [Utility Scripts](scripts.md)
 
 # Fleet Reference
 
+- [Fleet status](fleet.md)
 - [Network](network.md)
   - [Gateway](network/gateway/README.md)
   - [KVM](network/kvm/README.md)
@@ -26,22 +28,21 @@
   - [Kanpur](desktop/kanpur/README.md)
   - [Kerala](desktop/kerala/README.md)
 - [Servers]()
-  - [Home Kubernetes Images & ISOs](servers/home-k8s-images.md)
-  - [Home Talos Cluster (historical reference)](servers/talos-k8s/cluster.md)
-  - [Bihar (current state unverified)](servers/talos-k8s/bihar/README.md)
-  - [Karnataka (Utah / active K3s)](servers/talos-k8s/karnataka/README.md)
-  - [Goa](servers/goa/README.md)
+  - [Bihar](servers/bihar.md)
+  - [Karnataka](servers/karnataka.md)
+  - [Home k3s & KubeStellar](servers/home-k3s.md)
+  - [Hives hosting & failover](servers/hives.md)
   - [Spindle VPS (matrix.reilly.asia)](servers/spindle-vps/README.md)
-- [VPS]()
-  - [Matrix (retired)](vps/matrix/README.md)
-  - [Telengana (retired)](vps/telengana/README.md)
+    - [Upgrade to main (draft)](servers/spindle-vps/upgrade-to-main.md)
+    - [2026-11 media and sync incident](servers/spindle-vps/incident-2026-11-17-media.md)
+  - [Punjab (agent box)](servers/punjab/README.md)
+  - [Goa](servers/goa/README.md)
+  - [Home Kubernetes Images (not deployed)](servers/home-k8s-images.md)
 
 # TunaOS Infrastructure
 
 - [TunaOS AWS Account & IaC](servers/aws/README.md)
-  - [Talos Cluster (terminated; archive)](servers/aws-k8s/cluster.md)
   - [Hive Agent Fleet](cluster/hive.md)
-  - [Punjab (active Karnataka VM)](servers/punjab/README.md)
 
 # Roles Reference
 
@@ -67,7 +68,6 @@
 - [shell_atuin (chezmoi + unit)](roles/shell_atuin.md)
 - [shell_ai (unit)](roles/shell_ai.md)
 - [omp (unit)](roles/omp.md)
-- [hive_ops](roles/hive_ops.md)
 - [git (chezmoi)](roles/git.md)
 - [neovim (chezmoi)](roles/neovim.md)
 
@@ -103,6 +103,13 @@
 - [authentik](roles/authentik.md)
 - [n8n](roles/n8n.md)
 
-# Cluster
+# Archive
 
-- [Talos Kubernetes](talos-k8s.md)
+- [Home Talos cluster (replaced by k3s)](archive/talos-k8s.md)
+  - [Cluster handbook](archive/talos-home-cluster/cluster.md)
+  - [Bihar on Talos](archive/talos-home-cluster/bihar/README.md)
+  - [Karnataka on Talos](archive/talos-home-cluster/karnataka/README.md)
+- [AWS Talos cluster (terminated 2026-10-25)](servers/aws-k8s/cluster.md)
+  - [Shutdown, 2026-10-25](servers/aws-k8s/shutdown-2026-10-25.md)
+- [Matrix VPS (retired)](archive/vps/matrix/README.md)
+- [Telengana VPS (retired)](archive/vps/telengana/README.md)

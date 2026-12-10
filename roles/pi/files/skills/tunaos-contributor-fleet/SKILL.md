@@ -75,7 +75,7 @@ the hub nothing, so the slot stayed held. The patched relay hands the task back
 
 **As of 2026-08-08 the local relay patch is gone for claude/codex/agy.**
 Multi-hub (#2846, ported to v2 as #2861) and unresponsive-backend recovery
-(#2849) were merged upstream, and `ghcr.io/kubestellar/hive-contributor:latest`
+(#2849) were merged upstream, and `ghcr.io/hivecommons/hive-contributor:stable`
 now ships them — the image is byte-identical to `origin/v4`'s
 `bin/contributor-relay.sh`. Those three quadlets take the relay from the image.
 
@@ -91,7 +91,7 @@ local patch lacked.
 copy of upstream**, not a fork. Refresh it whenever v4 moves:
 
 ```bash
-podman run --rm --entrypoint cat ghcr.io/kubestellar/hive-contributor:latest \
+podman run --rm --entrypoint cat ghcr.io/hivecommons/hive-contributor:stable \
   /usr/local/bin/contributor-relay.sh > ~/.local/share/hive-patches/contributor-relay.sh
 ```
 

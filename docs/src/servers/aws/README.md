@@ -42,7 +42,7 @@ These are deletion/audit metadata, not application-data archives. The older root
 
 ## Active replacements
 
-- [Karnataka K3s](../talos-k8s/karnataka/README.md): `https://100.66.158.127:6443`, context `karnataka-k3s`.
+- [Karnataka](../karnataka.md): `https://100.66.158.127:6443`, context `karnataka-k3s`.
 - [Punjab VM](../punjab/README.md): `ubuntu@100.103.187.46`, KubeVirt `corral-vms/punjab`.
 - [Spindle VPS](../spindle-vps/README.md): OCI-hosted services, not AWS.
 

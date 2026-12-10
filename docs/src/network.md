@@ -10,8 +10,7 @@ crosswalk.
 | Name | Role |
 |------|------|
 | gateway | Router (DNS, DHCP) — see [Gateway](network/gateway/README.md) |
-| bihar | OS and services unverified; currently unreachable — reserved address |
-| karnataka | Utah host with AMD GPU; default target `multi-user.target` — reserved address |
+| karnataka | Home server: k3s, KubeVirt, AMD GPU — reserved address |
 | goa | Fleet control, Debian ARM (Raspberry Pi) — reserved address |
 | phone | Android phone (reserved address) |
 | printer | Network printer (DHCP) |
@@ -29,7 +28,7 @@ the host or MagicDNS is currently reachable.
 | Hostname | LAN | Group |
 |----------|-----|-------|
 | goa | reserved | server (applies locally) |
-| punjab | — (AWS) | server |
+| punjab | — (VM on karnataka) | server |
 | himachal | DHCP | desktop |
 | dilli | DHCP | desktop |
 | kanpur | DHCP | desktop |
@@ -38,5 +37,5 @@ the host or MagicDNS is currently reachable.
 | termux (ssh `:8022`) | phone | termux_hosts |
 | matrix | remote | vps — retired |
 | telengana | remote | vps — retired |
-| bihar | reserved | not in inventory — currently unreachable, OS and services unverified |
-| karnataka | reserved | server — Utah; Tailscale `100.66.158.127`; default target `multi-user.target` |
+| bihar | — (separate site, WiFi) | desktop — home server, hive host |
+| karnataka | reserved | server — k3s host; Tailscale `100.66.158.127` |

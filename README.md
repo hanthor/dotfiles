@@ -1,6 +1,6 @@
 # dotfiles
 
-Fleet dotfiles and host configuration managed locally by native Bash units, mise and chezmoi. Secrets are fetched from Bitwarden at runtime. Units have platform, profile and privilege gates; a successful apply does not imply every optional component ran.
+Ansible-managed dotfiles for every machine I own. One command to go from a fresh install to a fully configured system. No central server — each machine manages itself locally, secrets stay in Bitwarden, and everything stays in sync automatically.
 
 **Overview, live status and architecture: [reilly.asia/infra](https://reilly.asia/infra/)** · handbook: [reilly.asia/infra/handbook](https://reilly.asia/infra/handbook/)
 
@@ -24,18 +24,18 @@ dots              # quick pull + apply without secrets
 | **GitHub** | Auth + signing keys registered automatically |
 | **GNOME** | Keyboard shortcuts, Ptyxis terminal config |
 | **Syncthing** | Systemd user service for file sync |
-| **Auto-update** | User systemd timer or laptop login service applies non-secret configuration |
+| **Auto-update** | Systemd timer pulls and applies changes daily |
 
 ---
 
 ## Day-to-day commands
 
 ```bash
-just apply             # Pull latest + apply (attempts BW unlock)
-just apply-nosecrets   # Pull latest + apply without Bitwarden
-just dotfiles          # Run the dotfiles unit selection
-just packages          # Run the package unit selection
-just check             # Request native inspection; coverage is being integrated
+just apply             # Pull latest + full apply (prompts for BW unlock)
+just apply-nosecrets   # Pull latest + apply without Bitwarden (fast)
+just dotfiles          # Only shell/git/tmux configs
+just packages          # Only Homebrew + Flatpak
+just check             # Dry run — see what would change
 just edit-host         # Edit this machine's host_vars
 ```
 
@@ -59,28 +59,29 @@ From `inventory.yml`:
 | dilli | desktop | Secondary workstation (Bluefin) |
 | kerala | desktop | postmarketOS ARM device (musl, `apk`) |
 | mumbai | desktop | Debian VM on the phone (Android Virtualization Framework), `cli-only` |
-| punjab | server | EC2 agent box (us-east-1) |
+| punjab | server | Agent box, KubeVirt VM on karnataka |
+| bihar | desktop | Home server (Bluefin): active hive host, KubeStellar hub |
 | goa | server | Raspberry Pi 5 (applies locally) |
 | vm | server | Local dev VM |
-| termux | termux_hosts | Raw Termux layer on the phone (platform-specific unit gates apply) |
+| termux | termux_hosts | Raw Termux layer on the phone — `termux_packages` only |
 | test-fleet-fedora, test-fleet-node2 | test_fleet | KubeVirt test VMs (`machine_profile: vm-test`) |
 | matrix, telengana | vps | **Retired** Hetzner VPSes, powered on for burn-in — restart nothing on them |
 
-**Bihar** was recently online but is currently unreachable; its OS and services
-are unverified. **Karnataka** runs `projectbluefin/utah:testing` with
-`multi-user.target` as its default and is listed in the server inventory.
-The home Talos manifests, configs and Bitwarden notes are historical recovery
-material, not evidence of their current state. The AWS Talos cluster was
-terminated on 2026-10-25.
-[Spindle](docs/src/servers/spindle-vps/README.md), an OCI VPS in Frankfurt running
-Matrix, standalone LiveKit and the School, Reef and Hub Hives, is not listed in
-this inventory. The `llm` group is dormant (commented out in `inventory.yml`).
+**bihar** and **karnataka** are home servers on Bluefin with separate k3s
+clusters linked by KubeStellar (the Talos cluster they ran before is archived).
+bihar runs the School, Reef and Hub hives, with karnataka as a cold standby;
+karnataka hosts KubeVirt (including punjab), CI runners and the LMS.
+[Spindle](docs/src/servers/spindle-vps/README.md), an OCI VPS in Frankfurt, runs
+Matrix and LiveKit, is the public front door (Caddy) for the hives and coordinates
+their failover; it is not in this inventory. The AWS Talos cluster was terminated
+on 2026-10-25. Current state of every host: [Fleet status](docs/src/fleet.md).
+The `llm` group is dormant (commented out in `inventory.yml`).
 
 ---
 
 ## Security
 
-Repo is public — no secrets in git, ever. Units fetch secrets from Bitwarden at runtime; `--no-secrets` suppresses unit vault access. `just apply-remote` resolves a session on the target and forwards it over SSH using `SendEnv=BW_SESSION`, which the target must accept. Retired `matrix` and `telengana` must not be restarted; the shared unit library skips both before unit work.
+Repo is public — no secrets in git, ever. All secrets are fetched from Bitwarden at runtime. `just apply-remote` unlocks Bitwarden on the target (via `scripts/bw-resolve.sh remote`) and exports that session inline over `ssh -t`, so you drive every host from one terminal.
 
 ---
 
@@ -88,9 +89,17 @@ Repo is public — no secrets in git, ever. Units fetch secrets from Bitwarden a
 
 Full handbook lives in [`docs/`](docs/) and is published at [reilly.asia/infra/handbook](https://reilly.asia/infra/handbook/) — run `just docs` to serve it locally.
 
-- [Home Talos cluster history](docs/src/servers/talos-k8s/cluster.md) — historical configuration and recovery reference
-- [Spindle VPS](docs/src/servers/spindle-vps/README.md) — Matrix, LiveKit and Hives on OCI
+- [Fleet status](docs/src/fleet.md) — every host, live / intermittent / retired
+- [Bihar](docs/src/servers/bihar.md), [Karnataka](docs/src/servers/karnataka.md), [Home k3s + KubeStellar](docs/src/servers/home-k3s.md)
+- [Hives hosting and failover](docs/src/servers/hives.md) — bihar primary, karnataka standby, spindle front door
+- [Spindle VPS](docs/src/servers/spindle-vps/README.md) — Matrix, LiveKit, Caddy front door on OCI
+- [Archive](docs/src/archive/talos-k8s.md) — the retired home Talos cluster
 - [TunaOS AWS cluster handbook](docs/src/servers/aws-k8s/cluster.md) — archived cluster history
 - [Adding a new machine](docs/src/onboarding.md)
-- [Units and runner](docs/src/units.md) and [component reference](docs/src/roles/)
+- [Roles reference](docs/src/roles/)
 - [Bitwarden vault setup](docs/src/bitwarden.md)
+
+The playbook publishes `secrets_available` after the Bitwarden role verifies
+that the local vault is unlocked. Secret-consuming roles use that fact as
+their common gate; a locked or unavailable vault leaves existing credentials
+untouched.

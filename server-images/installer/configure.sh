@@ -8,10 +8,17 @@ dnf5 -y --enablerepo=fedora-storage --setopt=install_weak_deps=False \
 systemctl mask k3s@server.service k3s@agent.service
 # Keep the physical console and serial console available on live media. The
 # payload already enables a normal serial getty; root autologin is live-only.
+# utah:stable masks the ttyS0 serial getty in /etc and /usr; remove only the
+# /dev/null mask links.
 systemctl unmask getty@tty1.service
+for mask in /etc/systemd/system/serial-getty@ttyS0.service \
+    /usr/lib/systemd/system/serial-getty@ttyS0.service; do
+    if [ "$(readlink "$mask" 2>/dev/null)" = /dev/null ]; then rm -f "$mask"; fi
+done
 systemctl enable getty@tty1.service serial-getty@ttyS0.service
 mkdir -p /var/roothome
-# The bootc payload clears /var; dracut requires a writable build scratch area.
+# The bootc payload clears /var and utah:stable ships no /var/tmp; dracut
+# requires a writable build scratch area.
 install -d -m 1777 /var/tmp
 kernel=$(basename /usr/lib/modules/*)
 dracut --force --reproducible --no-hostonly --add dmsquash-live     --omit 'tpm2-tss pcsc'     --add-drivers 'squashfs overlay loop iso9660 sr_mod cdrom'     "/usr/lib/modules/$kernel/initramfs.img" "$kernel" 2>&1 | tee /tmp/dracut-installer.log
