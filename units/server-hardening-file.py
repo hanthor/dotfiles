@@ -27,11 +27,13 @@ def update(path, pattern, line, check=False):
     return replace(path, original, result, check)
 
 
-SSH_BLOCK = ("# BEGIN dotfiles server-hardening\n"
-             "MaxStartups 3:50:10\n"
-             "MaxSessions 10\n"
-             "ClientAliveCountMax 3\n"
-             "# END dotfiles server-hardening\n")
+SSH_BEGIN = "# BEGIN dotfiles server-hardening\n"
+SSH_END = "# END dotfiles server-hardening\n"
+SSH_BLOCK = (SSH_BEGIN
+             + "MaxStartups 3:50:10\n"
+             + "MaxSessions 10\n"
+             + "ClientAliveCountMax 3\n"
+             + SSH_END)
 
 
 def update_ssh(path, check=False):
@@ -40,6 +42,15 @@ def update_ssh(path, check=False):
     text = original.decode("utf-8")
     if text.startswith(SSH_BLOCK):
         return False
+    if text.startswith(SSH_BEGIN):
+        # A well-formed managed block at the start of the file whose values
+        # have drifted from SSH_BLOCK (the block changed in the repo after
+        # this machine was first configured) is ours to update in place;
+        # refusing would fail every apply until someone edits by hand.
+        end = text.find(SSH_END)
+        if end != -1:
+            rest = text[end + len(SSH_END):]
+            return replace(path, original, (SSH_BLOCK + rest).encode("utf-8"), check)
     # Refuse to guess how to repair a malformed or manually edited block.
     if "# BEGIN dotfiles server-hardening" in text or "# END dotfiles server-hardening" in text:
         raise ValueError("SSH hardening block is malformed or not at the start of the file")
