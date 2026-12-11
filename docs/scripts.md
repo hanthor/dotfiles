@@ -556,7 +556,7 @@ Done! group_vars/all.yml updated surgically.
 # Use in a Justfile or script
 for host in $(./scripts/online_hosts.py); do
   echo "Applying to $host..."
-  just apply-host $host
+  just apply-remote $host
 done
 ```
 
