@@ -157,3 +157,19 @@ def test_path_in_use():
     assert not mod.path_in_use("/home/u/dev/other", active)
     # a sibling sharing a name prefix is not "inside"
     assert not mod.path_in_use("/home/u/dev/wt2", active)
+
+
+def test_podman_prune_tier3_reclaims_unused_regardless_of_age(monkeypatch):
+    mod = load()
+    commands = []
+    monkeypatch.setattr(mod.shutil, "which", lambda _: "/usr/bin/podman")
+    monkeypatch.setattr(mod, "run",
+                        lambda cmd, timeout=300, cwd=None: (commands.append(cmd), (0, ""))[1])
+    mod.podman_prune(3, dry_run=False)
+    assert ["podman", "image", "prune", "-a", "-f"] in commands
+    assert ["podman", "builder", "prune", "-f"] in commands
+    assert ["podman", "volume", "prune", "-f"] in commands
+    # Volumes/build-cache only at tier 3, never earlier.
+    commands.clear()
+    mod.podman_prune(2, dry_run=False)
+    assert not any("volume" in c or "builder" in c for c in commands)

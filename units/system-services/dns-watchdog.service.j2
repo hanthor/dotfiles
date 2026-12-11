@@ -4,4 +4,4 @@ After=systemd-resolved.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/dns-watchdog --max-failures {{ dns_watchdog_max_failures }} {{ dns_watchdog_probes | join(' ') }}
+ExecStart=/usr/local/bin/dns-watchdog --max-failures {{ dns_watchdog_max_failures }} --notify-env {{ notify_env }} {{ dns_watchdog_probes | join(' ') }}

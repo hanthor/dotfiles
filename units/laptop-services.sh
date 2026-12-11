@@ -143,6 +143,7 @@ timer_removed=0
 cat > "$tmp/dotfiles-update.service" <<EOF || { step "render dotfiles update service" false; finish; }
 [Unit]
 Description=Dotfiles auto-update
+OnFailure=notify-failure@%n.service
 After=network-online.target graphical-session.target
 Wants=network-online.target
 PartOf=graphical-session.target
@@ -170,6 +171,7 @@ EOF
 cat > "$tmp/atuin-daemon.service" <<EOF || { step "render atuin daemon" false; finish; }
 [Unit]
 Description=Atuin shell history sync daemon
+OnFailure=notify-failure@%n.service
 After=network.target
 
 [Service]

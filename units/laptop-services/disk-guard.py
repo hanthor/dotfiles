@@ -12,8 +12,9 @@ graduated tiers driven by how full the filesystem that holds $HOME is:
           full tool-cache cleans, stopped-container + unused-image podman
           prune, old /tmp files, user journal vacuum, trash
   tier 3  >= --tier3 %:  shortest staleness window, podman volume prune
-          (unused volumes only), keep removing largest-first until usage
-          drops below tier 1 or nothing safe is left
+          (unused volumes only), unused-image/build-cache prune, cache
+          allowlist trimmed to 1 day, keep removing largest-first until
+          usage drops below tier 1 or nothing safe is left
 
 Safety invariants — these are NEVER relaxed, at any tier:
 
@@ -426,6 +427,12 @@ def podman_prune(tier, dry_run):
     if tier >= 3:
         steps.append(["podman", "container", "prune", "-f",
                       "--filter", "until=24h"])  # stopped > 1 day
+        # Emergency: unused images/build cache go regardless of age (still
+        # podman's in-use semantics — anything a container references is
+        # kept), then unused volumes. This is the tier that has to reclaim
+        # agent-volume/image growth before the disk hits 100%.
+        steps.append(["podman", "image", "prune", "-a", "-f"])
+        steps.append(["podman", "builder", "prune", "-f"])
         steps.append(["podman", "volume", "prune", "-f"])  # unused volumes
     for cmd in steps:
         rc, out = run(cmd, timeout=900)
@@ -554,6 +561,16 @@ class Guard:
         elif tier == 3:
             self.freed += self.worktree_pass(repos, active,
                                              a.stale_days_emergency)
+            # Emergency cache reclaim: the regenerable allowlist is trimmed
+            # to 1 day instead of --cache-days, so a disk at >= tier3 gets
+            # cache space back now, not only entries already 30 days old.
+            cutoff = now - 86400
+            for rel in CACHE_TARGETS:
+                freed = trim_old_files(os.path.join(HOME, rel), cutoff,
+                                       a.dry_run, rel)
+                if freed:
+                    self.record("cache", rel, freed,
+                                "files older than 1d (tier 3)")
             podman_prune(3, a.dry_run)
 
 

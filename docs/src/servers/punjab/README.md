@@ -74,7 +74,7 @@ stale worktrees under `~/dev` and `~/tuna-wt` before you make the PVC larger.
 
 That cleanup is automated by **disk-guard** (`disk_guard_enabled: true` in
 this host's vars; see the [systemd doc](../../roles/systemd.md)). A user
-timer runs it every 30 minutes; it removes only worktrees it can prove are
+timer runs it every 10 minutes; it removes only worktrees it can prove are
 safe — clean, fully pushed, no tmux pane or process inside, untouched for
 two weeks (less as the disk gets fuller) — plus old tool caches and
 conservative podman prunes, and it pages via ntfy only if the disk is still
