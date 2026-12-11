@@ -1,0 +1,244 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Utility Scripts - Infrastructure Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="James Reilly&#x27;s personal fleet (Ansible dotfiles) and the TunaOS infrastructure it administers">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon.svg">
+        <link rel="shortcut icon" href="favicon.png">
+        <link rel="stylesheet" href="css/variables.css">
+        <link rel="stylesheet" href="css/general.css">
+        <link rel="stylesheet" href="css/chrome.css">
+        <link rel="stylesheet" href="css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" href="highlight.css">
+        <link rel="stylesheet" href="tomorrow-night.css">
+        <link rel="stylesheet" href="ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root to javascript -->
+        <script>
+            var path_to_root = "";
+            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc.js"></script>
+    </head>
+    <body>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                var theme = localStorage.getItem('mdbook-theme');
+                var sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            var theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            var sidebar = null;
+            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+            }
+            sidebar_toggle.checked = sidebar === 'visible';
+            html.classList.remove('sidebar-visible');
+            html.classList.add("sidebar-" + sidebar);
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Infrastructure Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles" title="Git repository" aria-label="Git repository">
+                            <i id="git-repository-button" class="fa fa-github"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles/edit/master/src/scripts.md" title="Suggest an edit" aria-label="Suggest an edit">
+                            <i id="git-edit-button" class="fa fa-edit"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <h1 id="utility-scripts"><a class="header" href="#utility-scripts">Utility Scripts</a></h1>
+<p><code>scripts/</code> contains helpers used locally, by remote applies, user services and CI. The native fleet entrypoint is <code>scripts/run-units.sh</code>; unit implementations and their assets live in <code>units/</code>.</p>
+<h2 id="applying-and-status"><a class="header" href="#applying-and-status">Applying and status</a></h2>
+<ul>
+<li><code>scripts/run-units.sh [--no-secrets] [--tags a,b]</code> selects units from its tag map, orders prerequisites in stages, and runs independent selections through mise or a sequential fallback. It continues after independent failures; selected dependents may be skipped if a prerequisite fails. <code>just units</code> invokes this wrapper.</li>
+<li><code>just apply</code>, <code>just apply-nosecrets</code> and <code>just apply-tags &lt;tags&gt;</code> invoke the wrapper. The first pulls and resolves Bitwarden, the second disables secret access, and tagged applies resolve Bitwarden only for secret-bearing selections. See <a href="units.html">Units</a>.</li>
+<li><code>just check</code> requests unit inspection with <code>UNITS_CHECK=1</code>. Coverage and safety across platforms are subject to integration verification; do not assume a complete or universally non-mutating dry run.</li>
+<li><code>scripts/record-apply.py EXIT_CODE [LABEL [SKIP_TAGS]]</code> records the recipe result, timestamp and git revision in <code>~/.cache/dotfiles/last-apply.json</code>. <code>scripts/last-apply-status.py</code> reads it for <code>just doctor</code> and returns nonzero for failed, stale or unreadable records. A successful record can still include partial or skipped units.</li>
+</ul>
+<p>The shared unit library skips retired <code>matrix</code> and <code>telengana</code> before unit work. <strong>Nothing on those VPSes may be restarted</strong>; pre-run operations and other scripts are not covered by that guard.</p>
+<h2 id="inventory"><a class="header" href="#inventory">Inventory</a></h2>
+<ul>
+<li><code>scripts/register-machine.py &lt;name&gt; [type] [inventory-path]</code> adds an inventory host and group membership; <code>--check</code> verifies existing membership without writing. <code>just onboard</code> proposes the change and a host-vars file in an isolated worktree, opens a PR, and prints bootstrap instructions to use after review and merge.</li>
+<li><code>scripts/purge-machine.py &lt;name&gt; [inventory-path]</code> removes inventory and host variables, not Bitwarden items. <code>just purge</code> wraps it.</li>
+<li><code>scripts/online_hosts.py</code> intersects online Tailscale peers with inventory, excluding VPSes and the local host. <code>--peers</code> prints online peer names instead; the SSH mesh unit uses it. Tailscale status failure yields no peers.</li>
+<li><code>scripts/nmap-inventory.sh [CIDR]</code> scans the LAN and cross-references Tailscale; it requires nmap and network access. <code>just inventory</code> provides the usual entrypoint.</li>
+</ul>
+<h2 id="bitwarden-helpers"><a class="header" href="#bitwarden-helpers">Bitwarden helpers</a></h2>
+<ul>
+<li><code>scripts/bw-resolve.sh local</code> prints a shell export for a usable local session; use <code>eval "$(scripts/bw-resolve.sh local)"</code> to set it. It tries the existing session, cache and interactive unlock. <code>remote &lt;host&gt;</code> attempts to unlock on that host and prints its session token; the apply recipes forward it with SSH <code>SendEnv=BW_SESSION</code>.</li>
+<li><code>scripts/bw-unlock.sh</code> resolves a local session and prints the raw token. Avoid exposing token output. Sessions are not guaranteed portable between hosts.</li>
+<li><code>scripts/bw-seed-kube.sh</code> upserts the <code>kubeconfig</code> and <code>talosconfig</code> secure notes from local files, then syncs. <code>KUBECONFIG</code> and <code>TALOSCONFIG</code> can override the default paths. These credentials contain cluster PKI; do not commit them.</li>
+<li><code>scripts/bw-seed-omp-broker.sh</code> seeds the omp broker token. See the <a href="roles/omp.html">omp reference</a>.</li>
+<li><code>scripts/bw-seed-ssh-keys.sh</code> is a legacy helper with a hardcoded machine list. It reads private and public keys locally or over SSH, writes SSH-key items and may register GitHub keys, then writes a chezmoi <code>dot_ssh/authorized_keys</code> source file. Remote host keys must already be verified and trusted. Review its hardcoded hosts and destination before use; it does not use the native fleet unit's vault item naming or managed-block merge. The normal key lifecycle is documented in <a href="roles/ssh_keys.html">ssh_keys</a>.</li>
+</ul>
+<h2 id="other-helpers"><a class="header" href="#other-helpers">Other helpers</a></h2>
+<ul>
+<li><code>scripts/sync-brews.sh</code> compares Homebrew's dumped formulae with <code>core_brews</code> and <code>desktop_brews</code> in <code>group_vars/all.yml</code> and adds missing formulae to <code>desktop_brews</code>; review its changes before committing.</li>
+<li>The retired AWS <code>scripts/kubevirt-node</code> helper is preserved only at <a href="https://github.com/hanthor/dotfiles/blob/dcbbfbc/scripts/kubevirt-node"><code>dcbbfbc</code></a>; its startup/shutdown commands are no longer available. Use the <a href="servers/talos-k8s/karnataka/README.html">current Karnataka K3s handbook</a> for the independent local KubeVirt host.</li>
+<li><code>scripts/ess-render-values.py</code> reads sensitive ESS Helm values on stdin and writes transformed values to stdout for the former AWS cluster. It does not retrieve the vault item itself or configure the standalone OCI deployment. Do not write secret-bearing output to a tracked file.</li>
+<li><code>scripts/osquery-fleet.py</code> collects private fleet monitoring reports; see <a href="roles/fleet_facts.html">fleet facts and osquery</a>.</li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="automation.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="fleet.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="automation.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="fleet.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr.min.js"></script>
+        <script src="mark.min.js"></script>
+        <script src="searcher.js"></script>
+
+        <script src="clipboard.min.js"></script>
+        <script src="highlight.js"></script>
+        <script src="book.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+    </div>
+    </body>
+</html>
