@@ -410,7 +410,7 @@ def test_tailscale_resolver_routes_and_retired_service_guard(platform_env):
     dest.symlink_to(external)
     result = run_unit(platform_env, "tailscale", TS_CONNECTED="0")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert not dest.is_symlink() and dest.read_text() == "nameserver 1.1.1.1\nnameserver 8.8.8.8\n"
+    assert not dest.is_symlink() and dest.read_text() == "nameserver 100.100.100.100\nnameserver 1.1.1.1\nnameserver 8.8.8.8\n"
     assert external.read_text() == "existing resolver\n"
     assert any("--advertise-routes=192.168.0.0/24 --accept-dns=false --operator=james" in line for line in log_lines(log))
     for retired in ("matrix", "telengana"):

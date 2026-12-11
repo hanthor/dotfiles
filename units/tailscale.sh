@@ -73,7 +73,7 @@ try:
     if sysctl:
         print('WOULD apply Tailscale sysctls')
     if connected == '1' and accept_dns == 'false':
-        report('Tailscale static DNS', content('/etc/resolv.conf', b'nameserver 1.1.1.1\nnameserver 8.8.8.8\n'))
+        report('Tailscale static DNS', content('/etc/resolv.conf', b'nameserver 100.100.100.100\nnameserver 1.1.1.1\nnameserver 8.8.8.8\n'))
 except OSError:
     print('Cannot inspect Tailscale system files', file=sys.stderr)
     sys.exit(1)
@@ -201,7 +201,7 @@ configure_routes() {
 }
 configure_static_dns() {
   [ "$accept_dns" = false ] || return 0
-  printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$tmp/resolv" || return 1
+  printf 'nameserver 100.100.100.100\nnameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$tmp/resolv" || return 1
   install_system_file "$tmp/resolv" "$root/etc/resolv.conf" none
 }
 install_tailscale() {

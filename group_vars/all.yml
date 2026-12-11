@@ -43,6 +43,7 @@ machines:
 # without Bitwarden. Each machine warns on apply if its own key is
 # missing/stale here.
 machine_pubkeys:
+  bihar: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILAVBtgw8v/Al2OZUiFk9Qz+ZfrK024FwTrToExUdwZP james@bihar
   goa: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP9VKRfO6q+mk43mJ1BYn2omRyKJcieTgZem0jGGEtN2 goa
   punjab: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKTteKkOac3kryqONYQB91nN9tuVTxogiiRG5LRmiiIH punjab
   dilli: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICPOZx220I8Av7KmEAOib4iAKZFCzPp8cwtzvteJJ7VB
