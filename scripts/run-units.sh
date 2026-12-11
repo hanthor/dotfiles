@@ -3,7 +3,7 @@
 # Usage: scripts/run-units.sh [--no-secrets] [--tags a,b]
 set -uo pipefail
 
-ALL_UNITS="sudo sshd apk-packages termux-packages homebrew flatpak chezmoi fonts omp atuin shell-ai ssh-keys ssh-mesh github kube forgejo-registry tailscale bluefin gnome zen-browser browser-fxa beeper-login pipewire-audio syncthing laptop-services system-services osquery server-hardening retired-services proxy tailscale-cert bst-dashboard fleet-facts"
+ALL_UNITS="sudo sshd apk-packages termux-packages homebrew flatpak chezmoi fonts omp atuin shell-ai ssh-keys ssh-mesh github kube forgejo-registry tailscale bluefin gnome zen-browser browser-fxa beeper-login pipewire-audio syncthing laptop-services system-services osquery server-hardening retired-services proxy tailscale-cert bst-dashboard resilience fleet-facts"
 tasks_for_tag() { case "$1" in
   system) echo "sudo sshd apk-packages termux-packages retired-services server-hardening" ;;
   sudo) echo sudo ;;
@@ -34,9 +34,10 @@ tasks_for_tag() { case "$1" in
   browser|zen_browser) echo "zen-browser browser-fxa" ;;
   beeper) echo "flatpak beeper-login" ;;
   audio|pipewire) echo pipewire-audio ;;
-  services) echo "syncthing laptop-services system-services osquery proxy tailscale-cert bst-dashboard" ;;
+  services) echo "syncthing laptop-services system-services osquery proxy tailscale-cert bst-dashboard resilience" ;;
   syncthing) echo syncthing ;;
-  systemd) echo "laptop-services system-services" ;;
+  systemd) echo "laptop-services system-services resilience" ;;
+  resilience|dns|disk_guard|notify) echo resilience ;;
   osquery) echo osquery ;;
   security) echo "osquery server-hardening" ;;
   hardening) echo server-hardening ;;
@@ -150,6 +151,10 @@ if [ "$tailscale_ok" = 1 ]; then
 else
   for unit in proxy tailscale-cert; do selected "$unit" && echo "SKIPPED: $unit requires Tailscale" >&2; done
 fi
+# resilience runs after the parallel stage: its swapfile sizing must not
+# race server-hardening's /swapfile handling, and its user-systemd reloads
+# should not interleave with laptop/system-services.
 run_stage "${later[@]}" || rc=1
+run_stage resilience || rc=1
 run_stage fleet-facts || rc=1
 exit "$rc"

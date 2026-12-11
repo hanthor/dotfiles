@@ -8,15 +8,19 @@
 # the last line of defence: run every 2 minutes by dns-watchdog.timer, it
 # resolves the probe hosts the same way applications do (getent -> NSS ->
 # systemd-resolved). If any probe fails to resolve twice in a row, it
-# restarts systemd-resolved so the fallback DNS can take over, and logs the
-# restart to the journal (tag dns-watchdog).
+# restarts systemd-resolved so the fallback DNS can take over, logs the
+# restart to the journal (tag dns-watchdog), and posts a short ntfy alert
+# when --notify-env points at a readable notify-failure.env (NTFY_SERVER /
+# NTFY_TOPIC; the topic is never logged).
 #
-# Usage: dns-watchdog.sh [--state-file PATH] [--max-failures N] HOST...
+# Usage: dns-watchdog.sh [--state-file PATH] [--max-failures N]
+#                        [--notify-env PATH] HOST...
 # Runs as root (system unit); the consecutive-failure counter lives in /run.
 set -uo pipefail
 
 STATE_FILE="/run/dns-watchdog/failures"
 MAX_FAILURES=2
+NOTIFY_ENV=""
 PROBES=()
 
 while [[ $# -gt 0 ]]; do
@@ -27,6 +31,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --max-failures)
             MAX_FAILURES="$2"
+            shift 2
+            ;;
+        --notify-env)
+            NOTIFY_ENV="$2"
             shift 2
             ;;
         --)
@@ -52,6 +60,25 @@ fi
 
 log() {
     logger -t dns-watchdog "$1"
+}
+
+# notify_restart: best-effort ntfy post on resolver restart. Parses (never
+# sources) the env file; a missing/unreadable file or failed post is only a
+# journal line — DNS recovery must not depend on the notifier.
+notify_restart() {
+    [[ -n $NOTIFY_ENV && -r $NOTIFY_ENV ]] || return 0
+    local server topic host
+    server="$(sed -n 's/^NTFY_SERVER=//p' "$NOTIFY_ENV" | head -n1)"
+    topic="$(sed -n 's/^NTFY_TOPIC=//p' "$NOTIFY_ENV" | head -n1)"
+    [[ -n $topic ]] || return 0
+    server="${server:-https://ntfy.sh}"
+    host="$(hostname 2>/dev/null || uname -n)"
+    curl -fsS --max-time 15 \
+        -H "Title: ${host}: DNS watchdog restarted systemd-resolved" \
+        -H "Tags: warning" \
+        -d "${host}: DNS probes failed $count consecutive checks; systemd-resolved restarted. journalctl -t dns-watchdog" \
+        "${server%/}/${topic}" >/dev/null 2>&1 \
+        || log "posting restart alert to ntfy failed"
 }
 
 failed=0
@@ -80,6 +107,7 @@ count=$((count + 1))
 if [[ $count -ge $MAX_FAILURES ]]; then
     log "DNS still failing after $count consecutive checks; restarting systemd-resolved"
     systemctl restart systemd-resolved
+    notify_restart
     rm -f "$STATE_FILE"
 else
     echo "$count" >"$STATE_FILE"

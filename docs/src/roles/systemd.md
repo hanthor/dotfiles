@@ -22,48 +22,68 @@ so the homebrew and flatpak units upgrade packages during the run. The laptop
 login run never upgrades. To opt a host out, set
 `dotfiles_update_upgrade: false` in its `host_vars`.
 
-### Failure alerts, disk check/guard, DNS resilience, swapfile — wiring pending
+### Failure alerts, disk check/guard, DNS resilience, swapfile
 
-These arrived on master as Ansible `systemd` role features (#409, #472,
-#473) while this branch was replacing Ansible with units. Their scripts and
-unit templates are preserved in the tree (`units/laptop-services/*.py|sh`,
-`units/system-services/*.j2`) and covered by tests, but **no unit deploys
-them yet** — that wiring is a known gap to close after the merge. Until
-then, hosts that already have them (Punjab: disk-guard, dns-watchdog,
-fallback DNS, 8 GiB swapfile) keep running the live-installed copies, and a
-reprovision would not recreate them. Intended behavior, from the master-era
-implementation:
+`units/resilience.sh` deploys these (they arrived as Ansible systemd-role
+features #409/#472/#473; scripts live in `units/laptop-services/`, unit
+templates in `units/system-services/`). It runs after the parallel unit
+stage so swapfile sizing cannot race `server-hardening` and its systemd
+reloads do not interleave with the laptop/system service units. Check mode
+(`UNITS_CHECK=1`) reports `would …` without mutating. Host variables keep
+their master-era names and defaults (`disk_check_*`, `disk_guard_*`,
+`dns_*`, `swapfile_*`).
 
-- **notify-failure@**: units carry `OnFailure=notify-failure@%n.service`;
-  the template runs `~/.local/bin/notify-failure <unit>`, posting
+- **notify-failure@** (every systemd host): units carry
+  `OnFailure=notify-failure@%n.service` (dotfiles-update, atuin-daemon,
+  disk-usage-check, disk-guard, system-mitigator); the template runs
+  `~/.local/bin/notify-failure <unit>`, posting
   `<host>: <unit> failed (result: …)` to ntfy (no journal lines — topics are
   guessable). The topic comes from `~/.config/notify-failure.env` (0600),
   written only on a secret-enabled apply from the Bitwarden Login item
-  `ntfy-topic` (password field; server default `https://ntfy.sh`). With no
-  env file the notifier logs to the journal and exits 0.
-- **disk-usage-check**: 6-hourly timer; exits 1 (firing notify-failure)
+  `ntfy-topic` (password field; server default `https://ntfy.sh`, override
+  `ntfy_server`). With the vault locked, `--no-secrets`, or the item absent,
+  an existing env file is left untouched; with no env file the notifier logs
+  to the journal and exits 0.
+- **disk-usage-check**: 6-hourly user timer; exits 1 (firing notify-failure)
   when a filesystem in `disk_check_paths` (default `/`, `/var`, `/home`) is
   over `disk_check_threshold` percent (default 90), skipping read-only and
-  duplicate filesystems. `disk_check_enabled` defaults true.
+  duplicate filesystems. `disk_check_enabled` defaults true; opting out
+  disables and removes the units.
 - **disk-guard**: opt-in remediation sibling (`disk_guard_enabled`, default
-  false — it deletes files; Punjab opts in). 30-minute timer, graduated
-  tiers at 80/88/94%: provably-safe stale worktree removal (clean, pushed,
-  no live tmux pane/process, staleness windows 14/7/3 days), regenerable
-  cache trimming, conservative podman prunes. Exits 1 only when still
-  critical after everything safe is gone. Removals are logged to the journal
-  and `~/.local/state/disk-guard/removals.log`.
+  false — it deletes files; Punjab opts in with roots `~/dev`, `~/tuna-wt`).
+  10-minute user timer, graduated tiers at 80/88/94%: provably-safe stale
+  worktree removal (clean, pushed, no live tmux pane/process, staleness
+  windows 14/7/3 days, `git worktree remove` without `--force`, never a main
+  checkout), regenerable-cache trimming (allowlist only; at tier 3 trimmed
+  to 1 day), conservative podman prunes (podman's not-in-use semantics;
+  volumes and unused-image/build-cache prune only at tier 3). Exits 1 only
+  when still critical after everything safe is gone. Removals are logged to
+  the journal and `~/.local/state/disk-guard/removals.log`. Opting out
+  disables and removes the units (the script and state stay).
 - **dns-resilience**: opt-in (`dns_resilience_enabled`, default false;
-  Punjab opts in). Fallback DNS for systemd-resolved
-  (`FallbackDNS=1.1.1.1 8.8.8.8 9.9.9.9`, split DNS untouched),
-  `OOMScoreAdjust=-900` for the resolver, and a 2-minute watchdog timer
-  that restarts systemd-resolved after repeated `getent` probe failures
-  (default probes `api.anthropic.com`, `github.com`; 2 failures).
+  Punjab opts in). Installs, via root/`sudo -n`:
+  `/etc/systemd/resolved.conf.d/90-fallback-dns.conf`
+  (`FallbackDNS=1.1.1.1 8.8.8.8 9.9.9.9`, split DNS untouched;
+  `dns_fallback_servers` overrides),
+  `/etc/systemd/system/systemd-resolved.service.d/oom-protect.conf`
+  (`OOMScoreAdjust=-900`), `/usr/local/bin/dns-watchdog`, and the system
+  `dns-watchdog.service`/`.timer` (every 2 minutes; probes
+  `api.anthropic.com`, `github.com` via `getent`, restarts
+  systemd-resolved after `dns_watchdog_max_failures` (default 2) consecutive
+  failed runs and posts a short ntfy alert using the notify-failure env
+  file when readable). systemd-resolved is restarted only when a drop-in
+  actually changed. A stale hand-installed `/usr/local/sbin/dns-watchdog.sh`
+  is removed once the codified script/unit (same unit names) is in place.
 - **swapfile**: opt-in fixed-size swap file (`swapfile_enabled`, default
-  false; Punjab: 8 GiB at `/swapfile`), resized only when the on-disk size
-  differs, persisted in `/etc/fstab`. Resizing needs enough free RAM to
-  drain the old swap — don't shrink swap on a loaded box.
+  false; Punjab: 8 GiB at `/swapfile` via `swapfile_size_gb`), persisted in
+  `/etc/fstab`. **Grow-only**: an existing file at/above the desired size is
+  left alone (never shrinks); a smaller active file is drained
+  (`swapoff`), extended, reformatted and re-enabled — but only when swap in
+  use is under half of `MemAvailable`, otherwise the unit reports
+  `PARTIAL` and leaves live swap alone. An existing inactive file is
+  enabled only if it already has a swap signature; symlinks/non-regular
+  files are refused.
 
-Host variables keep their master-era names and defaults
-(`disk_check_*`, `disk_guard_*`, `dns_*`, `swapfile_*`,
-`dotfiles_update_upgrade`) so the eventual unit wiring reads the same
-`host_vars` the Ansible role did.
+Opting dns-resilience/swapfile back out leaves the installed drop-ins and
+swapfile in place (removing fallback DNS or swap from under a running box
+is worse than leaving them); remove those by hand if really wanted.
