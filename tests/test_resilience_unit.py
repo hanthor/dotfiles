@@ -65,6 +65,8 @@ with open(args["of"], "r+b") as f:
 PY
 ''')
     write_stub(bindir, "mkswap", 'echo "mkswap $*" >> "$CALLS"\n')
+    # chown root:root cannot succeed as the non-root CI user via the sudo stub.
+    write_stub(bindir, "chown", 'echo "chown $*" >> "$CALLS"\n')
     write_stub(bindir, "swapon", '''echo "swapon $*" >> "$CALLS"
 case "$*" in
   *--show=USED*) echo "${SWAP_USED:-0}" ;;
