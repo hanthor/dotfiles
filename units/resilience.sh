@@ -373,6 +373,10 @@ if [ "$swap_enabled" = true ]; then
     fi
     swap_output=$(swapon --show=NAME --noheadings 2>/dev/null) || swap_output=""
     if printf '%s\n' "$swap_output" | grep -Fxq /swapfile; then active=1; fi
+    # /proc/swaps is authoritative even when swapon --show is empty/partial
+    # (e.g. unprivileged); without this, re-running with swap already active
+    # fell through to swapon and failed "Device or resource busy".
+    if awk '$1 == "/swapfile" {found=1} END {exit !found}' /proc/swaps 2>/dev/null; then active=1; fi
 
     if [ "$check" = 1 ]; then
       if [ "$current_mb" -eq 0 ]; then
@@ -431,7 +435,10 @@ if [ "$swap_enabled" = true ]; then
         # Never reformat an existing file we did not create/grow.
         [ "$(root blkid -p -s TYPE -o value /swapfile 2>/dev/null)" = swap ] || {
           echo "existing /swapfile has no swap signature; refusing to format" >&2; return 1; }
-        root swapon /swapfile || return 1
+        # Idempotent: success if it is active afterwards, even if swapon
+        # raced/reported busy because it was already enabled.
+        root swapon /swapfile 2>/dev/null || \
+          awk '$1 == "/swapfile" {found=1} END {exit !found}' /proc/swaps || return 1
       fi
     fi
     if ! root grep -Fxq '/swapfile none swap sw 0 0' /etc/fstab 2>/dev/null; then
