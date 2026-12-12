@@ -7,6 +7,7 @@ with a stub on PATH, so nothing touches the host. The stubs record their calls i
 `calls.log`; podman's behaviour is steered by files in the `knobs` directory.
 """
 import os
+import re
 import subprocess
 
 import pytest
@@ -346,23 +347,11 @@ def test_update_stops_on_an_invalid_compose_and_keeps_env_unchanged(canary):
     assert f"FORK_BIN={FORK_BIN}\n" in (canary.c / "canary-env.sh").read_text()
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "#486: canary-update.sh rewrites `grep -q cc7fc79` in canary-watch.sh, but the watch "
-    "greps for the current build's sha (da1f0fd), so after an update the watch still "
-    "demands the OLD binary and rolls the new canary back"))
-def test_update_points_the_watch_at_the_new_build_sha(canary):
+def test_update_leaves_the_watch_script_untouched(canary):
     deployed(canary)
+    before = (canary.c / "canary-watch.sh").read_text()
     canary.run("canary-update.sh", NEW_BIN, NEW_DASH)
-    watch = (canary.c / "canary-watch.sh").read_text()
-    assert "grep -q abc1234" in watch and "da1f0fd" not in watch
-
-
-def test_watch_hardcoded_sha_matches_the_fork_build_in_canary_env():
-    """The watch greps `hive --version` for a sha; it must name the build in canary-env.sh."""
-    env = (CANARY / "canary-env.sh").read_text()
-    watch = (CANARY / "canary-watch.sh").read_text()
-    sha = next(l for l in env.splitlines() if l.startswith("FORK_BIN=")).split("-")[3][:7]
-    assert f"grep -q {sha}" in watch
+    assert (canary.c / "canary-watch.sh").read_text() == before
 
 
 # --- canary-watch.sh ---------------------------------------------------------
@@ -437,4 +426,24 @@ def test_watch_requires_relay_task_activity(canary):
 def test_watch_requires_at_least_five_passes(canary):
     r = watch(canary, minutes="1")
     assert "only 1 health passes" in r.stdout or "only 2 health passes" in r.stdout
+    assert "ROLLBACK" in r.stdout
+
+
+def test_watch_after_an_update_expects_the_new_build_sha(canary):
+    """#486: the watch reads the sha from canary-env.sh, so an update retargets it."""
+    deployed(canary)
+    assert canary.run("canary-update.sh", NEW_BIN, NEW_DASH).returncode == 0
+    canary.knob("version", "hive 6.108.0 abc1234")
+    r = watch(canary)
+    assert r.returncode == 0 and "canary healthy" in r.stdout, r.stdout
+    canary.knob("version", "hive 6.108.0 da1f0fd")
+    r = watch(canary)
+    assert "school is not running the canary binary" in r.stdout and "ROLLBACK" in r.stdout
+
+
+def test_watch_rolls_back_when_it_cannot_read_a_sha_from_fork_bin(canary):
+    env = canary.c / "canary-env.sh"
+    env.write_text(re.sub(r"^FORK_BIN=.*$", "FORK_BIN=hive-custom-amd64", env.read_text(), flags=re.M))
+    r = watch(canary)
+    assert "cannot read the build sha from FORK_BIN=hive-custom-amd64" in r.stdout
     assert "ROLLBACK" in r.stdout
