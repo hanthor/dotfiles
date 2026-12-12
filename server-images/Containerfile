@@ -1,5 +1,5 @@
 ARG BASE_IMAGE=ghcr.io/projectbluefin/utah:stable
-ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages@sha256:dfdf79f36b6d8f876113cc542e044aabf7150835093cb7e9716beb15fa3d88fc
+ARG PACKAGE_IMAGE=ghcr.io/projectbluefin/utah-packages@sha256:0eb2e9144b4d2819b09d1871f3630edec505ab61b4bc14f20476b8a2fa33b7b9
 FROM ${PACKAGE_IMAGE} AS packages
 FROM ${BASE_IMAGE} AS common
 
