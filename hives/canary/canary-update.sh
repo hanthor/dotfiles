@@ -18,7 +18,6 @@ sed -i -e "s#bin/$FORK_BIN#bin/$NEW_BIN#" -e "s#bin/$FORK_DASH#bin/$NEW_DASH#" $
 chcon -t container_file_t $COMPOSE 2>/dev/null
 $H/hives config -q >/dev/null 2>&1 || { log "updated compose does not validate"; exit 1; }
 sed -i -e "s#^FORK_BIN=.*#FORK_BIN=$NEW_BIN#" -e "s#^FORK_DASH=.*#FORK_DASH=$NEW_DASH#" $C/canary-env.sh
-sed -i "s#grep -q cc7fc79#grep -q ${NEW_BIN:21:7}#" $C/canary-watch.sh
 date -u +%FT%TZ > $STATE/deployed-at
 log "recreating school on $NEW_BIN (was $FORK_BIN)"
 $H/hives up -d $SVC >/dev/null 2>&1 || { flock -u 9; $C/canary-rollback.sh "compose up failed on update"; exit 1; }

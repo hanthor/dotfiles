@@ -346,23 +346,30 @@ def test_update_stops_on_an_invalid_compose_and_keeps_env_unchanged(canary):
     assert f"FORK_BIN={FORK_BIN}\n" in (canary.c / "canary-env.sh").read_text()
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "#486: canary-update.sh rewrites `grep -q cc7fc79` in canary-watch.sh, but the watch "
-    "greps for the current build's sha (da1f0fd), so after an update the watch still "
-    "demands the OLD binary and rolls the new canary back"))
-def test_update_points_the_watch_at_the_new_build_sha(canary):
+def test_update_leaves_the_watch_script_alone(canary):
+    """The watch derives its sha from FORK_BIN, so the update has nothing to rewrite in it."""
+    deployed(canary)
+    before = (canary.c / "canary-watch.sh").read_text()
+    canary.run("canary-update.sh", NEW_BIN, NEW_DASH)
+    assert (canary.c / "canary-watch.sh").read_text() == before
+
+
+def test_watch_accepts_the_new_build_after_an_update(canary):
     deployed(canary)
     canary.run("canary-update.sh", NEW_BIN, NEW_DASH)
-    watch = (canary.c / "canary-watch.sh").read_text()
-    assert "grep -q abc1234" in watch and "da1f0fd" not in watch
+    canary.state.mkdir(exist_ok=True)
+    (canary.state / "deployed-at").write_text("2026-01-01T00:00:00Z\n")
+    (canary.state / "agents-before").write_text("3\n")
+    (canary.state / "errors-before-60m").write_text("0\n")
+    canary.knob("logs", GOOD_LOGS)
+    canary.knob("version", "hive 6.108.0 abc1234")
+    r = canary.run("canary-watch.sh", env={"WATCH_MIN": "5"})
+    assert r.returncode == 0 and "canary healthy" in r.stdout, r.stdout + r.stderr
 
 
-def test_watch_hardcoded_sha_matches_the_fork_build_in_canary_env():
-    """The watch greps `hive --version` for a sha; it must name the build in canary-env.sh."""
-    env = (CANARY / "canary-env.sh").read_text()
+def test_watch_derives_its_sha_from_fork_bin_not_a_literal():
     watch = (CANARY / "canary-watch.sh").read_text()
-    sha = next(l for l in env.splitlines() if l.startswith("FORK_BIN=")).split("-")[3][:7]
-    assert f"grep -q {sha}" in watch
+    assert 'grep -q "$sha"' in watch and "da1f0fd" not in watch
 
 
 # --- canary-watch.sh ---------------------------------------------------------
