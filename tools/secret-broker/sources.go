@@ -118,10 +118,14 @@ func (s *bwSource) bwGet(r secretRef) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
 	args := []string{"get", r.getObject(), r.Item}
+	cmd := exec.CommandContext(ctx, s.bwBin, args...)
 	if session != "" {
-		args = append(args, "--session", session)
+		// Pass the session in the environment, not argv: argv is readable by
+		// other local users via /proc/<pid>/cmdline and ps while bw runs.
+		// When the same key appears twice, exec keeps the last value.
+		cmd.Env = append(os.Environ(), "BW_SESSION="+session)
 	}
-	out, err := exec.CommandContext(ctx, s.bwBin, args...).Output()
+	out, err := cmd.Output()
 	if err != nil {
 		return "", err
 	}
