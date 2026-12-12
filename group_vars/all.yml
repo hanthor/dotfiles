@@ -16,7 +16,10 @@ machines:
   himachal:
     hostname: himachal-1
   karnataka:
-    hostname: karnataka
+    # Tailnet IP, not the MagicDNS name: bihar runs tailscale_accept_dns:
+    # false, so bare `karnataka` does not resolve there and the ssh-mesh
+    # probe failed every nightly.
+    hostname: 100.66.158.127
   kerala:
     hostname: kerala-1
   dilli:
