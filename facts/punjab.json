@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "host": "punjab",
-  "updated": "2026-12-12T00:27:22Z",
+  "updated": "2026-12-13T00:25:38Z",
   "groups": [
     "server"
   ],
@@ -9,7 +9,7 @@
     "name": "Ubuntu",
     "version": "24.04",
     "codename": "noble",
-    "kernel": "6.8.0-151-generic"
+    "kernel": "6.8.0-155-generic"
   },
   "hardware": {
     "vendor": "KubeVirt",
@@ -24,9 +24,9 @@
     "memory_gb": 23.5
   },
   "virtualization": "kvm",
-  "uptime_days": 10.3,
+  "uptime_days": 1.0,
   "last_apply": {
-    "at": "",
-    "ok": ""
+    "at": "2026-12-12T00:27:24Z",
+    "ok": false
   }
 }
