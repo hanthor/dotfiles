@@ -1,0 +1,49 @@
+# Claude Code contributor relay for school, reef, bluefin (projectbluefin/common)
+# and the hivecommons/hive hive. Recovered from the Punjab VM's session transcripts
+# (last full copy 2026-12-07); ran there until the VM was deleted.
+# Hub list, registration tokens and contributor ids live in the volume
+# (hive-claude-home:/home/dev/.config/hive/contributor.env): see register.sh.
+[Unit]
+Description=Hive contributor relay (Claude Code, Sonnet 5.5)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/hivecommons/hive-contributor@sha256:3ccb6bd549d30cb20afc08253f0ccf9e7bff282289236b1ff2959b4d3e2883b3
+ContainerName=hive-claude-contributor
+User=1000:1000
+WorkingDir=/home/dev
+Volume=hive-claude-home:/home/dev
+DNS=1.1.1.1
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--entrypoint= --init --memory=4g --memory-swap=4g --cpus=2
+Environment=HOME=/home/dev
+Environment=AGENT_BACKEND=claude
+Environment=HIVE_MAX_PARALLEL_FIXES=1
+Environment=AGENT_MODEL=claude-sonnet-5-5
+Environment=CONTRIBUTOR_MODE=headless
+# Dedicated long-lived Claude login (claude setup-token); not shared with the host session.
+EnvironmentFile=%h/.config/hive-claude/oauth-token.env
+# GitHub access for tasks (user-approved 2026-11-25): the hub-minted token never reached the claude process, so tasks completed without PRs.
+EnvironmentFile=%h/.config/hive-claude/gh-token.env
+# Run Claude Max to its limit (user preference, no reserve).
+Environment=HIVE_CONTRIBUTOR_QUOTA_MIN_REMAINING_PCT=0
+Environment=HIVE_CONTRIBUTOR_QUOTA_WEEKLY_MIN_REMAINING_PCT=0
+Environment=HIVE_CONTRIBUTOR_QUOTA_SHORT_MIN_REMAINING_PCT=0
+Environment=HIVE_CONTRIBUTOR_QUOTA_SIMPLE_MIN_REMAINING_PCT=0
+Environment=HIVE_CONTRIBUTOR_QUOTA_MEDIUM_MIN_REMAINING_PCT=0
+Environment=HIVE_CONTRIBUTOR_QUOTA_COMPLEX_MIN_REMAINING_PCT=0
+Environment=HIVE_CONTRIBUTOR_QUOTA_UNKNOWN_MIN_REMAINING_PCT=0
+# The guard reads usage as "unknown" and then holds all work.
+Environment=HIVE_CONTRIBUTOR_QUOTA_GUARD=off
+Environment=HIVE_CONTRIBUTOR_USERNAME=hanthor
+Exec=/bin/bash -euc 'source /home/dev/.config/hive/contributor.env; exec nice -n 10 /usr/local/bin/contributor-agent.sh'
+
+[Service]
+Restart=on-failure
+RestartSec=60
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

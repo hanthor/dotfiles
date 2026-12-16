@@ -1,0 +1,48 @@
+# hive-decider: hourly sweep of every hive's "your turn" items (school, reef: org tuna-os;
+# hanthor hive: user hanthor). Claude Opus decides them as the maintainer (user request
+# 2026-12-04: "I want all my stuff completely automated"). Brief and run script:
+# ~/.config/hive-decider/. State/log: volume hive-decider-home:/home/dev/decider.
+# Timer: ~/.config/systemd/user/hive-decider.timer (hourly). Moved from the workstation 2026-12-05 (OOM there; karnataka has 125 GB).
+[Unit]
+Description=Hive decider: Claude Opus makes the maintainer's pending hive decisions
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/hivecommons/hive-contributor@sha256:3ccb6bd549d30cb20afc08253f0ccf9e7bff282289236b1ff2959b4d3e2883b3
+ContainerName=hive-decider
+User=1000:1000
+WorkingDir=/home/dev
+Volume=hive-decider-home:/home/dev
+Volume=%h/.config/hive-decider:/etc/hive-decider:ro,Z
+# Private security reports from the hive host (read-only copy; see sync-private-reports.sh).
+Volume=%h/.local/share/hive-decider/private-reports:/private-reports:ro,Z
+# opencode fallback (2026-12-06): the contributor image has no opencode CLI.
+# Binary copied from the running hive image; config is the shared service.json.
+Volume=/var/srv/hives-host/bin/opencode-2.3.2-decider:/usr/local/bin/opencode:ro
+Volume=%h/.config/hive-decider/opencode:/home/dev/.config/opencode:ro,z
+DNS=1.1.1.1
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--entrypoint= --init --memory=8g --cpus=2
+Environment=HOME=/home/dev
+# The decider acts as the owner: use the real gh (/usr/bin/gh), not the in-pod agent wrapper in /usr/local/bin.
+Environment=PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/hive/pyenv/bin:/usr/local/sbin:/usr/local/bin
+Environment=DECIDER_MODEL=claude-opus-5-5
+Environment=DECIDER_MAX_ITEMS=60
+# Let claude -p wait for its sub-agents (default stops them 10 min after the last turn).
+Environment=CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
+# Same dedicated Claude login and maintainer GitHub token as hive-claude-contributor.
+EnvironmentFile=%h/.config/hive-claude/oauth-token.env
+EnvironmentFile=%h/.config/hive-claude/gh-token.env
+# Second Claude account (CLAUDE_CODE_OAUTH_TOKEN_B), used when the first is spent.
+EnvironmentFile=%h/.config/hive-claude/oauth-token-b.env
+Exec=/bin/bash /etc/hive-decider/run.sh
+
+[Service]
+ExecStartPre=-%h/.config/hive-decider/sync-private-reports.sh
+# Janitor: prune clones, caches and old transcripts in the decider volume after each run.
+ExecStartPost=-%h/.config/hive-decider/janitor.sh
+ExecStopPost=-%h/.config/hive-decider/janitor.sh
+Type=oneshot
+TimeoutStartSec=4h
