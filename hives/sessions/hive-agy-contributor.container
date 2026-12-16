@@ -1,0 +1,35 @@
+# Rebuilt: no copy of the Punjab unit survived. Backend and model are from its records.
+# contributor.env is derived from the claude contributor's: see others.sh.
+[Unit]
+Description=Hive contributor relay (Agy Gemini Hydrogen)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/hivecommons/hive-contributor@sha256:3ccb6bd549d30cb20afc08253f0ccf9e7bff282289236b1ff2959b4d3e2883b3
+ContainerName=hive-agy-contributor
+User=1000:1000
+WorkingDir=/home/dev
+Volume=hive-agy-home:/home/dev
+DNS=1.1.1.1
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--entrypoint= --init --memory=4g --memory-swap=4g --cpus=2
+Environment=HOME=/home/dev
+Environment=AGENT_BACKEND=agy
+Environment=AGENT_MODEL=gemini-4-hydrogen-high
+# The relay defaults to --effort low, which agy rejects for a -high model.
+Environment=AGENT_REASONING_EFFORT=high
+Environment=HIVE_MAX_PARALLEL_FIXES=1
+Environment=CONTRIBUTOR_MODE=headless
+Environment=HIVE_CONTRIBUTOR_USERNAME=hanthor
+Environment=HIVE_CONTRIBUTOR_QUOTA_GUARD=off
+EnvironmentFile=%h/.config/hive-claude/gh-token.env
+Exec=/bin/bash -euc 'source /home/dev/.config/hive/contributor.env; exec nice -n 10 /usr/local/bin/contributor-agent.sh'
+
+[Service]
+Restart=on-failure
+RestartSec=60
+TimeoutStartSec=300
+
+# No [Install]: start by hand while the Gemini quota is in doubt.

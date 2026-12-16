@@ -1,0 +1,36 @@
+# Rebuilt: no copy of the Punjab unit survived. The image has no opencode, so mount the hive host binary.
+# contributor.env is derived from the claude contributor's: see others.sh.
+[Unit]
+Description=Hive contributor relay (OpenCode Hy4 Flash free)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/hivecommons/hive-contributor@sha256:3ccb6bd549d30cb20afc08253f0ccf9e7bff282289236b1ff2959b4d3e2883b3
+ContainerName=hive-opencode-contributor
+User=1000:1000
+WorkingDir=/home/dev
+Volume=hive-opencode-home:/home/dev
+Volume=/var/srv/hives-host/bin/opencode-2.3.2-amd64:/opt/opencode:ro
+Volume=%h/.config/hive-contributors/opencode-wrapper.sh:/usr/local/bin/opencode:ro,z
+DNS=1.1.1.1
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--entrypoint= --init --memory=4g --memory-swap=4g --cpus=2
+Environment=HOME=/home/dev
+Environment=AGENT_BACKEND=opencode
+Environment=AGENT_MODEL=opencode/hy4-flash-free
+Environment=HIVE_MAX_PARALLEL_FIXES=1
+Environment=CONTRIBUTOR_MODE=headless
+Environment=HIVE_CONTRIBUTOR_USERNAME=hanthor
+Environment=HIVE_CONTRIBUTOR_QUOTA_GUARD=off
+EnvironmentFile=%h/.config/hive-claude/gh-token.env
+Exec=/bin/bash -euc 'source /home/dev/.config/hive/contributor.env; exec nice -n 10 /usr/local/bin/contributor-agent.sh'
+
+[Service]
+Restart=on-failure
+RestartSec=60
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

@@ -43,3 +43,5 @@ systemctl --user daemon-reload
 systemctl --user restart hive-claude-contributor.service
 systemctl --user enable --now hive-decider.timer
 systemctl --user start --no-block hive-decider.service
+# Reissued tokens have to reach the other contributors too, if installed.
+if [[ ${1:-} == --register && -e $cfg/containers/systemd/hive-muse-contributor.container ]]; then ./others.sh; fi

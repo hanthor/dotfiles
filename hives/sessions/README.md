@@ -17,5 +17,7 @@ Secrets stay out of git. Without `--register` the existing hub registration is k
 Check: `podman logs --tail 20 hive-claude-contributor`,
 `journalctl --user -u hive-decider -n 20`.
 
-The Punjab VM also ran `agy`, `muse`, `kiro` and `opencode` contributors, a lane
-watchdog and CI sampler timers. They are not recreated here.
+`./others.sh` (after `install.sh`) adds the `agy`, `muse`, `kiro` and `opencode`
+contributors. The Punjab lane watchdog and CI sampler timers are not recreated.
+`agy` is installed but not started: start it with
+`systemctl --user start hive-agy-contributor` once its Gemini quota has reset.
