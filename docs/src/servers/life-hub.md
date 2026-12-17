@@ -58,8 +58,38 @@ Kubernetes Secrets, created out of band (never in git). Bitwarden holds the peop
 | `identity/stalwart-james` | Owner's SSO password | `id.reilly.asia (Stalwart SSO)` |
 | `identity/oidc-frappe-life`, `life/oidc-stalwart` | Frappe's OAuth client secret | — |
 | `identity/oidc-spindle` | Spindle's OAuth client secret (#501) | — |
+| `life/backup-oci` | Write-only Oracle upload URL (PAR) | `life-backups (bihar Frappe → Oracle)` (with the age identity) |
 | `life/life-secrets` | MariaDB root, Frappe `Administrator` (break-glass) | — |
 | `home-proxy/ts-authkey`, `home-proxy/cloudflare` | Tailscale key (`tag:k8s`), Cloudflare DNS token | `cloudflare-api-token` |
+
+## Backups (#505)
+
+`home-k3s/bihar/life-backup.yaml`: CronJob `life/life-backup`, nightly at 03:30 UTC.
+`bench backup --with-files` (database, public and private files, site config) is tarred and encrypted with
+`age` to a public key, then:
+
+- the last 7 copies are kept on PVC `life/life-backups` on bihar;
+- one copy per night is PUT to Oracle Object Storage, bucket `life-backups` (namespace `fr0oea36vg1p`,
+  eu-frankfurt-1, tenancy `jreilly1821`, versioning on), through a **write-only** pre-authenticated request
+  (secret `life/backup-oci`). Bihar can add objects but cannot list, read or delete them.
+  **The PAR expires 2028-12-31**; mint a new one before then (`oci os preauth-request create
+  --access-type AnyObjectWrite`) and replace the secret.
+
+The age identity and the PAR are only in Bitwarden: `life-backups (bihar Frappe → Oracle)`.
+
+Run one now: `kubectl -n life create job backup-$(date +%s) --from=cronjob/life-backup`.
+
+**Restore** (verified 2026-12-17 from the Oracle copy):
+
+```sh
+oci os object get --bucket-name life-backups --name life-<stamp>.tar.age --file b.tar.age
+bw get item 'life-backups (bihar Frappe → Oracle)' | jq -r .notes | grep '^AGE-SECRET-KEY-' > id.txt
+age -d -i id.txt b.tar.age | tar x          # *-database.sql.gz, *-files.tar, *-private-files.tar, *-site_config_backup.json
+# copy them into the frappe pod, then:
+bench --site life restore <db.sql.gz> --with-public-files <files.tar> --with-private-files <private-files.tar>
+```
+
+A failed run is visible only as a failed Job (`kubectl -n life get jobs`); alerting is #506.
 
 ## Matrix sign-in through Stalwart (#501, staged)
 
