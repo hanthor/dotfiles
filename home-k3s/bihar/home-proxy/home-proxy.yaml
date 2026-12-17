@@ -33,6 +33,26 @@ data:
       }
     }
 
+    # Public MCP for cloud agents (Meta AI, claude.ai, ...): spindle's Caddy forwards mcp.reilly.asia here over
+    # the tailnet (plain HTTP inside WireGuard). Only the MCP endpoint and the OAuth calls a client makes from
+    # its servers pass; the browser step (authorize: login + consent) is sent to the tailnet-only host, so
+    # Frappe's UI and password login stay private. spindle filters the same paths.
+    http://:8448 {
+      @authorize path /api/method/frappe.integrations.oauth2.authorize
+      redir @authorize https://life.home.reilly.asia{uri} 302
+
+      @public path /api/v2/mcp /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/api/v2/mcp /.well-known/oauth-authorization-server /api/method/frappe.integrations.oauth2.register_client /api/method/frappe.integrations.oauth2.get_token /api/method/frappe.integrations.oauth2.revoke_token
+      handle @public {
+        reverse_proxy life.life.svc:8080 {
+          header_up Host mcp.reilly.asia
+          header_up X-Forwarded-Proto https
+        }
+      }
+      handle {
+        respond "not found" 404
+      }
+    }
+
     *.home.reilly.asia, home.reilly.asia {
       tls {
         dns cloudflare {env.CF_API_TOKEN}
