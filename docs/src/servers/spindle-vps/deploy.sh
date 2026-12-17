@@ -73,7 +73,9 @@ yq eval-all 'select(fileIndex == 0) * select(fileIndex == 1)' "$work/underrides.
 grep -q '/secrets/ess-' "$out/mas/config.yaml" && { echo "unrewritten secret path left in MAS config" >&2; exit 1; }
 grep -q 'svc.cluster.local' "$out/mas/config.yaml" && { echo "unrewritten cluster hostname left in MAS config" >&2; exit 1; }
 
-cp "$KIT/compose.yaml" "$KIT/Caddyfile" "$out/"
+cp "$KIT/compose.yaml" "$out/"
+# Caddy mounts the directory caddy-etc/ at /etc/caddy (#513); /srv/spindle/Caddyfile is a symlink to it.
+mkdir -p "$out/caddy-etc" && cp "$KIT/Caddyfile" "$out/caddy-etc/Caddyfile"
 yq eval-all 'select(fileIndex == 0) * select(fileIndex == 1)' "$KIT/livekit.yaml" "$work/livekit-keys.yaml" > "$out/livekit.yaml"
 python3 - "$out/spindle.toml" <<'PY'
 import sys, tomllib
