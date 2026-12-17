@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "host": "karnataka",
-  "updated": "2026-12-14T00:07:45Z",
+  "updated": "2026-12-17T00:11:11Z",
   "groups": [
     "server"
   ],
@@ -9,7 +9,7 @@
     "name": "Bluefin",
     "version": "20251124",
     "codename": "Utahraptor",
-    "kernel": "7.2.11-200.fc44.x86_64"
+    "kernel": "7.3.5-200.1.utah1.fc44.x86_64"
   },
   "hardware": {
     "vendor": "Framework",
@@ -24,9 +24,9 @@
     "memory_gb": 125.1
   },
   "virtualization": "",
-  "uptime_days": 47.1,
+  "uptime_days": 0.8,
   "last_apply": {
-    "at": "2026-12-13T00:16:26Z",
+    "at": "2026-12-16T00:27:45Z",
     "ok": true
   }
 }
