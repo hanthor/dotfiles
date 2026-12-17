@@ -53,3 +53,11 @@ check `has_next_page` and page with `start`, or pass a larger `limit`.
 - **Never** copy secrets, account numbers or document contents to places outside the hub (issues, public repos,
   chat logs) unless asked.
 - When something fails with a permission error, report it; do not retry as another user.
+- **Done means James can see it.** After writes, read the records back and check the fields that make them show
+  up in the app he uses (tasks: `project`, `team`, `assigned_to`; money: `docstatus` 1). Report what you checked.
+- **Batch work:** more than ~5 creates or edits, say the plan in one line first; after, report counts, not
+  each record, and give the link to where they appear.
+- **Aggregates** in `list_documents` `fields` use dict syntax (`{"SUM": "debit", "as": "d"}`,
+  `{"COUNT": "*", "as": "n"}`); SQL strings are rejected. Group with `group_by` where the tool allows it.
+- **Prefer names over guesses:** many doctypes name records with integers (Gameplan) or series
+  (`ACC-JV-2026-00001`); find them with `list_documents` and a `like` filter on the title.
