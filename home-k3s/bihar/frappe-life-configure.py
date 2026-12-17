@@ -87,5 +87,17 @@ owner.reload()
 owner.default_workspace = "Life"
 owner.save()
 
+# --- Gameplan: the Life team and its Inbox project (skills/life-tasks files tasks here) ---------------
+team_name = frappe.db.get_value("GP Team", {"title": "Life"})
+if not team_name:
+    team = frappe.get_doc({"doctype": "GP Team", "title": "Life", "is_private": 1, "members": [{"user": OWNER}]})
+    team.insert()
+    team_name = team.name
+for title in ("Inbox", "Home", "Finances", "Health", "Travel"):
+    if not frappe.db.exists("GP Project", {"title": title, "team": team_name}):
+        frappe.get_doc({"doctype": "GP Project", "title": title, "team": team_name, "is_private": 1,
+                        "members": [{"user": OWNER}]}).insert()
+
 frappe.db.commit()
-print("configured: social login key", key.name, "| owner", OWNER, "with", len(roles), "roles | workspace Life")
+print("configured: social login key", key.name, "| owner", OWNER, "with", len(roles), "roles | workspace Life",
+      "| gameplan team", team_name)

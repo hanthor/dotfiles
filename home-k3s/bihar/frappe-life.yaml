@@ -178,7 +178,7 @@ spec:
                   --admin-password "$ADMIN_PASSWORD" --set-default
               fi
               bench --site life set-config host_name "$HOST_NAME"
-              for app in erpnext gameplan drive insights crm wiki; do
+              for app in erpnext gameplan drive insights crm wiki life_hub; do
                 bench --site life list-apps | grep -q "^$app " && continue
                 if ! bench --site life install-app "$app" && [ "$app" = drive ]; then
                   # Drive v0.4.5's after_install adds a FULLTEXT index inside a transaction, which Frappe
