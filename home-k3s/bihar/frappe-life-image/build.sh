@@ -18,6 +18,10 @@ rev=$(sha256sum src/apps.json | cut -c1-8)
 IMAGE=localhost/frappe-life:v16-$rev
 
 [ -d frappe_docker ] || git clone -q --depth 1 https://github.com/frappe/frappe_docker
+# Drive runs `pnpm install` through corepack, which fetches pnpm 12; pnpm 11+ fails on dependency build
+# scripts it was not told to approve (ERR_PNPM_IGNORED_BUILDS). Allow them for the image build.
+cf=frappe_docker/images/layered/Containerfile
+grep -q dangerously_allow_all_builds "$cf" || sed -i '0,/^RUN --mount=type=secret,id=apps_json/s//ENV pnpm_config_dangerously_allow_all_builds=true npm_config_dangerously_allow_all_builds=true\n&/' "$cf"
 # apps.json is a build secret, which podman leaves out of the cache key; CACHE_BUST forces a rebuild
 # whenever the app list changes.
 podman build --network host --secret id=apps_json,src=src/apps.json --build-arg CACHE_BUST="$rev" \

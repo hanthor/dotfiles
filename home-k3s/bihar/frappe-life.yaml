@@ -2,7 +2,8 @@
 # (Gameplan, Wiki), people (CRM), documents (Drive) and dashboards (Insights).
 # Image: localhost/frappe-life:v16-<apps hash>, built on bihar by frappe-life-image/build.sh.
 # Secrets come from Secret/life-secrets (db-root-password, admin-password), created out of band.
-# Tailnet only, exposed by the host: tailscale serve --bg --https=8444 http://<svc/life ClusterIP>:8080
+# Tailnet only: https://life.home.reilly.asia through home-proxy/ (canonical host_name), and the fallback
+# tailscale serve --bg --https=8444 http://<svc/life ClusterIP>:8080 on bihar.
 # SSO: a Social Login Key against Stalwart (https://id.reilly.asia), configured in the site, not here.
 ---
 apiVersion: v1
@@ -150,7 +151,7 @@ spec:
         fsGroup: 1000
       initContainers:
         - name: configure
-          image: localhost/frappe-life:IMAGE_TAG
+          image: localhost/frappe-life:v16-1adbaf04
           imagePullPolicy: Never
           # args, not command: the image ENTRYPOINT links baked assets into the sites volume.
           args:
@@ -181,7 +182,7 @@ spec:
               bench --site life migrate
           env:
             - name: HOST_NAME
-              value: https://bihar.manatee-basking.ts.net:8444
+              value: https://life.home.reilly.asia
             - name: DB_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -197,8 +198,15 @@ spec:
               mountPath: /home/frappe/frappe-bench/sites
       containers:
         - name: backend
-          image: localhost/frappe-life:IMAGE_TAG
+          image: localhost/frappe-life:v16-1adbaf04
           imagePullPolicy: Never
+          env:
+            # Read by frappe-life-configure.py (run with kubectl exec) to set the Stalwart Social Login Key.
+            - name: OIDC_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: oidc-stalwart
+                  key: client-secret
           ports:
             - containerPort: 8000
           readinessProbe:
@@ -214,7 +222,7 @@ spec:
             limits:
               memory: 4Gi
         - name: frontend
-          image: localhost/frappe-life:IMAGE_TAG
+          image: localhost/frappe-life:v16-1adbaf04
           imagePullPolicy: Never
           args: [nginx-entrypoint.sh]
           env:
@@ -240,21 +248,21 @@ spec:
             - name: sites
               mountPath: /home/frappe/frappe-bench/sites
         - name: websocket
-          image: localhost/frappe-life:IMAGE_TAG
+          image: localhost/frappe-life:v16-1adbaf04
           imagePullPolicy: Never
           args: [node, /home/frappe/frappe-bench/apps/frappe/socketio.js]
           volumeMounts:
             - name: sites
               mountPath: /home/frappe/frappe-bench/sites
         - name: worker
-          image: localhost/frappe-life:IMAGE_TAG
+          image: localhost/frappe-life:v16-1adbaf04
           imagePullPolicy: Never
           args: [bench, worker, --queue, "long,default,short"]
           volumeMounts:
             - name: sites
               mountPath: /home/frappe/frappe-bench/sites
         - name: scheduler
-          image: localhost/frappe-life:IMAGE_TAG
+          image: localhost/frappe-life:v16-1adbaf04
           imagePullPolicy: Never
           args: [bench, schedule]
           volumeMounts:
@@ -277,3 +285,43 @@ spec:
     - name: http
       port: 8080
       targetPort: 8080
+---
+# Fern, the Matrix client, mounted at /fern on the same tailnet origin:
+#   tailscale serve --bg --https=8444 --set-path=/fern http://<svc/fern ClusterIP>:80
+# Image built on bihar by fern-image/build.sh (FERN_BASE_PATH=/fern/).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fern
+  namespace: life
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fern
+  template:
+    metadata:
+      labels:
+        app: fern
+    spec:
+      containers:
+        - name: nginx
+          image: localhost/fern:v0.2.0
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 80
+          resources:
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fern
+  namespace: life
+spec:
+  selector:
+    app: fern
+  ports:
+    - name: http
+      port: 80

@@ -1,7 +1,11 @@
 # Stalwart on bihar: the identity provider for the owner's services (decided 2026-12-10 in
 # tuna-os/tuna-desktop docs/design/accounts-sso.md), plus CalDAV/CardDAV. No mail (MX) yet.
 # Public issuer https://id.reilly.asia: Cloudflare DNS-only A record -> spindle (92.5.82.232), whose
-# Caddy proxies to bihar's tailnet `tailscale serve --https=8445` -> svc/stalwart:8080 (plain HTTP).
+# Caddy speaks PROXY protocol v2 to bihar's `tailscale serve --tcp=8446` -> svc/stalwart:8081, the
+# `http-proxy` listener, which trusts PROXY headers from the pod network only. Stalwart thus sees each
+# public client's real IP for rate limits and auto-ban. Tailnet admin path: `tailscale serve --https=8445`
+# -> svc/stalwart:8080. Listeners live in Stalwart's registry: http (8080) and http-proxy (8081) only;
+# the mail listeners were removed until mail is set up. AllowedIp 10.42.0.0/16 exempts the tailnet path.
 # First start has no /etc/stalwart/config.json, so Stalwart runs its setup wizard at /admin and prints a
 # one-time admin password: kubectl --context bihar -n identity logs deploy/stalwart | grep -A2 username
 # The wizard writes config.json to the config PVC; everything else lives in the RocksDB data PVC.
@@ -65,6 +69,9 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            # PROXY-protocol listener for the public path (created in Stalwart's registry, not here).
+            - name: http-proxy
+              containerPort: 8081
           readinessProbe:
             httpGet:
               path: /healthz/live
@@ -100,3 +107,6 @@ spec:
     - name: http
       port: 8080
       targetPort: 8080
+    - name: http-proxy
+      port: 8081
+      targetPort: 8081

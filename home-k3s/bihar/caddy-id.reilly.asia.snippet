@@ -1,13 +1,16 @@
-# Append to /srv/spindle/Caddyfile on spindle (then `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`).
-# Stalwart (identity provider) runs on bihar's k3s; bihar exposes it on the tailnet with
-#   tailscale serve --bg --https=8445 http://<svc/stalwart ClusterIP>:8080
-# Only the web paths are public: OIDC/OAuth, login, account and DAV. /admin stays tailnet-only.
+# The id.reilly.asia block of /srv/spindle/Caddyfile on spindle. Apply like hive-failover does: edit the
+# host file in place (the container's bind mount pins the inode), then
+#   docker cp /srv/spindle/Caddyfile spindle-caddy-1:/tmp/Caddyfile
+#   docker exec spindle-caddy-1 caddy reload --adapter caddyfile --config /tmp/Caddyfile
+# Never `caddy reload` the container's /etc/caddy/Caddyfile: it is a stale copy from 2026-11-17.
+# Stalwart's http-proxy listener (bihar `tailscale serve --tcp=8446`) reads the client IP from the
+# PROXY v2 header, so rate limits and auto-ban see real clients. /admin stays tailnet-only.
 id.reilly.asia {
 	@admin path /admin /admin/*
 	respond @admin "not found" 404
-	reverse_proxy https://bihar.manatee-basking.ts.net:8445 {
-		header_up Host {upstream_hostport}
-		header_up X-Forwarded-Host {host}
-		header_up X-Forwarded-Proto https
+	reverse_proxy 100.103.44.48:8446 {
+		transport http {
+			proxy_protocol v2
+		}
 	}
 }

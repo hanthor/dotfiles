@@ -1,0 +1,166 @@
+# Pleasant tailnet-only URLs: *.home.reilly.asia.
+# Cloudflare: DNS-only wildcard A record *.home.reilly.asia -> this pod's tailnet IP (node `home-proxy`,
+# tag:k8s). Off the tailnet the address goes nowhere. Caddy gets one wildcard Let's Encrypt certificate
+# through Cloudflare DNS-01 and routes by hostname. Add a service: one site block in the ConfigMap.
+# Image: localhost/caddy-cloudflare:2, built on bihar by build.sh (caddy + caddy-dns/cloudflare).
+# Secrets (out of band): ts-authkey (TS_AUTHKEY, single-use tag:k8s key from the operator OAuth client),
+# cloudflare (CF_API_TOKEN). Tailscale runs in userspace mode: inbound tailnet connections to :443 are
+# delivered to Caddy on the pod's loopback. Outbound, pods already reach the tailnet through bihar.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: home-proxy
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: caddyfile
+  namespace: home-proxy
+data:
+  Caddyfile: |
+    {
+      email hostmaster@reilly.asia
+      servers {
+        # Only Tailscale reaches this pod; its userspace proxy is the peer of every connection.
+        trusted_proxies static 127.0.0.1/8 ::1
+      }
+    }
+
+    (karnataka) {
+      transport http {
+        tls_server_name karnataka.manatee-basking.ts.net
+      }
+    }
+
+    *.home.reilly.asia, home.reilly.asia {
+      tls {
+        dns cloudflare {env.CF_API_TOKEN}
+        resolvers 1.1.1.1
+      }
+
+      # The landing page: Frappe life hub.
+      @home host home.reilly.asia
+      redir @home https://life.home.reilly.asia{uri} 302
+
+      @life host life.home.reilly.asia
+      handle @life {
+        reverse_proxy life.life.svc:8080
+      }
+
+      # Fern, built for the /fern/ base path; its nginx serves the build at /, so strip the prefix.
+      @chat host chat.home.reilly.asia
+      handle @chat {
+        handle_path /fern/* {
+          reverse_proxy fern.life.svc:80
+        }
+        redir * /fern/ 302
+      }
+
+      # Stalwart admin and account pages over the tailnet (the public edge blocks /admin).
+      @id host id.home.reilly.asia
+      handle @id {
+        reverse_proxy stalwart.identity.svc:8080
+      }
+
+      @vms host vms.home.reilly.asia
+      handle @vms {
+        reverse_proxy https://100.66.158.127:443 {
+          import karnataka
+        }
+      }
+
+      @books host books.home.reilly.asia
+      handle @books {
+        reverse_proxy https://100.66.158.127:8444 {
+          import karnataka
+        }
+      }
+
+      handle {
+        respond "No such service. See https://life.home.reilly.asia" 404
+      }
+    }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: state
+  namespace: home-proxy
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: home-proxy
+  namespace: home-proxy
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: home-proxy
+  template:
+    metadata:
+      labels:
+        app: home-proxy
+    spec:
+      containers:
+        - name: tailscale
+          image: docker.io/tailscale/tailscale:stable
+          env:
+            - name: TS_HOSTNAME
+              value: home-proxy
+            - name: TS_USERSPACE
+              value: "true"
+            - name: TS_STATE_DIR
+              value: /state/tailscale
+            # Keep state on the PVC, not in a k8s Secret (no RBAC for one).
+            - name: TS_KUBE_SECRET
+              value: ""
+            - name: TS_ACCEPT_DNS
+              value: "false"
+            - name: TS_AUTH_ONCE
+              value: "true"
+            - name: TS_AUTHKEY
+              valueFrom:
+                secretKeyRef:
+                  name: ts-authkey
+                  key: TS_AUTHKEY
+          volumeMounts:
+            - name: state
+              mountPath: /state
+          resources:
+            limits:
+              memory: 256Mi
+        - name: caddy
+          image: localhost/caddy-cloudflare:2
+          imagePullPolicy: Never
+          env:
+            - name: CF_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cloudflare
+                  key: CF_API_TOKEN
+            - name: XDG_DATA_HOME
+              value: /state
+          volumeMounts:
+            - name: caddyfile
+              mountPath: /etc/caddy
+            - name: state
+              mountPath: /state
+          resources:
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: caddyfile
+          configMap:
+            name: caddyfile
+        - name: state
+          persistentVolumeClaim:
+            claimName: state
