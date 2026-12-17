@@ -1,7 +1,7 @@
 # The life image: the layered app build (build.sh) plus life_hub, copied from this directory.
 ARG BASE
 FROM ${BASE}
-COPY --chown=frappe:frappe life_hub /home/frappe/frappe-bench/apps/life_hub
+COPY --chown=1000:1000 life_hub /home/frappe/frappe-bench/apps/life_hub
 RUN cd /home/frappe/frappe-bench \
  && env/bin/pip install --no-cache-dir --no-deps -e apps/life_hub \
  && ls -1 apps > sites/apps.txt \
