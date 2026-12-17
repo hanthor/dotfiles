@@ -172,16 +172,8 @@ def test_unreadable_backends_are_named_in_notes_and_contribute_no_rows(env):
         in (bindir / "calls").read_text()
 
 
-# The empty-inventory guard is broken: `grep -c . "$TMP" || echo 0` prints "0"
-# and then "0" again (grep -c exits 1 on no match), so `[ "$rows" -lt 1 ]` fails
-# with "integer expression expected" and the script carries on to overwrite the
-# good cache with an empty one and publish it. Remove the xfail marks when the
-# guard is fixed.
-EMPTY_GUARD_BROKEN = pytest.mark.xfail(
-    strict=True, reason="rows=$(grep -c . ... || echo 0) yields '0\\n0'; guard never trips")
-
-
-@EMPTY_GUARD_BROKEN
+# The empty-inventory guard must trip when every backend is unreadable: the
+# script exits 1 and keeps the previous cache instead of publishing an empty one.
 def test_malformed_backend_output_counts_as_unreadable(env):
     bindir, _, state = env
     stub_kubectl(bindir, anthropic="<html>502 Bad Gateway</html>", kiro="{}",
@@ -194,7 +186,6 @@ def test_malformed_backend_output_counts_as_unreadable(env):
         assert note in r.stderr
 
 
-@EMPTY_GUARD_BROKEN
 def test_empty_collection_keeps_previous_cache(env):
     bindir, _, state = env
     state.mkdir()
