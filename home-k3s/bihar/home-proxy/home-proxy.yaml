@@ -41,9 +41,20 @@ data:
         propagation_timeout -1
       }
 
-      # The landing page: Frappe life hub.
+      # home.reilly.asia: agent docs (agent-docs.yaml) at three well-known paths; everything else goes to the
+      # landing page, the Frappe life hub.
       @home host home.reilly.asia
-      redir @home https://life.home.reilly.asia{uri} 302
+      handle @home {
+        @agentdocs path /llms.txt /AGENTS.md /.well-known/mcp.json
+        handle @agentdocs {
+          root * /srv/agent-docs
+          rewrite /.well-known/mcp.json /mcp.json
+          file_server
+        }
+        handle {
+          redir https://life.home.reilly.asia{uri} 302
+        }
+      }
 
       @life host life.home.reilly.asia
       handle @life {
@@ -159,6 +170,9 @@ spec:
               mountPath: /etc/caddy
             - name: state
               mountPath: /state
+            - name: agent-docs
+              mountPath: /srv/agent-docs
+              readOnly: true
           resources:
             limits:
               memory: 256Mi
@@ -166,6 +180,9 @@ spec:
         - name: caddyfile
           configMap:
             name: caddyfile
+        - name: agent-docs
+          configMap:
+            name: agent-docs
         - name: state
           persistentVolumeClaim:
             claimName: state

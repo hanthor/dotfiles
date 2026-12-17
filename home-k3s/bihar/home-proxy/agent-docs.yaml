@@ -1,0 +1,107 @@
+# Where agents on the tailnet find the MCP servers and how to use them. Served by home-proxy (Caddy) at
+#   https://home.reilly.asia/llms.txt            (llmstxt.org-style index)
+#   https://home.reilly.asia/AGENTS.md           (full instructions)
+#   https://home.reilly.asia/.well-known/mcp.json (machine-readable list; this fleet's own format)
+# Public repo: describe services and procedures only, never personal data. Detailed per-task skills are served
+# by each MCP server (skills/list) and live in roles/pi/files/skills/life-*.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agent-docs
+  namespace: home-proxy
+data:
+  llms.txt: |
+    # reilly.asia home services
+
+    > James's self-hosted personal services on his tailnet (*.home.reilly.asia, reachable only from tailnet
+    > devices). Agents work with them through MCP. Start with AGENTS.md.
+
+    ## Docs
+
+    - [AGENTS.md](https://home.reilly.asia/AGENTS.md): MCP servers, sign-in, rules for agents
+    - [mcp.json](https://home.reilly.asia/.well-known/mcp.json): the MCP servers, machine-readable
+
+    ## MCP servers
+
+    - [life](https://life.home.reilly.asia/api/v2/mcp): Frappe life hub. Tasks (Gameplan), money (ERPNext),
+      calendar, notes, contacts, wiki, files, dashboards. Streamable HTTP, OAuth. Skills: life-hub, life-tasks,
+      life-finances (served by the server's skills/list).
+
+    ## Services (for humans; agents use MCP)
+
+    - [Life hub](https://life.home.reilly.asia): landing page, links to everything below
+    - [Chat](https://chat.home.reilly.asia): Fern, a Matrix client for matrix.reilly.asia
+    - [VMs](https://vms.home.reilly.asia)
+    - [Single sign-on](https://id.reilly.asia/account): Stalwart (public)
+
+  AGENTS.md: |
+    # Agents on James's home services
+
+    Everything here is personal data belonging to James. It is reachable only from the tailnet.
+
+    ## MCP servers
+
+    | Name | URL | What |
+    |---|---|---|
+    | `life` | `https://life.home.reilly.asia/api/v2/mcp` | Frappe life hub: tasks, money, calendar, notes, contacts, wiki, files |
+
+    **Transport:** streamable HTTP. Protocol versions `2025-11-25` and `2026-07-28`; older clients that send
+    `2025-06-18` are refused.
+
+    **Sign-in:** OAuth 2.1 with dynamic client registration. Discovery starts at
+    `https://life.home.reilly.asia/.well-known/oauth-protected-resource/api/v2/mcp`. The client opens a browser,
+    James signs in with single sign-on (Stalwart, `https://id.reilly.asia`, passkey or password) and approves the
+    scope `mcp`. No shared tokens: each agent client gets its own grant, which James can revoke in Frappe
+    (OAuth Bearer Token list).
+
+    **Claude Code:** `claude mcp add --scope user --transport http life https://life.home.reilly.asia/api/v2/mcp`,
+    then `/mcp`, `life`, authenticate. (The dotfiles omp unit registers it on fleet machines.)
+
+    **Tools:** `search_doctypes`, `get_doctype_schema`, `list_documents`, `get_document`, `count_documents`,
+    `create_document {doctype, data}`, `update_document {doctype, name, data}`, `delete_document`,
+    `search_methods`, `get_method_schema`, `call_method`, `call_document_method {doctype, name, method, args}`.
+    `list_documents` returns 20 rows unless given `limit`.
+
+    **Skills:** the server's `skills/list` (MCP skills extension) serves `life-hub` (map and rules),
+    `life-tasks` (Gameplan) and `life-finances` (ERPNext), plus Frappe's own (`frappe-insights`,
+    `frappe-wiki-skill`). Read `life-hub` before anything else. Fleet machines also have them as local skills
+    (dotfiles `roles/pi/files/skills/`).
+
+    ## Rules
+
+    - Act only for James and only on what he asked. Everything is done as his user, with his permissions.
+    - Read freely. Confirm before deleting, cancelling or submitting money documents, and before bulk changes
+      (more than ~5 records).
+    - Check `get_doctype_schema` before writing to a doctype you have not used in this session.
+    - Never copy data from here into public places (GitHub issues/PRs, public repos, chat rooms) unless James
+      asks for that specific thing.
+    - On a permission error, report it. Do not retry as another user or look for credentials.
+
+    ## Infrastructure
+
+    The services run on bihar's k3s. Source and runbook: hanthor/dotfiles, `home-k3s/bihar/` and
+    `docs/src/servers/life-hub.md`.
+
+  mcp.json: |
+    {
+      "description": "MCP servers on James's tailnet (reilly.asia home services). Fleet-specific format; see AGENTS.md.",
+      "docs": "https://home.reilly.asia/AGENTS.md",
+      "servers": [
+        {
+          "name": "life",
+          "title": "Frappe life hub",
+          "url": "https://life.home.reilly.asia/api/v2/mcp",
+          "transport": "streamable-http",
+          "protocolVersions": ["2025-11-25", "2026-07-28"],
+          "auth": {
+            "type": "oauth2",
+            "protectedResourceMetadata": "https://life.home.reilly.asia/.well-known/oauth-protected-resource/api/v2/mcp",
+            "dynamicClientRegistration": true,
+            "scope": "mcp",
+            "signIn": "https://id.reilly.asia"
+          },
+          "skills": ["life-hub", "life-tasks", "life-finances", "frappe-insights", "frappe-wiki-skill"],
+          "covers": ["tasks", "finances", "calendar", "notes", "contacts", "wiki", "files", "dashboards"]
+        }
+      ]
+    }
