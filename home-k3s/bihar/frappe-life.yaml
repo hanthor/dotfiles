@@ -242,8 +242,12 @@ spec:
               value: 127.0.0.1:9000
             - name: FRAPPE_SITE_NAME_HEADER
               value: life
+            # Only home-proxy (pod network) and bihar's `tailscale serve` reach this: trust their
+            # X-Forwarded-For and X-Forwarded-Proto, so Frappe builds https:// URLs (OAuth/MCP metadata).
             - name: UPSTREAM_REAL_IP_ADDRESS
-              value: 127.0.0.1
+              value: 10.42.0.0/16
+            - name: TRUST_UPSTREAM_FORWARDED_PROTO
+              value: "on"
             - name: UPSTREAM_REAL_IP_HEADER
               value: X-Forwarded-For
             - name: UPSTREAM_REAL_IP_RECURSIVE

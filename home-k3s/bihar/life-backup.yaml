@@ -3,7 +3,7 @@
 #   dump  (Frappe image)  bench backup --with-files into a scratch volume
 #   ship  (alpine)        tar | age (public key only) -> keep 7 on PVC life-backups, PUT one copy to Oracle
 #
-# Oracle: bucket life-backups (namespace fr0oea36vg1p, eu-frankfurt-1), versioning on. The upload uses a
+# Oracle: bucket life-backups (eu-frankfurt-1; namespace in Bitwarden), versioning on. The upload uses a
 # write-only pre-authenticated request (secret backup-oci/par_url, expires 2028-12-31): this cluster can add
 # objects but cannot list, read or delete them. The age identity is only in Bitwarden
 # ("life-backups (bihar Frappe → Oracle)"); restore steps: docs/src/servers/life-hub.md.

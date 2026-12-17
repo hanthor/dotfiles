@@ -69,7 +69,7 @@ Kubernetes Secrets, created out of band (never in git). Bitwarden holds the peop
 `age` to a public key, then:
 
 - the last 7 copies are kept on PVC `life/life-backups` on bihar;
-- one copy per night is PUT to Oracle Object Storage, bucket `life-backups` (namespace `fr0oea36vg1p`,
+- one copy per night is PUT to Oracle Object Storage, bucket `life-backups` (namespace in the Bitwarden item,
   eu-frankfurt-1, tenancy `jreilly1821`, versioning on), through a **write-only** pre-authenticated request
   (secret `life/backup-oci`). Bihar can add objects but cannot list, read or delete them.
   **The PAR expires 2028-12-31**; mint a new one before then (`oci os preauth-request create
