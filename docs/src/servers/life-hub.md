@@ -57,8 +57,43 @@ Kubernetes Secrets, created out of band (never in git). Bitwarden holds the peop
 | `identity/stalwart-admin` | Stalwart administrator | `id.reilly.asia (Stalwart admin)` |
 | `identity/stalwart-james` | Owner's SSO password | `id.reilly.asia (Stalwart SSO)` |
 | `identity/oidc-frappe-life`, `life/oidc-stalwart` | Frappe's OAuth client secret | — |
+| `identity/oidc-spindle` | Spindle's OAuth client secret (#501) | — |
 | `life/life-secrets` | MariaDB root, Frappe `Administrator` (break-glass) | — |
 | `home-proxy/ts-authkey`, `home-proxy/cloudflare` | Tailscale key (`tag:k8s`), Cloudflare DNS token | `cloudflare-api-token` |
+
+## Matrix sign-in through Stalwart (#501, staged)
+
+Stalwart already has the OAuth client `spindle` (redirect `https://auth.reilly.asia/upstream/callback/stalwart`;
+secret in `identity/oidc-spindle`). What is left waits for a Spindle release that carries
+[tuna-os/spindle#1177](https://github.com/tuna-os/spindle/issues/1177): admin `external_ids`, which ties the
+existing `@james:reilly.asia` to the Stalwart identity. Without it the first Stalwart sign-in is refused,
+because Stalwart's `preferred_username` is an email address and never a localpart.
+
+1. Upgrade spindle's `image:` to that release (see `spindle-vps/upgrade-to-main.md`).
+2. Copy the secret to `/srv/spindle/stalwart-client.secret`, mount it read-only at
+   `/etc/spindle/stalwart-client.secret`, and append to `/srv/spindle/spindle.toml`:
+
+   ```toml
+   [[auth.upstream_oidc]]
+   id = "stalwart"            # part of every link and of the callback URL: never rename
+   name = "reilly.asia SSO"
+   issuer = "https://id.reilly.asia"   # no trailing slash: Stalwart's issuer, compared literally
+   client_id = "spindle"
+   client_secret_file = "/etc/spindle/stalwart-client.secret"
+   token_endpoint_auth_method = "client_secret_post"
+   ```
+
+3. Link the account. Stalwart's `sub` is its numeric account id, not the email:
+
+   ```sh
+   curl -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" \
+     https://matrix.reilly.asia/_synapse/admin/v2/users/@james:reilly.asia \
+     -d '{"external_ids":[{"auth_provider":"stalwart","external_id":"<sub>"}]}'
+   ```
+
+   Read `<sub>` from Spindle's log after one refused Stalwart sign-in, or from an ID token. Leave
+   `link_existing_by_email` off: the admin link is exact, and email matching is not needed.
+4. Password login stays available as the break-glass path.
 
 ## Gotchas
 
