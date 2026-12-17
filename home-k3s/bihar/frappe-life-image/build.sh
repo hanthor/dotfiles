@@ -30,8 +30,8 @@ IMAGE=localhost/frappe-life:v16-$rev-$lrev
 cf=frappe_docker/images/layered/Containerfile
 grep -q dangerously_allow_all_builds "$cf" || sed -i '0,/^RUN --mount=type=secret,id=apps_json/s//ENV pnpm_config_dangerously_allow_all_builds=true npm_config_dangerously_allow_all_builds=true\n&/' "$cf"
 # apps.json is a build secret, which podman leaves out of the cache key; CACHE_BUST forces a rebuild
-# whenever the app list changes.
-podman build --network host --secret id=apps_json,src=src/apps.json --build-arg CACHE_BUST="$rev" \
+# whenever the app list changes. The base tag is the app list's hash: an existing one is reused.
+podman image exists "$BASE" || podman build --network host --secret id=apps_json,src=src/apps.json --build-arg CACHE_BUST="$rev" \
   --build-arg FRAPPE_BRANCH=version-16 --build-arg FRAPPE_IMAGE_PREFIX=docker.io/frappe \
   -f frappe_docker/images/layered/Containerfile -t "$BASE" frappe_docker > build.log 2>&1 \
   || { tail -40 build.log; exit 1; }
