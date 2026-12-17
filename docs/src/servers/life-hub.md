@@ -91,7 +91,8 @@ because Stalwart's `preferred_username` is an email address and never a localpar
      -d '{"external_ids":[{"auth_provider":"stalwart","external_id":"<sub>"}]}'
    ```
 
-   Read `<sub>` from Spindle's log after one refused Stalwart sign-in, or from an ID token. Leave
+   `<sub>` is `2` for `james`: the registry id `c` is Stalwart's base-32 text for account 2 (`a` = 0).
+   Spindle does not log the subject of a refused sign-in, so do not look for it there. Leave
    `link_existing_by_email` off: the admin link is exact, and email matching is not needed.
 4. Password login stays available as the break-glass path.
 
