@@ -167,6 +167,9 @@ spec:
               bench set-config -g redis_queue redis://redis:6379/1
               bench set-config -g redis_socketio redis://redis:6379/1
               bench set-config -gp socketio_port 9000
+              # Socket.IO (Frappe >= 16.53) reaches the backend through these.
+              bench set-config -g webserver_host 127.0.0.1
+              bench set-config -gp webserver_port 8000
               wait-for-it -t 300 db:3306
               wait-for-it -t 120 redis:6379
               if [ ! -d sites/life ]; then
@@ -176,7 +179,14 @@ spec:
               fi
               bench --site life set-config host_name "$HOST_NAME"
               for app in erpnext gameplan drive insights crm wiki; do
-                bench --site life list-apps | grep -q "^$app " || bench --site life install-app "$app"
+                bench --site life list-apps | grep -q "^$app " && continue
+                if ! bench --site life install-app "$app" && [ "$app" = drive ]; then
+                  # Drive v0.4.5's after_install adds a FULLTEXT index inside a transaction, which Frappe
+                  # v16 refuses (ImplicitCommitError). Its tables exist by then: add the index, retry.
+                  echo 'ALTER TABLE `tabDrive File` ADD FULLTEXT INDEX drive_file_title_fts_idx (title);' \
+                    | bench --site life mariadb
+                  bench --site life install-app drive
+                fi
               done
               bench --site life set-config -p max_file_size 524288000
               bench --site life migrate

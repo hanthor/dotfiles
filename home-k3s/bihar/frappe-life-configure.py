@@ -50,7 +50,7 @@ skip = {"Guest", "All", "Administrator", "Desk User", "Customer", "Supplier", "E
 roles = [r for r in frappe.get_all("Role", filters={"disabled": 0, "desk_access": 1}, pluck="name") if r not in skip]
 owner.add_roles(*roles)
 
-# --- Home: the landing page --------------------------------------------------------------------------
+# --- Life: the landing page (ERPNext owns the standard "Home" workspace) --------------------------------------------------------------------------
 SHORTCUTS = [
     # (label, url, color)
     ("Chat (Fern)", "https://chat.home.reilly.asia/", "Green"),
@@ -71,8 +71,8 @@ SHORTCUTS = [
     ("Account & passkeys (Stalwart)", f"{IDP}/account", "Grey"),
     ("Identity admin (Stalwart)", "https://id.home.reilly.asia/admin", "Grey"),
 ]
-ws = frappe.get_doc("Workspace", "Home") if frappe.db.exists("Workspace", "Home") else frappe.new_doc("Workspace")
-ws.update({"label": "Home", "title": "Home", "public": 1, "is_hidden": 0, "sequence_id": -1, "icon": "home"})
+ws = frappe.get_doc("Workspace", "Life") if frappe.db.exists("Workspace", "Life") else frappe.new_doc("Workspace")
+ws.update({"label": "Life", "title": "Life", "module": "Desk", "public": 1, "is_hidden": 0, "sequence_id": -1, "icon": "home"})
 ws.set("shortcuts", [{"type": "URL", "label": l, "url": u, "color": c} for l, u, c in SHORTCUTS])
 blocks = [{"id": "h1", "type": "header", "data": {"text": "<span class=\"h4\"><b>Life</b></span>", "col": 12}}]
 blocks += [{"id": f"s{i}", "type": "shortcut", "data": {"shortcut_name": l, "col": 3}} for i, (l, _, _) in enumerate(SHORTCUTS)]
@@ -84,8 +84,8 @@ else:
 
 # Land on Home after login.
 owner.reload()
-owner.default_workspace = "Home"
+owner.default_workspace = "Life"
 owner.save()
 
 frappe.db.commit()
-print("configured: social login key", key.name, "| owner", OWNER, "with", len(roles), "roles | workspace Home")
+print("configured: social login key", key.name, "| owner", OWNER, "with", len(roles), "roles | workspace Life")

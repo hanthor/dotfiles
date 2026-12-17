@@ -36,7 +36,9 @@ data:
     *.home.reilly.asia, home.reilly.asia {
       tls {
         dns cloudflare {env.CF_API_TOKEN}
-        resolvers 1.1.1.1
+        # The propagation self-check cannot reach Cloudflare's nameservers from the pod network; wait instead.
+        propagation_delay 45s
+        propagation_timeout -1
       }
 
       # The landing page: Frappe life hub.
@@ -54,7 +56,10 @@ data:
         handle_path /fern/* {
           reverse_proxy fern.life.svc:80
         }
-        redir * /fern/ 302
+        # In its own handle: a bare redir would run before handle_path and loop.
+        handle {
+          redir * /fern/ 302
+        }
       }
 
       # Stalwart admin and account pages over the tailnet (the public edge blocks /admin).
