@@ -43,6 +43,7 @@
 
 - [TunaOS AWS Account & IaC](servers/aws/README.md)
   - [Hive Agent Fleet](cluster/hive.md)
+  - [Self-hosted CI runners plan](cluster/ci-runners.md)
 
 # Roles Reference
 
