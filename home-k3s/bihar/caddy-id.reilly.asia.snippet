@@ -1,0 +1,13 @@
+# Append to /srv/spindle/Caddyfile on spindle (then `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`).
+# Stalwart (identity provider) runs on bihar's k3s; bihar exposes it on the tailnet with
+#   tailscale serve --bg --https=8445 http://<svc/stalwart ClusterIP>:8080
+# Only the web paths are public: OIDC/OAuth, login, account and DAV. /admin stays tailnet-only.
+id.reilly.asia {
+	@admin path /admin /admin/*
+	respond @admin "not found" 404
+	reverse_proxy https://bihar.manatee-basking.ts.net:8445 {
+		header_up Host {upstream_hostport}
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Proto https
+	}
+}
