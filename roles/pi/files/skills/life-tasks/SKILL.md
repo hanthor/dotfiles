@@ -11,7 +11,8 @@ assignments, not by hand.
 
 ## Structure
 
-- Team **Life** (`GP Team`) holds personal projects. Look it up by title; use its `name`.
+- Team **Life** (`GP Team`, name `life`) holds personal projects. Gameplan names projects and tasks with
+  **integers**: pass `project` and task `name` as numbers (`2`), not strings.
 - Projects (`GP Project`, `team` = Life): one per area or effort, e.g. Inbox, Home, Finances, Health, Travel.
   **Inbox** is the default for anything without an obvious project. Create a new project only when asked or
   when several related tasks clearly belong together; say that you did.
@@ -30,8 +31,8 @@ assignments, not by hand.
 `["name","title","status","priority","due_date","project"]`, order `due_date asc`. Group as Overdue
 (`due_date` < today), Today, This week, Later, No date. Keep it short.
 
-**Complete:** `update_document` with `status` `Done` (Gameplan sets `is_completed`/`completed_at`). Find the task
-by title with a `like` filter; if more than one matches, ask which.
+**Complete:** `update_document` with `{"status": "Done", "is_completed": 1}`. Setting `status` alone leaves
+`is_completed` 0, so do both. Find the task by title with a `like` filter; if more than one matches, ask which.
 
 **Plan / review:** list open tasks, then propose (do not apply) re-dating and priorities; apply after James agrees.
 

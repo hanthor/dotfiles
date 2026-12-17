@@ -36,6 +36,11 @@ Tools (all act as the signed-in user and respect permissions): `search_doctypes`
 `search_methods`, `get_method_schema`, `call_method`, `call_document_method`. The server also serves skills
 (`skills/list`) from its apps.
 
+Argument shapes: `create_document {"doctype", "data": {...}}`, `update_document {"doctype", "name", "data"}`,
+`delete_document {"doctype", "name"}`, `call_document_method {"doctype", "name", "method", "args"}`,
+`list_documents {"doctype", "filters", "fields", "order_by", "start", "limit"}`. **`limit` defaults to 20**;
+check `has_next_page` and page with `start`, or pass a larger `limit`.
+
 ## Working rules
 
 - **Check the schema first.** Before creating or updating a doctype you have not used in this session, call

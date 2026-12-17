@@ -151,7 +151,7 @@ spec:
         fsGroup: 1000
       initContainers:
         - name: configure
-          image: localhost/frappe-life:v16-1adbaf04
+          image: localhost/frappe-life:v16-1adbaf04-cf3e3ae0
           imagePullPolicy: Never
           # args, not command: the image ENTRYPOINT links baked assets into the sites volume.
           args:
@@ -208,7 +208,7 @@ spec:
               mountPath: /home/frappe/frappe-bench/sites
       containers:
         - name: backend
-          image: localhost/frappe-life:v16-1adbaf04
+          image: localhost/frappe-life:v16-1adbaf04-cf3e3ae0
           imagePullPolicy: Never
           env:
             # Read by frappe-life-configure.py (run with kubectl exec) to set the Stalwart Social Login Key.
@@ -232,7 +232,7 @@ spec:
             limits:
               memory: 4Gi
         - name: frontend
-          image: localhost/frappe-life:v16-1adbaf04
+          image: localhost/frappe-life:v16-1adbaf04-cf3e3ae0
           imagePullPolicy: Never
           args: [nginx-entrypoint.sh]
           env:
@@ -262,21 +262,21 @@ spec:
             - name: sites
               mountPath: /home/frappe/frappe-bench/sites
         - name: websocket
-          image: localhost/frappe-life:v16-1adbaf04
+          image: localhost/frappe-life:v16-1adbaf04-cf3e3ae0
           imagePullPolicy: Never
           args: [node, /home/frappe/frappe-bench/apps/frappe/socketio.js]
           volumeMounts:
             - name: sites
               mountPath: /home/frappe/frappe-bench/sites
         - name: worker
-          image: localhost/frappe-life:v16-1adbaf04
+          image: localhost/frappe-life:v16-1adbaf04-cf3e3ae0
           imagePullPolicy: Never
           args: [bench, worker, --queue, "long,default,short"]
           volumeMounts:
             - name: sites
               mountPath: /home/frappe/frappe-bench/sites
         - name: scheduler
-          image: localhost/frappe-life:v16-1adbaf04
+          image: localhost/frappe-life:v16-1adbaf04-cf3e3ae0
           imagePullPolicy: Never
           args: [bench, schedule]
           volumeMounts:

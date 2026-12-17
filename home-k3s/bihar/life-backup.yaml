@@ -49,7 +49,7 @@ spec:
             fsGroup: 1000
           initContainers:
             - name: dump
-              image: localhost/frappe-life:v16-1adbaf04
+              image: localhost/frappe-life:v16-1adbaf04-cf3e3ae0
               imagePullPolicy: Never
               workingDir: /home/frappe/frappe-bench
               command: [bash, -c]
