@@ -62,10 +62,9 @@ Kubernetes Secrets, created out of band (never in git). Bitwarden holds the peop
 
 ## Gotchas
 
-- **Spindle's Caddy container reads a stale Caddyfile** (single-file bind mount pinned to an old
-  inode). Edit `/srv/spindle/Caddyfile` in place, then `docker cp` it to `/tmp/Caddyfile` and
-  `caddy reload --config /tmp/Caddyfile`, as `hive-failover` does. See
-  [#513](https://github.com/hanthor/dotfiles/issues/513) and `home-k3s/bihar/caddy-id.reilly.asia.snippet`.
+- **Spindle's Caddy** mounts `/srv/spindle/caddy-etc` at `/etc/caddy` (since 2026-12-17; before that
+  a single-file mount served a stale copy, [#513](https://github.com/hanthor/dotfiles/issues/513)).
+  Edit, then `docker exec spindle-caddy-1 caddy reload --adapter caddyfile --config /etc/caddy/Caddyfile`.
 - **Stalwart auto-ban:** every tailnet request reaches Stalwart from the k3s gateway `10.42.0.1`.
   A ban of that address once took sign-in down for everyone; `AllowedIp 10.42.0.0/16` prevents it.
   Lift a ban through a `kubectl port-forward` (loopback is never banned) and restart the pod.
