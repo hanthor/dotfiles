@@ -16,6 +16,7 @@ apply *args:
     set -uo pipefail
     cd {{ dotfiles_dir }} || exit 1
     git pull --ff-only || exit $?
+    git config core.hooksPath .githooks   # privacy pre-commit hook (scripts/privacy-check.sh)
     for arg in {{ args }}; do
       case "$arg" in --upgrade) export DOTFILES_UPGRADE=1 ;; *) echo "Unknown apply option: $arg" >&2; exit 2 ;; esac
     done
@@ -608,3 +609,11 @@ server-images tag="testing":
 # Build UEFI live media with bootc-installer-tui and this node's offline payload.
 server-installer node target_ref output tag="testing":
     "{{justfile_directory()}}/server-images/build-installer.sh" {{quote(node)}} {{quote(target_ref)}} {{quote(output)}} {{quote(tag)}}
+
+# Install the repo's git hooks (privacy pre-commit: no secrets or personal data in this public repo)
+hooks:
+    git -C {{ dotfiles_dir }} config core.hooksPath .githooks
+
+# Scan for secrets + private-denylist terms: staged (default), a range (origin/master..HEAD) or --all
+privacy-check *args:
+    {{ dotfiles_dir }}/scripts/privacy-check.sh {{ args }}

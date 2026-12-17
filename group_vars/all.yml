@@ -73,6 +73,7 @@ ssh_mesh_exclude:
 # ── Core packages (all machines) ─────────────────────────────────
 core_brews:
   - bitwarden-cli
+  - gitleaks # scripts/privacy-check.sh (pre-commit + CI): no secrets or personal data in this public repo
   - bun
   - gh
   - git-lfs

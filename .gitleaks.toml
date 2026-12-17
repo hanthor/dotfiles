@@ -1,0 +1,40 @@
+# gitleaks rules for this public repo: the default ruleset plus the credential shapes this fleet uses.
+# Personal (non-secret) data is checked separately against a private denylist; see scripts/privacy-check.sh.
+title = "dotfiles"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "age-secret-key"
+description = "age identity (private key)"
+regex = '''AGE-SECRET-KEY-1[0-9A-Z]{58}'''
+keywords = ["age-secret-key-"]
+
+[[rules]]
+id = "tailscale-key"
+description = "Tailscale auth key, OAuth client secret or API key"
+regex = '''tskey-(?:auth|client|api)-[0-9A-Za-z]+-[0-9A-Za-z]{16,}'''
+keywords = ["tskey-"]
+
+[[rules]]
+id = "oci-preauthenticated-request"
+description = "Oracle Object Storage pre-authenticated request URL"
+regex = '''objectstorage\.[a-z0-9-]+\.oraclecloud\.com/p/[A-Za-z0-9_-]{20,}'''
+keywords = ["oraclecloud.com/p/"]
+
+[[rules]]
+id = "frappe-api-token"
+description = "Frappe API key:secret token header"
+regex = '''(?i)authorization:\s*token\s+[0-9a-f]{15}:[0-9a-f]{15}'''
+keywords = ["token"]
+
+[[rules]]
+id = "bitwarden-session"
+description = "Bitwarden CLI session key"
+regex = '''BW_SESSION=["']?[A-Za-z0-9+/=]{60,}'''
+keywords = ["bw_session"]
+
+[allowlist]
+description = "Public keys and fixtures"
+regexes = ['''age1[0-9a-z]{58}''']
