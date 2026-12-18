@@ -1,5 +1,5 @@
 {
-  "description": "MCP servers on James's tailnet (reilly.asia home services). Fleet-specific format; see AGENTS.md.",
+  "description": "Central MCP registry for James's agents: start here (Life Hub discovery) to find every MCP server. Fleet-specific format; see AGENTS.md.",
   "docs": "https://home.reilly.asia/AGENTS.md",
   "servers": [
     {
@@ -35,7 +35,69 @@
         "files",
         "dashboards"
       ],
-      "tailnetUrl": "https://life.home.reilly.asia/api/v2/mcp"
+      "tailnetUrl": "https://life.home.reilly.asia/api/v2/mcp",
+      "availability": "available"
+    },
+    {
+      "name": "konflux",
+      "title": "Konflux build status (read-only)",
+      "url": "http://konflux-mcp.default-tenant.svc.cluster.local:8765/mcp",
+      "transport": "streamable-http",
+      "availability": "cluster-only",
+      "auth": {
+        "type": "none",
+        "note": "ClusterIP only, read-only RBAC; NOT public unauthenticated. Phase 2: front via home-proxy pattern with auth for tailnet/cloud agents."
+      },
+      "tools": [
+        "konflux_status",
+        "konflux_failures",
+        "konflux_cache",
+        "konflux_component"
+      ],
+      "covers": [
+        "konflux cohort status",
+        "failure grouping",
+        "cache state",
+        "per-component runs"
+      ],
+      "source": "tuna-os/ci konflux-mcp/ (ci#35)"
+    },
+    {
+      "name": "ccleft",
+      "title": "Agent usage (ccleft)",
+      "availability": "not-mcp",
+      "transport": null,
+      "url": null,
+      "note": "Not an MCP server yet. Usage readings are ingested into the Life Hub 'Agent Usage Reading' doctype; query via life MCP list_documents. See tuna-os/ccleft#154/#155.",
+      "covers": [
+        "agent quota",
+        "frozen state",
+        "reset times"
+      ]
+    },
+    {
+      "name": "hive-admin",
+      "title": "Hive admin MCP",
+      "availability": "unavailable",
+      "transport": null,
+      "url": null,
+      "note": "Full Hive torn down 2026-12-17; hive-lite is running instead and has no admin MCP yet. Do not try old reef/school endpoints.",
+      "covers": []
+    },
+    {
+      "name": "beeper",
+      "title": "Beeper messaging",
+      "availability": "planned",
+      "url": "http://localhost:23373/mcp",
+      "transport": "streamable-http",
+      "auth": {
+        "type": "local"
+      },
+      "note": "Planned: Beeper Desktop built-in MCP, not running yet. Localhost on whichever fleet machine hosts Beeper Desktop.",
+      "covers": [
+        "messages search",
+        "messages send"
+      ]
     }
   ]
 }

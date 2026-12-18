@@ -13,7 +13,13 @@
 - [life](https://mcp.reilly.asia/api/v2/mcp) (public endpoint for cloud agents, no client ID needed;
   tailnet machines may use https://life.home.reilly.asia/api/v2/mcp): Frappe life hub. Tasks (Gameplan), money (ERPNext),
   calendar, notes, contacts, wiki, files, dashboards. Streamable HTTP, OAuth. Skills: life-hub, life-tasks,
-  life-finances (served by the server's skills/list).
+  life-finances (served by the server's skills/list). Central registry: all other MCP servers are
+  listed in mcp.json / AGENTS.md.
+- konflux (cluster-only, karnataka default-tenant:8765/mcp, read-only): Konflux build status,
+  failures by cause, cache state, per-component runs. Not public; phase 2 fronts it via home-proxy with auth.
+- ccleft (not MCP yet): agent usage/frozen state in Life Hub 'Agent Usage Reading' doctype, via life MCP.
+- hive-admin (unavailable): full Hive torn down 2026-12-17, hive-lite instead.
+- beeper (planned, localhost:23373): Beeper Desktop messaging MCP, not running yet.
 
 ## Services (for humans; agents use MCP)
 
