@@ -1,0 +1,41 @@
+{
+  "description": "MCP servers on James's tailnet (reilly.asia home services). Fleet-specific format; see AGENTS.md.",
+  "docs": "https://home.reilly.asia/AGENTS.md",
+  "servers": [
+    {
+      "name": "life",
+      "title": "Frappe life hub",
+      "url": "https://mcp.reilly.asia/api/v2/mcp",
+      "transport": "streamable-http",
+      "protocolVersions": [
+        "2025-11-25",
+        "2026-07-28"
+      ],
+      "auth": {
+        "type": "oauth2",
+        "protectedResourceMetadata": "https://mcp.reilly.asia/.well-known/oauth-protected-resource/api/v2/mcp",
+        "dynamicClientRegistration": true,
+        "scope": "mcp",
+        "signIn": "https://id.reilly.asia"
+      },
+      "skills": [
+        "life-hub",
+        "life-tasks",
+        "life-finances",
+        "frappe-insights",
+        "frappe-wiki-skill"
+      ],
+      "covers": [
+        "tasks",
+        "finances",
+        "calendar",
+        "notes",
+        "contacts",
+        "wiki",
+        "files",
+        "dashboards"
+      ],
+      "tailnetUrl": "https://life.home.reilly.asia/api/v2/mcp"
+    }
+  ]
+}
