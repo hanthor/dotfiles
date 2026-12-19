@@ -30,3 +30,8 @@ the workloads" and "Bihar has a lot of storage let's make use of it".
   bihar land there: life/identity/home-proxy, registry-cache zot, the tuna-ci-bihar runners and Tekton
   pods (via config-defaults). Without it, karnataka workloads drifted to bihar on restart, where their
   `localhost/` images do not exist. Remove with `kubectl taint node bihar tuna-os/slow-link-`.
+- **karnataka's datastore is embedded etcd** since 2026-12-19 13:38 (`cluster-init: true` in
+  karnataka's /etc/rancher/k3s/config.yaml). kine/SQLite crashed k3s twice in 10 minutes under the
+  CI write load ("Transaction commit failed"). The old SQLite file is `state.db.migrated`; a
+  consistent copy and the server TLS/token are in `/var/backups/k3s-karnataka/`. etcd snapshots go
+  to `/var/lib/rancher/k3s/server/db/snapshots` (k3s default: every 12 h, keep 5).
