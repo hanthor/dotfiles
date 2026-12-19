@@ -1,0 +1,20 @@
+# ResourceQuota variant for bihar (i7-13700K, 16 cores / 64Gi), if school
+# is placed there (owner decision pending, tuna-os/hive#378). Apply
+# INSTEAD of the ResourceQuota in namespace.yaml on that cluster:
+#   kubectl apply -f namespace.yaml   # then delete/replace quota, or
+#   kubectl -n hive-lite apply -f quota-bihar.yaml
+# Same name on purpose: applying this replaces the karnataka numbers.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: hive-lite
+  namespace: hive-lite
+spec:
+  hard:
+    # ~50% of bihar's 16 cores; the Life Hub (ns life) keeps the rest.
+    requests.cpu: "6"
+    limits.cpu: "8"
+    requests.memory: 16Gi
+    limits.memory: 32Gi
+    pods: "6"
+    persistentvolumeclaims: "4"

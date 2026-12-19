@@ -1,0 +1,4 @@
+{"readings":[
+ {"provider":"claude","account":"0123456789abcdef","agents":["duet-jreilly"],"state":"ok","fetched_at":"2026-12-18T16:00:00Z","stale":false,"windows":[{"id":"seven_day","kind":"weekly","binding":true,"used_pct":12,"remaining_pct":88,"resets_at":"2026-12-23T23:00:00Z"}]},
+ {"provider":"kiro","account":"fedcba9876543210","state":"rate_limited","cause":"http_429","fetched_at":"2026-12-18T16:00:00Z","stale":true,"windows":[]}
+]}
