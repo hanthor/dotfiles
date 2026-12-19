@@ -1,0 +1,25 @@
+# Pipelines-as-Code for tuna-os/tunaOS: the required PR checks (.tekton/ in
+# that repo: tunaos-lint, tunaos-unit-tests, tunaos-gnome-setup) and the
+# Primary config job run here instead of on GitHub-hosted runners.
+# No concurrency_limit: it disables cancel-in-progress.
+apiVersion: pipelinesascode.tekton.dev/v1alpha1
+kind: Repository
+metadata: {name: tunaos, namespace: pac-tuna-os}
+spec:
+  url: https://github.com/tuna-os/tunaOS
+---
+# Download caches shared by the tunaOS pipelines (pip, apt, dnf, npm, cargo
+# registry, pinned lint binaries). Disposable: deleting it costs one cold run.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tunaos-ci-cache
+  namespace: pac-tuna-os
+  # local-path: provision on bihar (big disk, idle IO). A cache PVC pins
+  # every pod that mounts it to its node; on karnataka, dpkg unpacking in
+  # the unit-test pod sat in IO wait for minutes.
+  annotations: {volume.kubernetes.io/selected-node: bihar}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 20Gi}}
