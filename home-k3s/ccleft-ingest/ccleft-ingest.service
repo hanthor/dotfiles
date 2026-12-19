@@ -1,0 +1,15 @@
+# Template user unit: push ccleft readings into the Life Hub every 10m.
+# Install (probe host, e.g. karnataka) once README.md blockers are met:
+#   install -Dm755 ingest.py ~/.local/bin/ccleft-ingest.py
+#   install -Dm644 ccleft-ingest.{service,timer} ~/.config/systemd/user/
+#   ~/.config/ccleft-ingest/env  (0600): LIFE_HUB_HELPER=/path/to/helper
+#   systemctl --user enable --now ccleft-ingest.timer
+# ccleft serve must be loopback-only (its API has no auth).
+[Unit]
+Description=ccleft readings -> Life Hub Agent Usage Reading
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/ccleft-ingest/env
+ExecStart=/usr/bin/python3 %h/.local/bin/ccleft-ingest.py --url http://127.0.0.1:9464/readings --host %H
