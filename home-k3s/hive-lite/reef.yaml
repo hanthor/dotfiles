@@ -127,7 +127,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: hive-lite
-          image: localhost/hive-lite:a210910
+          image: localhost/hive-lite:152c8ac
           imagePullPolicy: Never # imported into k3s containerd; no registry
           command: ["/bin/sh", "-c", "exec /usr/local/bin/hive-lite run >>/logs/reef.log 2>&1"]
           env:
