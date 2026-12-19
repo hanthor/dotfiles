@@ -15,11 +15,11 @@ kind: ResourceQuota
 metadata: {name: pac-tuna-os, namespace: pac-tuna-os}
 spec:
   hard:
-    requests.cpu: "8"
-    limits.cpu: "16"
-    requests.memory: 16Gi
-    limits.memory: 32Gi
-    pods: "10"
+    requests.cpu: "12"
+    limits.cpu: "32"
+    requests.memory: 24Gi
+    limits.memory: 64Gi
+    pods: "24"
 ---
 apiVersion: v1
 kind: LimitRange
@@ -49,4 +49,3 @@ kind: Repository
 metadata: {name: hive-lite, namespace: pac-tuna-os}
 spec:
   url: https://github.com/tuna-os/hive-lite
-  concurrency_limit: 2

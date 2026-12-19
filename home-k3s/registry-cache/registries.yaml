@@ -1,0 +1,16 @@
+# /etc/rancher/k3s/registries.yaml on every node: pull through the bihar
+# image cache (namespace registry-cache, NodePort 30500 on each node).
+# containerd falls back to the upstream registry if the cache fails.
+mirrors:
+  docker.io:
+    endpoint: ["http://127.0.0.1:30500"]
+    rewrite: {"^(.*)$": "docker.io/$1"}
+  ghcr.io:
+    endpoint: ["http://127.0.0.1:30500"]
+    rewrite: {"^(.*)$": "ghcr.io/$1"}
+  quay.io:
+    endpoint: ["http://127.0.0.1:30500"]
+    rewrite: {"^(.*)$": "quay.io/$1"}
+  mirror.gcr.io:
+    endpoint: ["http://127.0.0.1:30500"]
+    rewrite: {"^(.*)$": "mirror.gcr.io/$1"}
