@@ -63,18 +63,49 @@ automountServiceAccountToken: false
 ---
 # data_dir: hive.db, mirrors, worktrees, run homes. Node-local (karnataka).
 apiVersion: v1
+kind: PersistentVolume
+metadata: {name: karnataka-fast-hive-lite-reef-data}
+spec:
+  capacity: {storage: 40Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: hive-lite, name: reef-data}
+  local: {path: /var/lib/k3s-fast/hive-lite-reef-data}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions: [{key: kubernetes.io/hostname, operator: In, values: [karnataka]}]
+---
+apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: reef-data
   namespace: hive-lite
 spec:
   accessModes: ["ReadWriteOnce"]
-  storageClassName: local-path
+  storageClassName: ""
+  volumeName: karnataka-fast-hive-lite-reef-data
   resources:
     requests:
       storage: 40Gi
 ---
 # Shared build cache (rustup, cargo, per-repo target dirs).
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: karnataka-fast-hive-lite-hive-lite-cache}
+spec:
+  capacity: {storage: 80Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: hive-lite, name: hive-lite-cache}
+  local: {path: /var/lib/k3s-fast/hive-lite-cache}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions: [{key: kubernetes.io/hostname, operator: In, values: [karnataka]}]
+---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -82,7 +113,8 @@ metadata:
   namespace: hive-lite
 spec:
   accessModes: ["ReadWriteOnce"]
-  storageClassName: local-path
+  storageClassName: ""
+  volumeName: karnataka-fast-hive-lite-hive-lite-cache
   resources:
     requests:
       storage: 80Gi
@@ -127,7 +159,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: hive-lite
-          image: localhost/hive-lite:8efdc87
+          image: localhost/hive-lite:5194677
           imagePullPolicy: Never # imported into k3s containerd; no registry
           command: ["/bin/sh", "-c", "exec /usr/local/bin/hive-lite run >>/logs/reef.log 2>&1"]
           env:
