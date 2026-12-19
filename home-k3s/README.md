@@ -8,6 +8,9 @@ copied from `~/home-k3s` on each host on 2026-11-18. They replace the archived
 - `karnataka/`: k3s, `apply-stack.sh` (KubeVirt, CDI, corral-web, AMD GPU plugin,
   Lemonade), front-door, and Frappe LMS. Secrets (for example `Secret/lms-secrets`)
   are created out of band and are never stored here.
+- `karnataka/konflux-prod/`: Konflux production wiring (Cloudflare Tunnel webhook
+  ingress, dex GitHub OIDC for maintainers, tenant quotas, succeeded-pod janitor).
+  Prepared, not applied; see its README for the cutover sequence.
 
 Handbook: [docs/src/servers/home-k3s.md](../docs/src/servers/home-k3s.md),
 [bihar](../docs/src/servers/bihar.md), [karnataka](../docs/src/servers/karnataka.md).

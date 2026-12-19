@@ -1,0 +1,39 @@
+# EXAMPLE ONLY -- do not apply as-is. Copy, fill in real emails, apply.
+#
+# Why per-user bindings: the Konflux proxy impersonates the authenticated
+# user (their email) plus system:authenticated only; GitHub team/group
+# claims in the dex token are NOT forwarded to the Kubernetes API. The
+# projectbluefin/maintainers gate in dex decides who may log in; these
+# bindings decide what a logged-in maintainer may do. Both are required.
+#
+# The subject name must be the exact email dex issues for that GitHub
+# account (its primary verified email), which is not derivable from the
+# GitHub login. Read it from the first real login (UI account menu, or
+# `kubectl oidc-login get-token` + decode the ID token) -- never guess it.
+# One pair of bindings per maintainer; shown for one placeholder user.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: REPLACE_WITH_LOCALPART-konflux-admin
+  namespace: default-tenant
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: konflux-admin-user-actions
+subjects:
+  - kind: User
+    name: REPLACE_WITH_MAINTAINER_EMAIL
+    apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: REPLACE_WITH_LOCALPART-self-access-review
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: konflux-self-access-reviewer
+subjects:
+  - kind: User
+    name: REPLACE_WITH_MAINTAINER_EMAIL
+    apiGroup: rbac.authorization.k8s.io

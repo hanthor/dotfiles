@@ -1,0 +1,54 @@
+# Dex phase 1 of 2 (lockout-safe): ADD the GitHub connector while the demo
+# staticPasswords are still present. Do not remove the demo users until a
+# maintainer has actually logged in through GitHub (README.md, step D3);
+# only then apply dex-remove-demo.patch.yaml.
+#
+# This is a merge-patch fragment for the Konflux CR, NOT a manifest:
+#   kubectl patch konflux konflux --type=merge \
+#     --patch-file dex-github-maintainers.patch.yaml
+# A merge patch replaces arrays wholesale: before applying, check for
+# existing dex env/connectors and merge by hand if any exist:
+#   kubectl get konflux konflux -o jsonpath='{.spec.ui.spec.dex}'
+#
+# Access is gated to the projectbluefin `maintainers` team (verified
+# 2026-12-18: slug `maintainers`, hanthor is a member). Anyone else with a
+# GitHub account is rejected by dex before a token is issued.
+#
+# No secrets in git: the OAuth client credentials come from Secret
+# konflux-ui/github-client (keys clientID/clientSecret), created out of
+# band from the GitHub OAuth App (README.md, step D2). Dex expands the
+# $VARS in the connector config from the container environment.
+spec:
+  ui:
+    spec:
+      dex:
+        dex:
+          env:
+            - name: GITHUB_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: github-client
+                  key: clientID
+            - name: GITHUB_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: github-client
+                  key: clientSecret
+        config:
+          connectors:
+            - type: github
+              id: github
+              name: GitHub
+              config:
+                clientID: $GITHUB_CLIENT_ID
+                clientSecret: $GITHUB_CLIENT_SECRET
+                # No redirectURI here: the Konflux operator derives the
+                # dex callback from the UI endpoint. The OAuth App's
+                # Authorization callback URL must be
+                # https://<UI_HOST>/idp/callback (README.md, step D1).
+                orgs:
+                  - name: projectbluefin
+                    teams:
+                      - maintainers
+                teamNameField: slug
+                loadAllGroups: false

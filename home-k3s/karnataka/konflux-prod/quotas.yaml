@@ -1,0 +1,67 @@
+# Quotas for the Konflux tenant namespace on karnataka (32 cores / 128Gi,
+# co-resident with hive-lite, whose own quota requests 12 CPU / 32Gi).
+#
+# PREPARED, NOT APPLIED. Before applying, compare against live usage --
+# a quota below current requests does not evict anything, it silently
+# blocks every new PipelineRun pod until usage drops:
+#   kubectl -n default-tenant describe resourcequota
+#   kubectl -n default-tenant get pods -o custom-columns=\
+#     NAME:.metadata.name,PHASE:.status.phase,CPU:.spec.containers[*].resources.requests.cpu,MEM:.spec.containers[*].resources.requests.memory
+# Remember zot, konflux-mcp and the janitor also live in default-tenant
+# and count against this quota.
+#
+# Sizing vs the 2026-12-18 cutover plan (requests 8 CPU / 32Gi / 40 pods):
+# that plan predates concurrency_limit 8 being verified in prod. At
+# concurrency 8, an 8-CPU request quota admits only ~2-4 build pods and a
+# single heavy-class build (webkitgtk/highway OOMKilled at 32Gi) would
+# consume the entire memory quota. The numbers below keep the tenant at
+# roughly half the node -- hive-lite's half is the other -- while letting
+# 8 concurrent builds actually schedule. Concurrency stays 8 (Repository
+# CR); raising it to 12 still requires the janitor live plus a cohort
+# without /var crossing 88%.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: konflux-tenant
+  namespace: default-tenant
+spec:
+  hard:
+    requests.cpu: "16"
+    requests.memory: 64Gi
+    limits.cpu: "32"
+    limits.memory: 96Gi
+    pods: "40"
+    persistentvolumeclaims: "20"
+    # No requests.storage cap: workspace PVCs land on tuna-ci-scratch and
+    # its size is a host decision; cap it here once that size is pinned.
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: konflux-tenant
+  namespace: default-tenant
+spec:
+  limits:
+    - type: Container
+      # Small default requests so Tekton sidecars and other containers
+      # that forget requests do not eat the tenant quota; explicit build
+      # requests are unaffected.
+      defaultRequest:
+        cpu: 100m
+        memory: 128Mi
+      # Default limits are deliberately at/above the heavy class: a
+      # container that requests 32Gi but sets no limit must not be
+      # admission-rejected by a smaller default limit. The aggregate
+      # ceiling is the ResourceQuota limits.* above, not this default.
+      default:
+        cpu: "8"
+        memory: 64Gi
+      # Hard per-container ceiling. Heavy class (mozjs140, webkitgtk,
+      # highway) needs >32Gi; size any increase from OOMKill data, and
+      # raise requests.memory in the quota in the same change.
+      max:
+        cpu: "8"
+        memory: 64Gi
+      min:
+        cpu: 10m
+        memory: 16Mi
