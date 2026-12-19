@@ -1,0 +1,21 @@
+# Pipelines-as-Code for tuna-os/gtk-office-suite: its required PR checks
+# ("test" from ci.yml, the unprivileged half of "Mandelbrot gate") run on
+# karnataka instead of a throttled GitHub-hosted runner. The pipelines are in
+# the repository's .tekton/ directory. Namespace, quota and ServiceAccount are
+# in pac-tuna-os.yaml.
+apiVersion: pipelinesascode.tekton.dev/v1alpha1
+kind: Repository
+metadata: {name: gtk-office-suite, namespace: pac-tuna-os}
+spec:
+  url: https://github.com/tuna-os/gtk-office-suite
+---
+# apt archives, rustup toolchains, CARGO_HOME and the cargo target
+# directories (two slots per workspace, each taken under flock), shared by
+# this repository's runs. local-path: one node, so RWO is shared by every pod.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: gtk-office-suite-cache, namespace: pac-tuna-os}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 100Gi}}

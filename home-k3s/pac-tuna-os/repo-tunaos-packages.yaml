@@ -1,0 +1,20 @@
+# Pipelines-as-Code for tuna-os/tunaos-packages: its required PR check
+# (lint.yml's "Python Tests" job behind "required-checks", minus the Alma CPU
+# proof that needs a Docker daemon) runs on karnataka instead of a throttled
+# GitHub-hosted runner. The pipelines are in the repository's .tekton/
+# directory. Namespace, quota and ServiceAccount are in pac-tuna-os.yaml.
+apiVersion: pipelinesascode.tekton.dev/v1alpha1
+kind: Repository
+metadata: {name: tunaos-packages, namespace: pac-tuna-os}
+spec:
+  url: https://github.com/tuna-os/tunaos-packages
+---
+# pip wheels, apt archives and tool binaries (actionlint, BATS), shared by
+# this repository's runs. local-path: one node, so RWO is shared by every pod.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: tunaos-packages-cache, namespace: pac-tuna-os}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 10Gi}}
