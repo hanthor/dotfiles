@@ -1,0 +1,341 @@
+# Frappe "life" site on bihar: personal finance and budgeting (ERPNext accounts + Budget), tasks and notes
+# (Gameplan, Wiki), people (CRM), documents (Drive) and dashboards (Insights).
+# Image: localhost/frappe-life:v16-<apps hash>, built on bihar by frappe-life-image/build.sh.
+# Secrets come from Secret/life-secrets (db-root-password, admin-password), created out of band.
+# Tailnet only: https://life.home.reilly.asia through home-proxy/ (canonical host_name), and the fallback
+# tailscale serve --bg --https=8444 http://<svc/life ClusterIP>:8080 on bihar.
+# SSO: a Social Login Key against Stalwart (https://id.reilly.asia), configured in the site, not here.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: life
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: life-sites
+  namespace: life
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: life-db
+  namespace: life
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+  namespace: life
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: life-db
+  template:
+    metadata:
+      labels:
+        app: life-db
+    spec:
+      containers:
+        - name: mariadb
+          image: docker.io/library/mariadb:11.8
+          args:
+            - --character-set-server=utf8mb4
+            - --collation-server=utf8mb4_unicode_ci
+            - --skip-character-set-client-handshake
+            - --innodb-snapshot-isolation=OFF
+          env:
+            - name: MARIADB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: life-secrets
+                  key: db-root-password
+          ports:
+            - containerPort: 3306
+          readinessProbe:
+            exec:
+              command: [healthcheck.sh, --connect, --innodb_initialized]
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+          resources:
+            requests:
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: life-db
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: life
+spec:
+  selector:
+    app: life-db
+  ports:
+    - port: 3306
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: life
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: life-redis
+  template:
+    metadata:
+      labels:
+        app: life-redis
+    spec:
+      containers:
+        - name: redis
+          image: docker.io/library/redis:6.2-alpine
+          ports:
+            - containerPort: 6379
+          resources:
+            limits:
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: life
+spec:
+  selector:
+    app: life-redis
+  ports:
+    - port: 6379
+---
+# All bench processes share the sites volume, so they run as one pod and talk over localhost.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frappe
+  namespace: life
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: life-frappe
+  template:
+    metadata:
+      labels:
+        app: life-frappe
+    spec:
+      securityContext:
+        fsGroup: 1000
+      initContainers:
+        - name: configure
+          image: localhost/frappe-life:v16-1adbaf04-a275b696
+          imagePullPolicy: Never
+          # args, not command: the image ENTRYPOINT links baked assets into the sites volume.
+          args:
+            - bash
+            - -c
+            - |
+              set -e
+              ls -1 apps > sites/apps.txt
+              [ -f sites/common_site_config.json ] || echo '{}' > sites/common_site_config.json
+              bench set-config -g db_host db
+              bench set-config -gp db_port 3306
+              bench set-config -g redis_cache redis://redis:6379/0
+              bench set-config -g redis_queue redis://redis:6379/1
+              bench set-config -g redis_socketio redis://redis:6379/1
+              bench set-config -gp socketio_port 9000
+              # Socket.IO (Frappe >= 16.53) reaches the backend through these.
+              bench set-config -g webserver_host 127.0.0.1
+              bench set-config -gp webserver_port 8000
+              wait-for-it -t 300 db:3306
+              wait-for-it -t 120 redis:6379
+              if [ ! -d sites/life ]; then
+                bench new-site life --mariadb-user-host-login-scope='%' \
+                  --db-root-username root --db-root-password "$DB_ROOT_PASSWORD" \
+                  --admin-password "$ADMIN_PASSWORD" --set-default
+              fi
+              bench --site life set-config host_name "$HOST_NAME"
+              for app in erpnext gameplan drive insights crm wiki life_hub; do
+                bench --site life list-apps | grep -q "^$app " && continue
+                if ! bench --site life install-app "$app" && [ "$app" = drive ]; then
+                  # Drive v0.4.5's after_install adds a FULLTEXT index inside a transaction, which Frappe
+                  # v16 refuses (ImplicitCommitError). Its tables exist by then: add the index, retry.
+                  echo 'ALTER TABLE `tabDrive File` ADD FULLTEXT INDEX drive_file_title_fts_idx (title);' \
+                    | bench --site life mariadb
+                  bench --site life install-app drive
+                fi
+              done
+              bench --site life set-config -p max_file_size 524288000
+              bench --site life migrate
+          env:
+            - name: HOST_NAME
+              value: https://life.home.reilly.asia
+            - name: DB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: life-secrets
+                  key: db-root-password
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: life-secrets
+                  key: admin-password
+          volumeMounts:
+            - name: sites
+              mountPath: /home/frappe/frappe-bench/sites
+      containers:
+        - name: backend
+          image: localhost/frappe-life:v16-1adbaf04-a275b696
+          imagePullPolicy: Never
+          env:
+            # Read by frappe-life-configure.py (run with kubectl exec) to set the Stalwart Social Login Key.
+            - name: OIDC_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: oidc-stalwart
+                  key: client-secret
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 10
+          volumeMounts:
+            - name: sites
+              mountPath: /home/frappe/frappe-bench/sites
+          resources:
+            requests:
+              memory: 512Mi
+            limits:
+              memory: 4Gi
+        - name: frontend
+          image: localhost/frappe-life:v16-1adbaf04-a275b696
+          imagePullPolicy: Never
+          args: [nginx-entrypoint.sh]
+          env:
+            - name: BACKEND
+              value: 127.0.0.1:8000
+            - name: SOCKETIO
+              value: 127.0.0.1:9000
+            - name: FRAPPE_SITE_NAME_HEADER
+              value: life
+            # Only home-proxy (pod network) and bihar's `tailscale serve` reach this: trust their
+            # X-Forwarded-For and X-Forwarded-Proto, so Frappe builds https:// URLs (OAuth/MCP metadata).
+            - name: UPSTREAM_REAL_IP_ADDRESS
+              value: 10.42.0.0/16
+            - name: TRUST_UPSTREAM_FORWARDED_PROTO
+              value: "on"
+            - name: UPSTREAM_REAL_IP_HEADER
+              value: X-Forwarded-For
+            - name: UPSTREAM_REAL_IP_RECURSIVE
+              value: "off"
+            - name: PROXY_READ_TIMEOUT
+              value: "300"
+            - name: CLIENT_MAX_BODY_SIZE
+              value: 500m
+          ports:
+            - containerPort: 8080
+          volumeMounts:
+            - name: sites
+              mountPath: /home/frappe/frappe-bench/sites
+        - name: websocket
+          image: localhost/frappe-life:v16-1adbaf04-a275b696
+          imagePullPolicy: Never
+          args: [node, /home/frappe/frappe-bench/apps/frappe/socketio.js]
+          volumeMounts:
+            - name: sites
+              mountPath: /home/frappe/frappe-bench/sites
+        - name: worker
+          image: localhost/frappe-life:v16-1adbaf04-a275b696
+          imagePullPolicy: Never
+          args: [bench, worker, --queue, "long,default,short"]
+          volumeMounts:
+            - name: sites
+              mountPath: /home/frappe/frappe-bench/sites
+        - name: scheduler
+          image: localhost/frappe-life:v16-1adbaf04-a275b696
+          imagePullPolicy: Never
+          args: [bench, schedule]
+          volumeMounts:
+            - name: sites
+              mountPath: /home/frappe/frappe-bench/sites
+      volumes:
+        - name: sites
+          persistentVolumeClaim:
+            claimName: life-sites
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: life
+  namespace: life
+spec:
+  selector:
+    app: life-frappe
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+# Fern, the Matrix client, mounted at /fern on the same tailnet origin:
+#   tailscale serve --bg --https=8444 --set-path=/fern http://<svc/fern ClusterIP>:80
+# Image built on bihar by fern-image/build.sh (FERN_BASE_PATH=/fern/).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fern
+  namespace: life
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fern
+  template:
+    metadata:
+      labels:
+        app: fern
+    spec:
+      containers:
+        - name: nginx
+          image: localhost/fern:v0.2.0
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 80
+          resources:
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fern
+  namespace: life
+spec:
+  selector:
+    app: fern
+  ports:
+    - name: http
+      port: 80

@@ -59,6 +59,14 @@ claude_links() {
   return $rc
 }
 
+# The life hub's MCP server (Frappe, tailnet-only; OAuth through Stalwart on first use: /mcp in Claude Code).
+LIFE_MCP_URL="https://life.home.reilly.asia/api/v2/mcp"
+claude_life_mcp() {
+  command -v claude >/dev/null 2>&1 || return 0
+  claude mcp get life >/dev/null 2>&1 && return 0
+  claude mcp add --scope user --transport http life "$LIFE_MCP_URL" >/dev/null
+}
+
 kiro_plugin() {
   if omp plugin list --json 2>/dev/null | grep -q omp-kiro-provider; then
     return 0
@@ -104,6 +112,7 @@ have_omp() { command -v omp >/dev/null 2>&1; }
 step "omp installed" omp_install
 step "skills synced" skills_sync
 step "claude skill links" claude_links
+soft "claude life MCP" claude_life_mcp
 if have_omp; then step "kiro plugin" kiro_plugin; else note "skip  kiro plugin (omp missing)"; fi
 soft "ccleft" ccleft_install
 step "kiro.json" install_if_changed "$DOTFILES_DIR/units/omp/kiro.json" "$HOME/.config/omp/kiro.json" 0644

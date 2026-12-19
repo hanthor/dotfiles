@@ -1,0 +1,107 @@
+# Nightly backup of the life hub's Frappe site (database + public/private files), hanthor/dotfiles#505.
+#
+#   dump  (Frappe image)  bench backup --with-files into a scratch volume
+#   ship  (alpine)        tar | age (public key only) -> keep 7 on PVC life-backups, PUT one copy to Oracle
+#
+# Oracle: bucket life-backups (eu-frankfurt-1; namespace in Bitwarden), versioning on. The upload uses a
+# write-only pre-authenticated request (secret backup-oci/par_url, expires 2028-12-31): this cluster can add
+# objects but cannot list, read or delete them. The age identity is only in Bitwarden
+# ("life-backups (bihar Frappe → Oracle)"); restore steps: docs/src/servers/life-hub.md.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: life-backups
+  namespace: life
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: life-backup
+  namespace: life
+data:
+  AGE_RECIPIENT: age1g00zh5xkh2pvw8vyqtz2gfqfkhlzlf9ucm5rx246ud3v4n3ez3mqsr89r4
+  KEEP_LOCAL: "7"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: life-backup
+  namespace: life
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            fsGroup: 1000
+          initContainers:
+            - name: dump
+              image: localhost/frappe-life:v16-1adbaf04-a275b696
+              imagePullPolicy: Never
+              workingDir: /home/frappe/frappe-bench
+              command: [bash, -c]
+              args:
+                - |
+                  set -euo pipefail
+                  bench --site life backup --with-files --backup-path /work/out
+                  ls -la /work/out
+              volumeMounts:
+                - name: sites
+                  mountPath: /home/frappe/frappe-bench/sites
+                - name: work
+                  mountPath: /work
+          containers:
+            - name: ship
+              image: docker.io/library/alpine:3.21
+              command: [sh, -c]
+              args:
+                - |
+                  set -eu
+                  apk add --no-cache age curl >/dev/null
+                  name="life-$(date -u +%Y%m%dT%H%M%SZ).tar.age"
+                  tar -C /work/out -cf - . | age -r "$AGE_RECIPIENT" -o "/keep/$name"
+                  # Prove the archive is complete age output before anything is pruned.
+                  head -c 22 "/keep/$name" | grep -q '^age-encryption.org/v1'
+                  size=$(stat -c %s "/keep/$name")
+                  curl -fsS --retry 3 -X PUT -H 'Content-Type: application/octet-stream' \
+                    --upload-file "/keep/$name" "${PAR_URL}${name}" >/dev/null
+                  echo "uploaded $name ($size bytes)"
+                  ls -1t /keep/life-*.tar.age | tail -n +$((KEEP_LOCAL + 1)) | xargs -r rm -f
+                  ls -la /keep
+              envFrom:
+                - configMapRef:
+                    name: life-backup
+              env:
+                - name: PAR_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: backup-oci
+                      key: par_url
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                  readOnly: true
+                - name: keep
+                  mountPath: /keep
+          volumes:
+            - name: sites
+              persistentVolumeClaim:
+                claimName: life-sites
+            - name: work
+              emptyDir: {}
+            - name: keep
+              persistentVolumeClaim:
+                claimName: life-backups

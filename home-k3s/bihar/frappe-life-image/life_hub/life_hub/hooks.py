@@ -1,0 +1,6 @@
+app_name = "life_hub"
+app_title = "Life Hub"
+app_publisher = "hanthor"
+app_description = "Agent skills for a personal Frappe life hub, served by Frappe's built-in MCP server"
+app_email = "admin@reilly.asia"
+app_license = "mit"

@@ -22,6 +22,9 @@ is archived.
 2. **k3s and KubeStellar hub.** A single-node k3s runs KubeStellar 0.30.2, with
    ITS `its1` and WDS `wds1`. bihar and karnataka are both workload clusters.
    See [Home k3s and KubeStellar](home-k3s.md).
+3. **Life hub and identity.** Frappe (finance, tasks, notes, files), Fern, Stalwart
+   (the identity provider at `id.reilly.asia`) and the `*.home.reilly.asia` tailnet URLs.
+   See [Life hub and identity](life-hub.md).
 
 ## Host settings (applied 2026-11-17)
 
