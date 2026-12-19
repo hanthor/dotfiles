@@ -1,0 +1,94 @@
+# Shared Rust compile cache (James, 2026-12-19: "We need rust ... and
+# whatever other caches we need"; karnataka was thrashing). sccache's WebDAV
+# backend stored on bihar's big disk: a crate compiled once by any CI run is
+# reused by every later run, PR and repo. Cluster-internal, no credentials;
+# clients set RUSTC_WRAPPER=sccache and
+# SCCACHE_WEBDAV_ENDPOINT=http://sccache.build-cache.svc.cluster.local:8080/
+apiVersion: v1
+kind: Namespace
+metadata: {name: build-cache}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: bihar-build-cache-sccache}
+spec:
+  capacity: {storage: 400Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: build-cache, name: sccache}
+  local: {path: /var/lib/bihar-volumes/build-cache-sccache}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions: [{key: kubernetes.io/hostname, operator: In, values: [bihar]}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: sccache, namespace: build-cache}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: bihar-build-cache-sccache
+  resources: {requests: {storage: 400Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sccache, namespace: build-cache}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: sccache}}
+  template:
+    metadata: {labels: {app: sccache}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: bihar}
+      tolerations: [{key: tuna-os/slow-link, operator: Exists, effect: NoSchedule}]
+      securityContext: {runAsUser: 101, runAsGroup: 101, fsGroup: 101}
+      containers:
+        # rclone serves full WebDAV (PROPFIND, MKCOL on existing dirs), which
+        # sccache's write check needs; plain nginx dav answered 405 and left
+        # sccache read-only (2026-12-19).
+        - name: webdav
+          image: docker.io/rclone/rclone:1.68
+          args: ["serve", "webdav", "/data", "--addr", ":8080", "--dir-cache-time", "5s", "--config", "/tmp/rclone.conf"]
+          ports: [{containerPort: 8080}]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "4", memory: 2Gi}
+          readinessProbe: {tcpSocket: {port: 8080}, periodSeconds: 10}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: data, persistentVolumeClaim: {claimName: sccache}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sccache, namespace: build-cache}
+spec:
+  selector: {app: sccache}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+# Evict entries not read for 21 days (sccache's WebDAV backend never deletes).
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: sccache-evict, namespace: build-cache}
+spec:
+  schedule: "17 4 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          nodeSelector: {kubernetes.io/hostname: bihar}
+          tolerations: [{key: tuna-os/slow-link, operator: Exists, effect: NoSchedule}]
+          securityContext: {runAsUser: 101, runAsGroup: 101}
+          containers:
+            - name: evict
+              image: docker.io/library/busybox:1.37
+              command: ["sh", "-c", "find /data -type f -atime +21 -delete; find /data -mindepth 1 -type d -empty -delete; du -sh /data"]
+              volumeMounts: [{name: data, mountPath: /data}]
+          volumes: [{name: data, persistentVolumeClaim: {claimName: sccache}}]
