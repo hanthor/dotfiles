@@ -26,3 +26,7 @@ the workloads" and "Bihar has a lot of storage let's make use of it".
   `/var/lib/rancher/k3s` and `etc-rancher-k3s-live` back to `/etc/rancher/k3s`, `systemctl enable --now k3s`.
 - **Storage use:** `../registry-cache/` (pull-through image cache, 800Gi on bihar) and Tekton pods
   prefer bihar (`../pac-tuna-os/tekton-prefer-bihar.sh`).
+- **Taint** `tuna-os/slow-link=true:NoSchedule` on bihar (2026-12-19 13:30): only workloads meant for
+  bihar land there: life/identity/home-proxy, registry-cache zot, the tuna-ci-bihar runners and Tekton
+  pods (via config-defaults). Without it, karnataka workloads drifted to bihar on restart, where their
+  `localhost/` images do not exist. Remove with `kubectl taint node bihar tuna-os/slow-link-`.
