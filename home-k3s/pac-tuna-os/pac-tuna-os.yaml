@@ -4,7 +4,9 @@
 # GitHub App ("Pipelines as Code CI", app 6177391) are cluster-wide; the app
 # must be installed on the tuna-os org for these Repository CRs to receive
 # events. Runs live in this namespace, under its own quota, so they cannot
-# starve hive-lite's sessions (namespace hive-lite).
+# starve hive-lite's sessions (namespace hive-lite). A Tekton pod's limits are
+# the sum of all its steps' limits although steps run one at a time, so the
+# limits cap is generous; requests are what reserve capacity (bihar adds 24 cores).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -15,11 +17,11 @@ kind: ResourceQuota
 metadata: {name: pac-tuna-os, namespace: pac-tuna-os}
 spec:
   hard:
-    requests.cpu: "12"
-    limits.cpu: "32"
-    requests.memory: 24Gi
-    limits.memory: 64Gi
-    pods: "24"
+    requests.cpu: "28"
+    limits.cpu: "160"
+    requests.memory: 56Gi
+    limits.memory: 320Gi
+    pods: "40"
 ---
 apiVersion: v1
 kind: LimitRange
