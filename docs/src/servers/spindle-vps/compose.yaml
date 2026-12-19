@@ -7,7 +7,9 @@ services:
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # A directory, not the file: a single-file bind mount pins the inode, so a replaced
+      # Caddyfile stayed invisible to Caddy (hanthor/dotfiles#513).
+      - ./caddy-etc:/etc/caddy:ro
       - ./caddy:/data
     depends_on: [spindle, mas, matrixrtc-auth, livekit]
 

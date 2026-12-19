@@ -2,17 +2,31 @@
 # MatrixRTC uses standalone LiveKit and lk-jwt-service containers; no ESS chart/runtime.
 
 matrix.reilly.asia {
+	# TEMP: diagnosing Element X media errors; remove this log block.
+	log {
+		output file /data/access-diag.log
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				resp_headers delete
+				request>uri query {
+					delete access_token
+				}
+			}
+		}
+	}
 	request_body {
 		max_size 100MB
 	}
-	# Element X 26.11 asks for media at the unstable MSC3916 prefix; Spindle before #940
-	# serves only /v1/media. Remove once the deployed release includes tuna-os/spindle#940.
+	# Element X asks for media at the unstable MSC3916 prefix; Spindle serves only /v1/media.
+	# Remove once Spindle serves the unstable aliases itself.
 	@msc3916 path_regexp msc3916 ^/_matrix/client/unstable/org\.matrix\.msc3916/media/(.*)$
 	rewrite @msc3916 /_matrix/client/v1/media/{re.msc3916.1}
-	# Login, logout and refresh belong to MAS; the rest of the client API is Spindle.
-	@mas path_regexp mas ^/_matrix/client/(api/v1|r0|unstable|v3)/(login|logout|refresh)$
-	handle @mas {
-		reverse_proxy mas:8080
+	# Sliding sync goes through the recorder (synctap); delete this handle to bypass it.
+	@ssync path /_matrix/client/unstable/org.matrix.simplified_msc3575/sync /_matrix/client/v5/sync
+	handle @ssync {
+		reverse_proxy synctap:8009
 	}
 	handle /_matrix/* {
 		reverse_proxy spindle:8008
@@ -25,8 +39,9 @@ matrix.reilly.asia {
 	}
 }
 
+# Spindle's built-in OIDC provider (oidc_issuer); MAS retired 2026-11-16.
 auth.reilly.asia {
-	reverse_proxy mas:8080
+	reverse_proxy spindle:8008
 }
 
 call.reilly.asia {
@@ -39,23 +54,47 @@ call.reilly.asia {
 	}
 }
 
-# The Hive Compose project shares spindle_default with Caddy.
+# The hives run on bihar (tailnet 100.103.44.48) since 2026-11-18; spindle copy is stopped.
 school.tunaos.org {
-	reverse_proxy school:3001
+	# GitHub webhooks go straight to the Go API: the :3001 proxy has no
+	# exemption for /api/webhook/github (HMAC-verified by Go). tuna-os/hive#244
+	reverse_proxy /api/webhook/github 100.66.158.127:3105
+	reverse_proxy 100.66.158.127:3102
 }
 
 reef.tunaos.org {
-	reverse_proxy reef:3001
+	reverse_proxy /api/webhook/github 100.66.158.127:3106
+	reverse_proxy 100.66.158.127:3103
+}
+
+# hanthor/* personal-account hive (rebuilt 2026-11-19).
+hive.reilly.asia {
+	reverse_proxy 100.66.158.127:3104
 }
 
 hub.tunaos.org {
 	handle /api/* {
-		reverse_proxy hub:3001
+		reverse_proxy 100.66.158.127:3101
 	}
 	handle /login/* {
-		reverse_proxy hub:3001
+		reverse_proxy 100.66.158.127:3101
 	}
 	handle {
-		reverse_proxy hub-front:80
+		reverse_proxy 100.66.158.127:3100
+	}
+}
+
+# Appended to /srv/spindle/Caddyfile on spindle (validated, then `caddy reload`).
+# Stalwart (identity provider) runs on bihar's k3s; bihar exposes it on the tailnet with
+#   tailscale serve --bg --https=8445 http://<svc/stalwart ClusterIP>:8080
+# The Caddy container reaches tailnet IPs (as for the hives) but not MagicDNS names, so it dials bihar's
+# IP and checks the ts.net certificate by name. /admin stays tailnet-only.
+id.reilly.asia {
+	@admin path /admin /admin/*
+	respond @admin "not found" 404
+	reverse_proxy 100.103.44.48:8446 {
+		transport http {
+			proxy_protocol v2
+		}
 	}
 }
