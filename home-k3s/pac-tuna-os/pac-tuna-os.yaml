@@ -1,0 +1,52 @@
+# Pipelines-as-Code for tuna-os repos: PR checks on karnataka first, so
+# GitHub-hosted minutes are spent only where local compute can't do the job
+# (James, 2026-12-19: "Can we try to PaC first?"). The PaC controller and its
+# GitHub App ("Pipelines as Code CI", app 6177391) are cluster-wide; the app
+# must be installed on the tuna-os org for these Repository CRs to receive
+# events. Runs live in this namespace, under its own quota, so they cannot
+# starve hive-lite's sessions (namespace hive-lite).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pac-tuna-os
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: pac-tuna-os, namespace: pac-tuna-os}
+spec:
+  hard:
+    requests.cpu: "8"
+    limits.cpu: "16"
+    requests.memory: 16Gi
+    limits.memory: 32Gi
+    pods: "10"
+---
+apiVersion: v1
+kind: LimitRange
+metadata: {name: pac-tuna-os, namespace: pac-tuna-os}
+spec:
+  limits:
+    - type: Container
+      default: {cpu: "2", memory: 2Gi}
+      defaultRequest: {cpu: 250m, memory: 256Mi}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: pac-runner, namespace: pac-tuna-os}
+automountServiceAccountToken: false
+---
+# Go module and build cache, shared by runs (local-path, one node).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: go-cache, namespace: pac-tuna-os}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 30Gi}}
+---
+apiVersion: pipelinesascode.tekton.dev/v1alpha1
+kind: Repository
+metadata: {name: hive-lite, namespace: pac-tuna-os}
+spec:
+  url: https://github.com/tuna-os/hive-lite
+  concurrency_limit: 2
