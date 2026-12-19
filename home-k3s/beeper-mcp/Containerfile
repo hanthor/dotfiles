@@ -1,0 +1,44 @@
+# Beeper Server (headless Beeper client: Desktop API incl. MCP at /v0/mcp on
+# 23373, bearer auth) plus the official Beeper CLI for sign-in/verification.
+# Both binaries come from Beeper's own release URLs, pinned and verified.
+# Built locally and imported into k3s containerd; never pushed anywhere.
+# To update the pins, see README.md ("Updating").
+FROM docker.io/library/debian:trixie-slim
+
+# https://api.beeper.com/desktop/update-feed.json?bundleID=com.automattic.beeper.server&platform=linux&channel=stable&arch=x64
+# (the feed's sha512 is base64; it is stored here as hex)
+ARG BEEPER_SERVER_VERSION=4.3.446
+ARG BEEPER_SERVER_SHA512=71a144dd694ae34996cc9b4a327f646528c9e98ba13dde571b604a83a07fd7244e408774dcee7f8da024732cdedafe508dc7bddfb9bcac78b1118498965c2370
+# https://github.com/beeper/cli/releases (asset digest)
+ARG BEEPER_CLI_VERSION=0.6.6
+ARG BEEPER_CLI_SHA256=20d1620708fe8a8da452c37f3cc6a5274c790138a78e7c4ee74ad41a59d9c9ff
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl tini libsecret-1-0 libglib2.0-0t64 \
+ && curl -fsSL -o /tmp/server.tgz \
+      "https://beeper-desktop.download.beeper.com/builds/beeper-server-${BEEPER_SERVER_VERSION}-linux-x64.tar.gz" \
+ && echo "${BEEPER_SERVER_SHA512}  /tmp/server.tgz" | sha512sum -c - \
+ && mkdir -p /opt/beeper-server \
+ && tar -xzf /tmp/server.tgz -C /opt/beeper-server --strip-components=1 --no-same-owner \
+ && ln -s /opt/beeper-server/beeper-server /usr/local/bin/beeper-server \
+ && curl -fsSL -o /tmp/cli.tgz \
+      "https://github.com/beeper/cli/releases/download/v${BEEPER_CLI_VERSION}/beeper-cli-${BEEPER_CLI_VERSION}-linux-x64.tar.gz" \
+ && echo "${BEEPER_CLI_SHA256}  /tmp/cli.tgz" | sha256sum -c - \
+ && mkdir -p /tmp/cli && tar -xzf /tmp/cli.tgz -C /tmp/cli --no-same-owner \
+ && install -m 0755 /tmp/cli/bin/beeper /usr/local/bin/beeper \
+ && rm -rf /tmp/cli /tmp/cli.tgz /tmp/server.tgz /var/lib/apt/lists/* \
+ && useradd -u 1000 -d /data -M -s /bin/bash beeper \
+ && mkdir -p /data /opt/beeper-cli-cache && chown 1000:1000 /data /opt/beeper-cli-cache
+
+ENV HOME=/data \
+    BEEPER_CLI_BINARY_CACHE_DIR=/opt/beeper-cli-cache \
+    BEEPER_DESKTOP_BASE_URL=http://127.0.0.1:23373 \
+    BEEPER_SERVER_VERSION=${BEEPER_SERVER_VERSION} \
+    BEEPER_CLI_VERSION=${BEEPER_CLI_VERSION}
+USER 1000:1000
+# Warm the CLI's self-extracting payload so `kubectl exec … beeper` starts fast.
+RUN beeper --version
+WORKDIR /data
+EXPOSE 23373
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["beeper-server", "--host=0.0.0.0", "--port=23373", "--data-dir=/data/server"]
