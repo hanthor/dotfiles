@@ -98,6 +98,35 @@
         "messages search",
         "messages send"
       ]
+    },
+    {
+      "name": "hive-lite",
+      "title": "Hive-lite contributor (no relay)",
+      "transport": "stdio",
+      "url": null,
+      "availability": "available",
+      "command": "python3 /path/to/hive-lite/tools/hive-mcp/hive_mcp.py",
+      "auth": {
+        "type": "local",
+        "note": "Per-spoke registration token files 0600 ~/.config/hive-lite/{reef,school}-registration.json; invite/register per tuna-os/hive-lite tools/hive-mcp/README.md. HTTP mode bearer HIVE_MCP_TOKEN, never public unauthenticated."
+      },
+      "tools": [
+        "hive_whoami",
+        "hive_list_tasks",
+        "hive_claim",
+        "hive_progress",
+        "hive_complete",
+        "hive_release",
+        "hive_status"
+      ],
+      "covers": [
+        "hive-lite reef/school task claim",
+        "progress heartbeat",
+        "PR submission",
+        "fix rounds"
+      ],
+      "source": "tuna-os/hive-lite tools/hive-mcp/ (hive-lite#19, PR #20)",
+      "note": "Any MCP agent (Muse, Claude, ...) contributes directly, no relay container. One identity, one client: do not run relay + MCP with same token."
     }
   ]
 }
