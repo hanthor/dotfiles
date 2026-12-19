@@ -8,6 +8,11 @@ kind: Repository
 metadata: {name: gtk-office-suite, namespace: pac-tuna-os}
 spec:
   url: https://github.com/tuna-os/gtk-office-suite
+  settings:
+    # PR and queue checks use main's .tekton, so branches created before a
+    # pipeline landed still get it (and a PR cannot rewrite its own CI).
+    pipelinerun_provenance: default_branch
+
 ---
 # apt archives, rustup toolchains, CARGO_HOME and the cargo target
 # directories (two slots per workspace, each taken under flock), shared by

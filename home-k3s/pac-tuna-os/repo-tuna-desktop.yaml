@@ -1,0 +1,32 @@
+# Pipelines-as-Code for tuna-os/tuna-desktop: the GitHub-free PR lanes of
+# .github/workflows/ci.yml (check, ...) run here; see tuna-desktop's
+# .tekton/ and scripts/ci-pac-job. No concurrency_limit: it would disable
+# the PipelineRuns' cancel-in-progress.
+apiVersion: pipelinesascode.tekton.dev/v1alpha1
+kind: Repository
+metadata: {name: tuna-desktop, namespace: pac-tuna-os}
+spec:
+  url: https://github.com/tuna-os/tuna-desktop
+  settings:
+    # PR and queue checks use main's .tekton, so branches created before a
+    # pipeline landed still get it (and a PR cannot rewrite its own CI).
+    pipelinerun_provenance: default_branch
+
+---
+# rustup, cargo registry, apt archives, pinned tools (sccache) and two
+# flock'd cargo target slots (scripts/ci-pac-job wipes one past 30 GB; rustc
+# output is shared through sccache.build-cache) for tuna-desktop runs.
+# local-path on bihar's big disk, not karnataka's QLC scratch: a cold build
+# wrote ~29 GB in seconds there and stalled the node (2026-12-19). RWO is
+# per node, so every run lands on bihar with it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tuna-desktop-cache
+  namespace: pac-tuna-os
+  annotations:
+    volume.kubernetes.io/selected-node: bihar
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 150Gi}}

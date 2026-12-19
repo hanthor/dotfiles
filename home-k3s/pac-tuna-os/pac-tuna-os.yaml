@@ -51,3 +51,7 @@ kind: Repository
 metadata: {name: hive-lite, namespace: pac-tuna-os}
 spec:
   url: https://github.com/tuna-os/hive-lite
+  settings:
+    # PR and queue checks use main's .tekton, so branches created before a
+    # pipeline landed still get it (and a PR cannot rewrite its own CI).
+    pipelinerun_provenance: default_branch

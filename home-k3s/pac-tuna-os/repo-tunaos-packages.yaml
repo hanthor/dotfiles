@@ -8,6 +8,11 @@ kind: Repository
 metadata: {name: tunaos-packages, namespace: pac-tuna-os}
 spec:
   url: https://github.com/tuna-os/tunaos-packages
+  settings:
+    # PR and queue checks use main's .tekton, so branches created before a
+    # pipeline landed still get it (and a PR cannot rewrite its own CI).
+    pipelinerun_provenance: default_branch
+
 ---
 # pip wheels, apt archives and tool binaries (actionlint, BATS), shared by
 # this repository's runs. local-path: one node, so RWO is shared by every pod.

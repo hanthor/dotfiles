@@ -7,6 +7,11 @@ kind: Repository
 metadata: {name: tunaos, namespace: pac-tuna-os}
 spec:
   url: https://github.com/tuna-os/tunaOS
+  settings:
+    # PR and queue checks use main's .tekton, so branches created before a
+    # pipeline landed still get it (and a PR cannot rewrite its own CI).
+    pipelinerun_provenance: default_branch
+
 ---
 # Download caches shared by the tunaOS pipelines (pip, apt, dnf, npm, cargo
 # registry, pinned lint binaries). Disposable: deleting it costs one cold run.
