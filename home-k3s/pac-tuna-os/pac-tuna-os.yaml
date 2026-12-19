@@ -17,11 +17,11 @@ kind: ResourceQuota
 metadata: {name: pac-tuna-os, namespace: pac-tuna-os}
 spec:
   hard:
-    requests.cpu: "28"
-    limits.cpu: "160"
-    requests.memory: 56Gi
-    limits.memory: 320Gi
-    pods: "40"
+    requests.cpu: "36"
+    limits.cpu: "400"
+    requests.memory: 72Gi
+    limits.memory: 640Gi
+    pods: "60"
 ---
 apiVersion: v1
 kind: LimitRange

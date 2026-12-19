@@ -1,8 +1,10 @@
 # Pipelines-as-Code for tuna-os/installer: the unprivileged PR checks
 # (.tekton/ in that repo: installer-go, installer-python, installer-recipe,
 # installer-cosmic, installer-lint, installer-screenshots, ...) run here
-# instead of on GitHub-hosted runners. KVM, flatpak-builder and secret jobs
-# stay on GitHub.
+# instead of on GitHub-hosted runners, and so do the privileged ones
+# (installer-flatpak, installer-flatpak-frontends, installer-e2e: privileged
+# pods, /dev/kvm through devices.kubevirt.io/kvm). aarch64 builds and
+# secret jobs stay on GitHub.
 # No concurrency_limit: it disables cancel-in-progress.
 apiVersion: pipelinesascode.tekton.dev/v1alpha1
 kind: Repository
@@ -31,3 +33,21 @@ spec:
   accessModes: [ReadWriteOnce]
   storageClassName: local-path
   resources: {requests: {storage: 40Gi}}
+
+---
+# Flatpak runtimes and SDKs (one system installation shared by the
+# installer-flatpak and installer-flatpak-frontends pipelines: GNOME 51,
+# KDE 6.11, freedesktop 25.08 and their extensions) and flatpak-builder's
+# source downloads and ccache. Disposable: deleting it costs one cold run
+# (the runtimes are seeded from the builder image, the rest is downloaded
+# from flathub over bihar's slow link).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: installer-flatpak-cache
+  namespace: pac-tuna-os
+  annotations: {volume.kubernetes.io/selected-node: bihar}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 60Gi}}
