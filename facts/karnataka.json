@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "host": "karnataka",
-  "updated": "2026-12-19T00:12:28Z",
+  "updated": "2026-12-20T00:31:22Z",
   "groups": [
     "server"
   ],
@@ -24,9 +24,9 @@
     "memory_gb": 125.1
   },
   "virtualization": "",
-  "uptime_days": 2.8,
+  "uptime_days": 3.8,
   "last_apply": {
-    "at": "2026-12-18T00:28:18Z",
+    "at": "2026-12-19T00:12:30Z",
     "ok": true
   }
 }
