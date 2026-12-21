@@ -168,7 +168,7 @@ spec:
       serviceAccountName: corral-web
       containers:
         - name: corral-web
-          image: ghcr.io/tuna-os/corral@sha256:b0dcfc6972a050b2ac48f00c192844f1c59bb061591839cf4c330e8136c3880f
+          image: ghcr.io/tuna-os/corral@sha256:9803b713a2eeed16645d998c2609753962933c095562abf2902b788270e18b47
           imagePullPolicy: IfNotPresent
           # --metrics starts the background fleet collector and serves
           # Prometheus text exposition on /metrics (ADR-0011, pkg/web/prometheus.go).
