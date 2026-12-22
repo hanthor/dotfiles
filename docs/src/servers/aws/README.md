@@ -1,4 +1,8 @@
-# TunaOS AWS Account — Retired
+# TunaOS AWS Account
+
+> **The account is in use again since 2026-12-22**, by the owner's decision and paid from AWS open source credits: the `runs-on` stack (RunsOn build runners, `us-east-2`), the `tuna-os-budget-alerts` stack (`us-east-1`) and one Kiro Power seat for hive-lite. They are not leftovers; do not delete them. They are managed from tuna-os/ci: [guide](https://github.com/tuna-os/ci/blob/main/docs/runs-on-aws.md), [commands and undo](https://github.com/tuna-os/ci/blob/main/docs/aws-setup-commands.md).
+>
+> Everything below is the record of the earlier fleet deployment, retired on 2026-10-29. It describes the account as it was then.
 
 **Retired workload and recovery-storage resources were deleted on 2026-10-29 with the owner's explicit approval.** Punjab runs on Karnataka; Matrix, LiveKit and the Hives run on the OCI Spindle VPS. Do not recreate the former AWS deployment.
 
