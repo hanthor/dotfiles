@@ -30,8 +30,8 @@
 - [Servers]()
   - [Bihar](servers/bihar.md)
   - [Karnataka](servers/karnataka.md)
-  - [Home k3s & KubeStellar](servers/home-k3s.md)
-  - [Hives hosting & failover](servers/hives.md)
+  - [Home k3s cluster](servers/home-k3s.md)
+  - [Hives hosting & failover (off)](servers/hives.md)
   - [Spindle VPS (matrix.reilly.asia)](servers/spindle-vps/README.md)
     - [Upgrade to main (draft)](servers/spindle-vps/upgrade-to-main.md)
     - [2026-11 media and sync incident](servers/spindle-vps/incident-2026-11-17-media.md)
@@ -42,7 +42,7 @@
 # TunaOS Infrastructure
 
 - [TunaOS AWS Account & IaC](servers/aws/README.md)
-  - [Hive Agent Fleet](cluster/hive.md)
+  - [Hive Agent Fleet (off)](cluster/hive.md)
 
 # Roles Reference
 

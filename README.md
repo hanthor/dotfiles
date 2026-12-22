@@ -59,21 +59,21 @@ From `inventory.yml`:
 | dilli | desktop | Secondary workstation (Bluefin) |
 | kerala | desktop | postmarketOS ARM device (musl, `apk`) |
 | mumbai | desktop | Debian VM on the phone (Android Virtualization Framework), `cli-only` |
-| punjab | server | Agent box, KubeVirt VM on karnataka |
-| bihar | desktop | Home server (Bluefin): active hive host, KubeStellar hub |
+| punjab | server | Agent box, KubeVirt VM on karnataka (not running on 2026-12-22) |
+| bihar | desktop | Home server (Bluefin): k3s agent of karnataka |
 | goa | server | Raspberry Pi 5 (applies locally) |
 | vm | server | Local dev VM |
 | termux | termux_hosts | Raw Termux layer on the phone — `termux_packages` only |
 | test-fleet-fedora, test-fleet-node2 | test_fleet | KubeVirt test VMs (`machine_profile: vm-test`) |
 | matrix, telengana | vps | **Retired** Hetzner VPSes, powered on for burn-in — restart nothing on them |
 
-**bihar** and **karnataka** are home servers on Bluefin with separate k3s
-clusters linked by KubeStellar (the Talos cluster they ran before is archived).
-bihar runs the School, Reef and Hub hives, with karnataka as a cold standby;
-karnataka hosts KubeVirt (including punjab), CI runners and the LMS.
+**bihar** and **karnataka** are home servers on Bluefin. They form one k3s
+cluster: karnataka is the server, bihar an agent (the Talos cluster they ran
+before is archived). [tuna-os/cluster](https://github.com/tuna-os/cluster)
+describes what runs on it. The hives are off;
+[hive-lite](https://github.com/tuna-os/hive-lite) replaced them.
 [Spindle](docs/src/servers/spindle-vps/README.md), an OCI VPS in Frankfurt, runs
-Matrix and LiveKit, is the public front door (Caddy) for the hives and coordinates
-their failover; it is not in this inventory. The AWS Talos cluster was terminated
+Matrix, LiveKit and Caddy; it is not in this inventory. The AWS Talos cluster was terminated
 on 2026-10-25. Current state of every host: [Fleet status](docs/src/fleet.md).
 The `llm` group is dormant (commented out in `inventory.yml`).
 
@@ -90,8 +90,8 @@ Repo is public — no secrets in git, ever. All secrets are fetched from Bitward
 Full handbook lives in [`docs/`](docs/) and is published at [reilly.asia/infra/handbook](https://reilly.asia/infra/handbook/) — run `just docs` to serve it locally.
 
 - [Fleet status](docs/src/fleet.md) — every host, live / intermittent / retired
-- [Bihar](docs/src/servers/bihar.md), [Karnataka](docs/src/servers/karnataka.md), [Home k3s + KubeStellar](docs/src/servers/home-k3s.md)
-- [Hives hosting and failover](docs/src/servers/hives.md) — bihar primary, karnataka standby, spindle front door
+- [Bihar](docs/src/servers/bihar.md), [Karnataka](docs/src/servers/karnataka.md), [Home k3s cluster](docs/src/servers/home-k3s.md)
+- [Hives hosting and failover](docs/src/servers/hives.md) — history; the hives are off
 - [Spindle VPS](docs/src/servers/spindle-vps/README.md) — Matrix, LiveKit, Caddy front door on OCI
 - [Archive](docs/src/archive/talos-k8s.md) — the retired home Talos cluster
 - [TunaOS AWS cluster handbook](docs/src/servers/aws-k8s/cluster.md) — archived cluster history

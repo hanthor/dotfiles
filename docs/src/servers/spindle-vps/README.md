@@ -6,7 +6,8 @@ terminated 2026-10-25. **Spindle**, **Postgres**, standalone **LiveKit** and **l
 `/srv/spindle` (state on 2026-11-18). On 2026-11-16, Spindle's built-in OIDC replaced **MAS**
 (`auth.reilly.asia` now goes to Spindle). The MAS sections below are history.
 
-**The hives moved off this host on 2026-11-18.** School, Reef, Hub and the hub
+**The hives are off since December 2026** ([page](../hives.md)); their routes in Caddy answer 502. History:
+they moved off this host on 2026-11-18. School, Reef, Hub and the hub
 frontend now run on [bihar](../bihar.md), with [karnataka](../karnataka.md) as a cold
 standby. The `hanthor` spoke (`hive.reilly.asia`) joined them on 2026-11-19. Spindle keeps three hive roles:
 

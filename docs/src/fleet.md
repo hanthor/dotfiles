@@ -1,36 +1,41 @@
 # Fleet status
 
-Snapshot of **2026-11-18**, made from `tailscale status` and the live hosts.
+Live hosts: snapshot of **2026-12-22**. The lists below them: 2026-11-18. Made from
+`tailscale status` and the live hosts.
 Update this page when a host changes role. To refresh it, run
 `tailscale status --json | jq -r '.Peer[] | [.HostName,.Online,.LastSeen] | @tsv'`.
 
 ## How it fits together
 
 ```
-Internet ─▶ Cloudflare ─▶ spindle (Oracle, Frankfurt): Caddy, Matrix, LiveKit, OMP auth broker, hive failover coordinator
+Internet ─▶ Cloudflare ─▶ spindle (Oracle, Frankfurt): Caddy, Matrix, LiveKit, OMP auth broker
                                │ tailnet
+              one k3s cluster  │
            ┌───────────────────┴────────────────────┐
            ▼                                        ▼
-   bihar (home, WiFi)                        karnataka (home)
-   k3s + KubeStellar hub                     k3s + KubeVirt + ARC runners + LMS
-   hives: ACTIVE ───── hive-sync 15 min ───▶ hives: cold standby
-                                             └─ VM: punjab (agent box, Ansible host)
+   karnataka (home)                          bihar (home, WiFi)
+   k3s server + etcd                         k3s agent, tainted slow-link
+   KubeVirt, ARC runners, Konflux,           Life Hub, identity, home-proxy,
+   Pipelines-as-Code, hive-lite              image and build caches, builds
 ```
 
 ## Live hosts
 
 | Host | Kind | OS | Role | Docs |
 |---|---|---|---|---|
-| **bihar** | Home server (Intel, 62 GB) | Bluefin utah:testing | Active hive host; k3s + KubeStellar hub | [Bihar](servers/bihar.md) |
-| **karnataka** | Home server (AMD Strix Halo, 125 GB) | Bluefin utah:testing | k3s: KubeVirt VMs, CI runners, LMS, Corral; hive standby | [Karnataka](servers/karnataka.md) |
-| **spindle** | Oracle A1 VM, eu-frankfurt-1 (2 ARM cores, 12 GB) | Ubuntu 24.04 | Public front door (Caddy, `92.5.82.232`), Matrix (`reilly.asia`), LiveKit, OMP auth broker, hive failover coordinator | [Spindle VPS](servers/spindle-vps/README.md) |
-| **punjab** | KubeVirt VM on karnataka (12 vCPU, 23 GB, 500 GB) | Ubuntu 24.04 | Agent box and fleet Ansible host. **Disk 96% full.** | [Punjab](servers/punjab/README.md) |
-| **corral** | Tailscale sidecar pod on karnataka | n/a | Tailnet name for `corral-web` | [Karnataka](servers/karnataka.md) |
-| **pixel-9a** (`termux`) | Phone | Android + Termux | Ansible `termux` host | [Inventory](inventory.md) |
+| **karnataka** | Home server (AMD Strix Halo, 125 GB) | Bluefin utah:testing | k3s server: KubeVirt, CI, Konflux, Corral, hive-lite | [Karnataka](servers/karnataka.md) |
+| **bihar** | Home server (Intel, 62 GB) | Bluefin utah:testing | k3s agent: Life Hub, caches, builds | [Bihar](servers/bihar.md) |
+| **spindle** | Oracle A1 VM, eu-frankfurt-1 (2 ARM cores, 12 GB) | Ubuntu 24.04 | Public front door (Caddy, `92.5.82.232`), Matrix (`reilly.asia`), LiveKit, OMP auth broker | [Spindle VPS](servers/spindle-vps/README.md) |
+| **corral**, **home-proxy**, **life-mcp** | Tailnet nodes of cluster services | n/a | `corral-web`, the home proxy, the Life Hub MCP server | [Home k3s cluster](servers/home-k3s.md) |
+| **pixel-9a** (`termux`) | Phone | Android + Termux | Ansible `termux` host. Not checked on 2026-12-22 | [Inventory](inventory.md) |
 
-Cross-host services:
-- The hives (school, reef, hanthor, hub) are on bihar. If bihar fails, they move to karnataka. See [Hives hosting](servers/hives.md).
-- KubeStellar is described in [Home k3s and KubeStellar](servers/home-k3s.md).
+**punjab**, the agent box VM on karnataka, is **not running**: on 2026-12-22 the
+cluster had no such VM and its tailnet node had been offline for 6 days
+([page](servers/punjab/README.md)).
+
+The AI maintainer for the `tuna-os` repositories is
+[hive-lite](https://github.com/tuna-os/hive-lite), on karnataka. The
+[hives](servers/hives.md) it replaced are off.
 
 ## Intermittent (desktops and laptops)
 
@@ -52,6 +57,8 @@ Cross-host services:
 | AWS Talos cluster (eu-north-1) | 2026-10-25 | Terminated. Configurations kept as recovery material | [Archive](servers/aws-k8s/cluster.md) |
 | punjab EC2 (`punjab-aws-retired`, 100.78.73.8) | 2026-10-28 | Replaced by the punjab VM on karnataka | [Punjab](servers/punjab/README.md) |
 | matrix (`reilly-asia-matrix`), telengana | 2026-09 | Hetzner VPSes | [Archive](archive/vps/matrix/README.md) |
+| Hives (school, reef, hanthor, hub) | 2026-12 | Off on both hosts; replaced by hive-lite for `tuna-os` | [Hives hosting](servers/hives.md) |
+| bihar's own k3s and KubeStellar | 2026-12-19 | bihar joined karnataka's cluster | [Home k3s cluster](servers/home-k3s.md) |
 | Hives on spindle (`/srv/hives`) | 2026-11-18 | Moved to bihar. The copy is stopped and kept for rollback | [Hives hosting](servers/hives.md) |
 
 ### Tailnet nodes to remove

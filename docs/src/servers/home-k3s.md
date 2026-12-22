@@ -1,13 +1,25 @@
-# Home k3s and KubeStellar
+# Home k3s cluster
 
-bihar and karnataka each run a **separate single-node k3s** on Bluefin. They
-replace the two-node Talos cluster ([archive](../archive/talos-k8s.md)).
-**KubeStellar** on bihar connects the two clusters. The hosts are not on the same
-LAN, so all cluster traffic uses the tailnet.
+karnataka and bihar form **one k3s cluster** (v1.36.5+k3s1) since 2026-12-19:
 
-The kits are in [`home-k3s/`](https://github.com/hanthor/dotfiles/tree/master/home-k3s):
-`bihar/` and `karnataka/` each contain `install-host.sh`, `config.yaml`,
-`k3s.service`, `wait-tailnet.sh` and `resolv.conf`.
+| | karnataka | bihar |
+|---|---|---|
+| Role | the only server, embedded etcd | agent |
+| Service | `k3s.service` | `k3s-agent.service` |
+| Taint | none | `tuna-os/slow-link=true:NoSchedule` |
+| Config | `/etc/rancher/k3s/config.yaml`, copy in `home-k3s/karnataka/` | `/etc/rancher/k3s/config.yaml` on the host only |
+
+The hosts are not on the same LAN, so all cluster traffic uses the tailnet. bihar's
+Wi-Fi uplink is slow, hence the taint.
+
+**What runs on the cluster is in git.** Flux applies
+[tuna-os/cluster](https://github.com/tuna-os/cluster) (CI, caches, hive-lite) and the
+private `hanthor/home-cluster` (personal services). etcd, snapshots and the restore
+steps are in tuna-os/cluster
+[`docs/control-plane.md`](https://github.com/tuna-os/cluster/blob/main/docs/control-plane.md).
+
+> **Do not run `home-k3s/bihar/install-host.sh` or `reset-k3s.sh`.** They belong to
+> the separate k3s server that bihar ran before 2026-12-19.
 
 ## Shared design
 
@@ -16,7 +28,7 @@ The kits are in [`home-k3s/`](https://github.com/hanthor/dotfiles/tree/master/ho
 - The API server, kubelet and node IP bind to the **tailnet IP only**.
   Flannel uses `tailscale0`.
 - traefik and servicelb are disabled. Services are exposed with `tailscale serve`
-  (karnataka) or ingress-nginx (bihar, KubeStellar only).
+  on karnataka.
 - Pod DNS uses `resolv.conf` (1.1.1.1 and 1.0.0.1).
 - SELinux on the host stays enforcing. The k3s SELinux module cannot be installed
   on bootc.
@@ -33,22 +45,17 @@ firewall-cmd --permanent --policy k3s-pod-egress --set-target CONTINUE
 firewall-cmd --permanent --policy k3s-pod-egress --add-ingress-zone internal
 firewall-cmd --permanent --policy k3s-pod-egress --add-egress-zone public
 firewall-cmd --permanent --policy k3s-pod-egress --add-rich-rule='rule family=ipv4 source address=10.42.0.0/16 accept'
-# API (and KubeStellar on bihar) from the tailnet only
+# karnataka only: API from the tailnet
 firewall-cmd --permanent --zone=public --add-rich-rule='rule family=ipv4 source address=100.64.0.0/10 destination address=<tailnet-ip>/32 port port=6443 protocol=tcp accept'
 ```
 
-bihar's `install-host.sh` applies these rules. On karnataka the rules were applied
-by hand.
+On karnataka the rules were applied by hand.
 
-### Differences
+## History: two clusters and KubeStellar (until 2026-12-19)
 
-| | bihar | karnataka |
-|---|---|---|
-| service CIDR | `10.96.0.0/12` (KubeFlex's vcluster hard-codes the kind range) | k3s default `10.43.0.0/16` |
-| Extras | ingress-nginx (SSL passthrough), KubeFlex, KubeStellar | KubeVirt, CDI, ARC, workloads (see [Karnataka](karnataka.md)) |
-| Reset | `reset-k3s.sh` | none |
-
-## KubeStellar (hub on bihar)
+> bihar was a separate cluster and the KubeStellar hub. The hub is gone. Its agents
+> (`open-cluster-management*` namespaces) still run on karnataka with nothing to
+> connect to. The rest of this section describes the old setup.
 
 KubeStellar 0.30.2 core chart (`oci://ghcr.io/kubestellar/kubestellar/core-chart`):
 

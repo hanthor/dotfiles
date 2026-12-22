@@ -1,5 +1,7 @@
 # Bihar k3s + KubeStellar hub
 
+> **Removed 2026-12-19.** bihar joined karnataka's cluster as an agent. History only.
+
 k3s v1.36.5 single-node server on bihar tailnet IP 100.103.44.48 (install-host.sh, config.yaml).
 - service-cidr 10.96.0.0/12: KubeFlex vcluster ITS hard-codes the kind range; k3s default 10.43/16 breaks it.
 - firewalld: cni0 in zone internal, pod->kubelet 10250 rule, policy k3s-pod-egress (internal->public).

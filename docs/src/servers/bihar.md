@@ -1,6 +1,6 @@
 # Bihar
 
-Home server, the primary host for the hives, and the KubeStellar hub. Since
+Home server, and an agent in [karnataka's k3s cluster](home-k3s.md). Since
 2026-11-17 it runs Bluefin, not Talos. The [Talos page](../archive/talos-home-cluster/bihar/README.md)
 is archived.
 
@@ -16,12 +16,19 @@ is archived.
 
 ## Roles
 
-1. **Active hive host.** The hive containers (hub, hub-front, school and reef) run
-   under rootful podman compose, and spindle's Caddy sends public traffic to them.
-   See [Hives hosting and failover](hives.md).
-2. **k3s and KubeStellar hub.** A single-node k3s runs KubeStellar 0.30.2, with
-   ITS `its1` and WDS `wds1`. bihar and karnataka are both workload clusters.
-   See [Home k3s and KubeStellar](home-k3s.md).
+1. **k3s agent.** Since 2026-12-19 this host runs `k3s-agent.service`, not its own
+   k3s server. It has the taint `tuna-os/slow-link=true:NoSchedule`: a pod runs here
+   only if it tolerates it. See [Home k3s cluster](home-k3s.md).
+2. **Services** (2026-12-22): the Life Hub (`life`), `identity`, `home-proxy`, the
+   image cache (`registry-cache`) and the build cache (`build-cache`).
+3. **Builds:** most Konflux builds for utah-packages, and pull-request checks.
+4. **ERPNext** under rootful podman compose (`erpnext-*`), and `systemd-caddy`.
+
+Copies of karnataka's etcd snapshots are in `/var/backups/etcd-karnataka`. The state
+of the former k3s server is in `/var/backups/bihar-pre-join`.
+
+The hives ran here until December 2026. Their stopped containers and data are still
+in `/var/srv/hives`. See [Hives hosting](hives.md).
 
 ## Host settings (applied 2026-11-17)
 
@@ -34,7 +41,7 @@ is archived.
 - **Wake-on-LAN** is set to `magic` on `enp0s31f6`. The host uses WiFi, so
   wake-on-LAN works only if you connect a cable.
 - **To do:** in the firmware, set "Restore on AC/Power Loss" to **Power On**.
-  This setting is necessary because the hives depend on this host.
+  This setting is necessary because cluster services depend on this host.
 - Dotfiles bootstrap fixes for a new bootc host are in
   [hanthor/dotfiles#385](https://github.com/hanthor/dotfiles/pull/385).
 - Bitwarden phase 2 is not done yet. Run `just apply -e skip_pipewire_audio=true` from an
@@ -44,8 +51,6 @@ is archived.
 
 | Unit | Purpose |
 |---|---|
-| `hive-reconcile.timer` | Follows the hive lease on spindle (every 1 min) |
-| `hive-sync.timer` | Pushes the hive data to karnataka while bihar is active (every 15 min) |
 | `fleet-osquery-report.timer` | Fleet facts |
 | `tailscale-cert-renew.timer` | Tailscale TLS certificate |
 

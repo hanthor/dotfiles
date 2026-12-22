@@ -5,6 +5,11 @@ description: Check the health of the self-hosted tuna-os Hives (school at school
 
 # tuna-os Hive check-in
 
+> **The hives are off since December 2026** and `tuna-os/hive` is archived: 502 on
+> their public addresses is expected. Do not start them. For the `tuna-os`
+> repositories, check hive-lite instead (`hive-lite@school` on karnataka, and
+> namespace `hive-lite` in its k3s). The rest of this skill is history.
+
 There are two self-hosted **spokes** and a **hub**, all Docker Compose services
 under `/srv/hives` on the Spindle VPS (`ubuntu@100.113.75.88` over Tailscale):
 

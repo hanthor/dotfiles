@@ -1,5 +1,10 @@
 # hive-lite in Kubernetes (tuna-os/hive#378) — runbook
 
+> **Replaced (2026-12-22).** hive-lite's `reef` spoke runs in karnataka's k3s from
+> tuna-os/cluster [`apps/hive-lite-reef/`](https://github.com/tuna-os/cluster/tree/main/apps/hive-lite-reef),
+> not from the manifests here. `school` still runs as a user unit on karnataka. Do not
+> apply these files; the text below is the design from 2026-12-18.
+
 Status 2026-12-18: **prepared, not deployed.** Nothing here runs until
 the gates below are met. `namespace.yaml` is safe to apply as-is (it
 only creates the namespace, quota, limits and PriorityClasses);
