@@ -1,7 +1,10 @@
 # Punjab
 
-Punjab is the headless agent/dev VM on Karnataka. Matrix and the Hives run
-separately on the [OCI spindle VPS](../spindle-vps/README.md).
+> **Not running (2026-12-22):** the cluster has no `punjab` VM, and its tailnet
+> node had been offline for 6 days. This page describes the VM as it was.
+
+Punjab was the headless agent/dev VM on Karnataka. Matrix runs separately on the
+[OCI spindle VPS](../spindle-vps/README.md).
 
 ## Active replacement
 

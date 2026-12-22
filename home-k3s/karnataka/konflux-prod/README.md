@@ -1,7 +1,15 @@
 # konflux-prod/ — Konflux production wiring on karnataka
 
-Status: **prepared, not applied.** Merging this directory changes nothing
-on the cluster. Each piece is applied by hand, in the order below, during
+Checked against the cluster on 2026-12-22:
+
+| Part | State |
+|---|---|
+| T, tunnel | **Live**, but not from `cloudflared.yaml`: it is Deployment `cloudflared-konflux` in `pipelines-as-code`. `konflux.reilly.asia` answers |
+| D, dex login | **Not applied:** no GitHub connector, demo users not removed |
+| Q, quotas | **Not applied.** Kueue limits the builds instead (tuna-os/cluster `infrastructure/tekton-kueue`) |
+| J, janitor | **Replaced** by `konflux-pod-reaper` and `tekton-pruner` (tuna-os/cluster `infrastructure/utah-packages-placement`) |
+
+Merging this directory changes nothing on the cluster. Each piece is applied by hand, in the order below, during
 the Phase 1 dual-run window (Konflux builds for real, GitHub CI stays the
 authoritative publisher). Background: utah-packages#1481 and the
 2026-12-18 prod-cutover plan.

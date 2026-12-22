@@ -6,7 +6,63 @@ flannel-iface: tailscale0
 resolv-conf: /etc/rancher/k3s/resolv.conf
 kubelet-arg:
   - address=100.66.158.127
+  # Static CPU manager: KubeVirt dedicatedCpuPlacement (Corral --dedicated-cpus) for matched perf VMs.
+  # Physical cores 0 and 1 (threads 0,16,1,17) stay reserved for the host and k3s.
+  - cpu-manager-policy=static
+  - reserved-cpus=0,1,16,17
+  # Disk-pressure threshold lowered from the 15% imagefs default: /var holds the corral VM disks, so ~12% free is normal and was evicting the CI runner controller (2026-11-25).
+  - eviction-hard=memory.available<100Mi,nodefs.available<8%,nodefs.inodesFree<5%,imagefs.available<8%,imagefs.inodesFree<5%
+  # k3s defaults eviction-minimum-reclaim to 10%: once pressure trips, the kubelet evicts until ~18% (~164G) free, which this disk never reaches, so every CI runner gets evicted and the taint sticks (2026-12-01).
+  - eviction-minimum-reclaim=nodefs.available=1%,imagefs.available=1%
+  # 2026-12-21: memory for k3s (server+etcd+containerd, 5.7G anon measured) and host daemons/sessions, so
+  # kubepods.slice is capped below the host. CPU is already reserved-cpus above (it supersedes these CPU counts).
+  - kube-reserved=memory=8Gi
+  - system-reserved=memory=6Gi
+  # Image GC from 87% used (~118G free on /var, above the 100G floor) down to 84%, not 85->80: fewer, smaller sweeps.
+  # localhost/ images are pinned (io.cri-containerd.pinned=pinned) and never collected.
+  - image-gc-high-threshold=87
+  - image-gc-low-threshold=84
 disable:
   - traefik
   - servicelb
 write-kubeconfig-mode: "0600"
+# New local-path volumes (corral VM disks) on the second NVMe (vg1/tuna_ci_scratch), not the root disk.
+default-local-storage-path: /var/lib/tuna-ci-scratch/local-path
+
+# 2026-12-19: kine/SQLite crashed twice in 10 min under CI write load ("Transaction commit failed");
+# cluster-init converts the existing SQLite datastore to embedded etcd on this restart.
+cluster-init: true
+
+# 2026-12-19: survive multi-second disk stalls on the shared NVMe. A 5.8 s etcd stall made
+# the scheduler miss its 10 s lease renewal and k3s exited (14:18). Longer leases and etcd timeouts.
+# 21:44: the cloud controller lost its lease waiting on its own client rate limiter under CI load:
+# raise the embedded controllers' API QPS/burst.
+kube-controller-manager-arg:
+  - leader-elect-lease-duration=60s
+  - leader-elect-renew-deadline=40s
+  - leader-elect-retry-period=5s
+  - kube-api-qps=100
+  - kube-api-burst=200
+kube-scheduler-arg:
+  - leader-elect-lease-duration=60s
+  - leader-elect-renew-deadline=40s
+  - leader-elect-retry-period=5s
+  - kube-api-qps=100
+  - kube-api-burst=200
+kube-cloud-controller-manager-arg:
+  - leader-elect-lease-duration=60s
+  - leader-elect-renew-deadline=40s
+  - leader-elect-retry-period=5s
+  - kube-api-qps=100
+  - kube-api-burst=200
+# 2026-12-21: etcd stalled up to 9.8 s behind CI writes on the shared NVMe and k3s exited 5 times.
+# unsafe-no-fsync: etcd no longer waits for the disk. Data survives k3s crashes and clean reboots; a power
+# cut or kernel crash can corrupt it: restore the newest hourly snapshot (tuna-os/cluster docs/control-plane.md).
+etcd-arg:
+  - unsafe-no-fsync=true
+  - heartbeat-interval=500
+  - election-timeout=5000
+
+# 2026-12-20: hourly etcd snapshots at :07, keep 48 (two days). Off-host copy is handled separately.
+etcd-snapshot-schedule-cron: "7 * * * *"
+etcd-snapshot-retention: 48

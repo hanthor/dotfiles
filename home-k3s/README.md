@@ -1,16 +1,22 @@
-# home-k3s/ — single-node k3s on bihar and karnataka
+# home-k3s/ — host kits for the home k3s cluster
 
-Each host runs its own k3s on Bluefin, bound to its tailnet IP. These kits were
-copied from `~/home-k3s` on each host on 2026-11-18. They replace the archived
-`talos-k8s/`.
+karnataka is the server and bihar an agent of one k3s cluster since 2026-12-19. This
+directory holds host files. What runs on the cluster is in
+[tuna-os/cluster](https://github.com/tuna-os/cluster) and the private
+`hanthor/home-cluster`, applied by Flux: change it there.
 
-- `bihar/`: k3s, firewall, `reset-k3s.sh`, and KubeStellar notes (hub: ITS `its1`, WDS `wds1`).
+`karnataka/config.yaml` matches the host (2026-12-22).
+
+- `bihar/`: the **former separate server**: k3s, firewall, `reset-k3s.sh`, KubeStellar notes.
+  Do not run its `install-host.sh` or `reset-k3s.sh` on bihar now.
 - `karnataka/`: k3s, `apply-stack.sh` (KubeVirt, CDI, corral-web, AMD GPU plugin,
-  Lemonade), front-door, and Frappe LMS. Secrets (for example `Secret/lms-secrets`)
+  Lemonade), front-door, and Frappe LMS (removed from the cluster). Secrets (for example `Secret/lms-secrets`)
   are created out of band and are never stored here.
 - `karnataka/konflux-prod/`: Konflux production wiring (Cloudflare Tunnel webhook
   ingress, dex GitHub OIDC for maintainers, tenant quotas, succeeded-pod janitor).
-  Prepared, not applied; see its README for the cutover sequence.
+  Partly in use, partly replaced; see its README.
+- `hive-lite/`: the first design for hive-lite in Kubernetes, replaced by tuna-os/cluster
+  `apps/hive-lite-reef/`.
 
 Handbook: [docs/src/servers/home-k3s.md](../docs/src/servers/home-k3s.md),
 [bihar](../docs/src/servers/bihar.md), [karnataka](../docs/src/servers/karnataka.md).
