@@ -29,10 +29,6 @@ Internet ─▶ Cloudflare ─▶ spindle (Oracle, Frankfurt): Caddy, Matrix, Li
 | **corral**, **home-proxy**, **life-mcp** | Tailnet nodes of cluster services | n/a | `corral-web`, the home proxy, the Life Hub MCP server | [Home k3s cluster](servers/home-k3s.md) |
 | **pixel-9a** (`termux`) | Phone | Android + Termux | Ansible `termux` host. Not checked on 2026-12-22 | [Inventory](inventory.md) |
 
-**punjab**, the agent box VM on karnataka, is **not running**: on 2026-12-22 the
-cluster had no such VM and its tailnet node had been offline for 6 days
-([page](servers/punjab/README.md)).
-
 The AI maintainer for the `tuna-os` repositories is
 [hive-lite](https://github.com/tuna-os/hive-lite), on karnataka. The
 [hives](servers/hives.md) it replaced are off.
@@ -57,6 +53,7 @@ The AI maintainer for the `tuna-os` repositories is
 | AWS Talos cluster (eu-north-1) | 2026-10-25 | Terminated. Configurations kept as recovery material | [Archive](servers/aws-k8s/cluster.md) |
 | punjab EC2 (`punjab-aws-retired`, 100.78.73.8) | 2026-10-28 | Replaced by the punjab VM on karnataka | [Punjab](servers/punjab/README.md) |
 | matrix (`reilly-asia-matrix`), telengana | 2026-09 | Hetzner VPSes | [Archive](archive/vps/matrix/README.md) |
+| punjab VM on karnataka | 2026-12 | The agent box. The VM is gone | [Punjab](servers/punjab/README.md) |
 | Hives (school, reef, hanthor, hub) | 2026-12 | Off on both hosts; replaced by hive-lite for `tuna-os` | [Hives hosting](servers/hives.md) |
 | bihar's own k3s and KubeStellar | 2026-12-19 | bihar joined karnataka's cluster | [Home k3s cluster](servers/home-k3s.md) |
 | Hives on spindle (`/srv/hives`) | 2026-11-18 | Moved to bihar. The copy is stopped and kept for rollback | [Hives hosting](servers/hives.md) |
