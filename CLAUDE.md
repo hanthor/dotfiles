@@ -9,7 +9,7 @@ Native Bash-unit dotfiles + infra for a personal fleet (desktops, servers, VPS).
 Three distinct concerns live here:
 1. **Workstation config** (`units/`, `home/`, `host_vars/`, `group_vars/`) — shells, packages, browser, SSH, Tailscale, kubeconfig, etc.
 2. **Home servers** (`home-k3s/`, `hives/`) — bihar and karnataka run Bluefin with a separate single-node k3s each, linked by KubeStellar; the hives run on bihar with karnataka as cold standby. `talos-k8s/` is the **archived** Talos-era IaC (kept for tests/history; do not apply). Current state of every host: [`docs/src/fleet.md`](docs/src/fleet.md).
-3. **Retired TunaOS AWS account** (`aws/`) — the executable OpenTofu module was removed after the final deletion on 2026-10-29; `aws/` is an archive pointer, not a deployment path. Handbook: [`docs/src/servers/aws/README.md`](docs/src/servers/aws/README.md).
+3. **TunaOS AWS account** — in use again since 2026-12-22 for RunsOn CI runners and Kiro, managed from [tuna-os/ci](https://github.com/tuna-os/ci/blob/main/docs/runs-on-aws.md), not from here. The old fleet deployment (`aws/`) stays retired: its OpenTofu module was removed after the final deletion on 2026-10-29, and `aws/` is an archive pointer, not a deployment path. Handbook: [`docs/src/servers/aws/README.md`](docs/src/servers/aws/README.md).
 
 ### Where things run (see [`docs/src/fleet.md`](docs/src/fleet.md))
 
@@ -58,14 +58,24 @@ The active K3s note is **`kubeconfig-karnataka-k3s`**: it seeds `~/.kube/config-
 
 No Talos anywhere now. Each of bihar/karnataka has its own k3s v1.36.5 bound to its tailnet IP (flannel on `tailscale0`, traefik/servicelb disabled); kits in `home-k3s/<host>/` (`install-host.sh`, `config.yaml`, `k3s.service`). bihar uses service CIDR `10.96.0.0/12` (KubeFlex requirement). karnataka's AMD GPU is exposed through `amdgpu-device-plugin.yaml`; Lemonade is scaled to 0. The [k3s handbook](docs/src/servers/home-k3s.md) covers design, firewalld and KubeStellar. The former Talos cluster handbook is archived under [`docs/src/archive/`](docs/src/archive/talos-k8s.md) as recovery reference; don't apply its instructions to the current nodes.
 
-## Retired TunaOS AWS account
+## TunaOS AWS account
 
-- **punjab** is the active Karnataka-hosted VM, not EC2. The old AWS instance is terminated, its root volume and five recovery snapshots are deleted, and the EIP was previously released. The `runs-on` stack and its retained S3 buckets are also gone.
-- **Do not recreate AWS infrastructure.** The tracked `aws/` OpenTofu root module, deployment recipes and legacy AWS node helper were removed. Git commit `dcbbfbc` retains historical source; restoring it is an explicit paid-infrastructure decision, not drift repair.
+**Active since 2026-12-22, by the owner's decision, paid from AWS open source credits. Do not delete these as leftovers:**
+
+- CloudFormation stack `runs-on` in `us-east-2`: RunsOn build runners for the tuna-os GitHub org, with its two S3 buckets and the SSM parameter `/runs-on/license-key`.
+- CloudFormation stack `tuna-os-budget-alerts` in `us-east-1`: two budgets that send mail and stop nothing.
+- One Kiro Power seat for hive-lite, through IAM Identity Center in `us-east-1`.
+
+Guide, commands and undo: tuna-os/ci [`runs-on-aws.md`](https://github.com/tuna-os/ci/blob/main/docs/runs-on-aws.md) and [`aws-setup-commands.md`](https://github.com/tuna-os/ci/blob/main/docs/aws-setup-commands.md). Anything else that costs money in this account needs the owner's yes.
+
+**The earlier fleet deployment, retired 2026-10-29:**
+
+- **punjab** is the active Karnataka-hosted VM, not EC2. The old AWS instance is terminated, its root volume and five recovery snapshots are deleted, and the EIP was previously released. The `runs-on` stack of that time and its S3 buckets are also gone; today's stack of the same name is new.
+- **Do not recreate the old fleet infrastructure.** The tracked `aws/` OpenTofu root module, deployment recipes and legacy AWS node helper were removed. Git commit `dcbbfbc` retains historical source; restoring it is an explicit paid-infrastructure decision, not drift repair.
 - The fleet-backups bucket and every object version, including Postgres exports and Talos-PKI-bearing state, were deleted after the owner confirmed the applications were migrated and those backups unnecessary. The new archival transfer was canceled and its temporary copies removed. Do not claim a new complete off-AWS archive exists.
 - Existing private local artifacts and Bitwarden historical notes were not swept or published. Old IAM access keys for the three deleted fleet users no longer work. Do not print credentials, state or raw kubeconfigs.
 - The current deletion receipt is `~/backups/aws-final-retirement-20261029T015927Z/completion.json` on Punjab. The older root-only cutover receipt records the October 28 stop/EIP release, not current AWS resource state.
-- AWS account defaults/service-linked roles remain, and canceled Kiro subscriptions expire at October month-end. Delayed/final charges can still appear; do not promise a zero-dollar invoice. See the [AWS handbook](docs/src/servers/aws/README.md).
+- AWS account defaults/service-linked roles remain, and the Kiro subscriptions of that time were canceled and expired at October month-end. Delayed/final charges can still appear; do not promise a zero-dollar invoice. See the [AWS handbook](docs/src/servers/aws/README.md).
 
 ## Automation (bots + Hive)
 

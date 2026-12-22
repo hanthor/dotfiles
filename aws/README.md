@@ -1,5 +1,9 @@
 # AWS deployment archive
 
+This is about the old fleet deployment only. The account itself is in use again
+since 2026-12-22 for RunsOn and Kiro: see the
+[AWS handbook](../docs/src/servers/aws/README.md).
+
 The executable AWS OpenTofu root module, its tests, manual `just` recipes and
 AWS KubeVirt node startup helper have been retired from this checkout.
 Historical deployment material is preserved at
