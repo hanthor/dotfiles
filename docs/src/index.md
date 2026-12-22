@@ -42,7 +42,7 @@ Fleet hosts, from `inventory.yml`:
 | dilli | desktop | Desktop | Secondary workstation |
 | kerala | desktop | Mobile | postmarketOS ARM device |
 | mumbai | desktop | VM | Debian VM on the phone, `machine_profile: cli-only` |
-| punjab | server | VM | Agent box, KubeVirt VM on karnataka. Not running on 2026-12-22 |
+| punjab | server | VM | Agent box, KubeVirt VM on karnataka. **Retired** December 2026 |
 | bihar | desktop | Server | Home server: k3s agent of karnataka |
 | goa | server | Server | [Raspberry Pi 5](https://www.raspberrypi.com/products/raspberry-pi-5/) ARM server |
 | vm | server | VM | Local dev VM |

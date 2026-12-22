@@ -59,7 +59,7 @@ From `inventory.yml`:
 | dilli | desktop | Secondary workstation (Bluefin) |
 | kerala | desktop | postmarketOS ARM device (musl, `apk`) |
 | mumbai | desktop | Debian VM on the phone (Android Virtualization Framework), `cli-only` |
-| punjab | server | Agent box, KubeVirt VM on karnataka (not running on 2026-12-22) |
+| punjab | server | Agent box, KubeVirt VM on karnataka. **Retired** December 2026 |
 | bihar | desktop | Home server (Bluefin): k3s agent of karnataka |
 | goa | server | Raspberry Pi 5 (applies locally) |
 | vm | server | Local dev VM |

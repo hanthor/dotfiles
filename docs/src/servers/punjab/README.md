@@ -1,7 +1,6 @@
 # Punjab
 
-> **Not running (2026-12-22):** the cluster has no `punjab` VM, and its tailnet
-> node had been offline for 6 days. This page describes the VM as it was.
+> **Retired December 2026.** The VM is gone. This page describes it as it was.
 
 Punjab was the headless agent/dev VM on Karnataka. Matrix runs separately on the
 [OCI spindle VPS](../spindle-vps/README.md).

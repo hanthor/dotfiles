@@ -35,7 +35,7 @@
   - [Spindle VPS (matrix.reilly.asia)](servers/spindle-vps/README.md)
     - [Upgrade to main (draft)](servers/spindle-vps/upgrade-to-main.md)
     - [2026-11 media and sync incident](servers/spindle-vps/incident-2026-11-17-media.md)
-  - [Punjab (agent box)](servers/punjab/README.md)
+  - [Punjab (retired)](servers/punjab/README.md)
   - [Goa](servers/goa/README.md)
   - [Home Kubernetes Images (not deployed)](servers/home-k8s-images.md)
 
