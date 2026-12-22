@@ -5,7 +5,7 @@ Checked against the cluster on 2026-12-22:
 | Part | State |
 |---|---|
 | T, tunnel | **Live**, but not from `cloudflared.yaml`: it is Deployment `cloudflared-konflux` in `pipelines-as-code`. `konflux.reilly.asia` answers |
-| D, dex login | **Not applied:** no GitHub connector, demo users not removed |
+| D, dex login | **Demo users removed.** One local account replaces them; its password is only on karnataka, in `~/.config/konflux/ui-login`. GitHub sign-in is prepared, waiting for the OAuth App (see below) |
 | Q, quotas | **Not applied.** Kueue limits the builds instead (tuna-os/cluster `infrastructure/tekton-kueue`) |
 | J, janitor | **Replaced** by `konflux-pod-reaper` and `tekton-pruner` (tuna-os/cluster `infrastructure/utah-packages-placement`) |
 
@@ -68,6 +68,20 @@ to `pipelines-as-code-controller.pipelines-as-code:8080` — **not**
   revoke its channel.
 
 ## D. Dex: GitHub OIDC for maintainers, demo users removed
+
+> **Done differently on 2026-12-22.** The UI address is
+> `https://karnataka.manatee-basking.ts.net:9443` (tailnet only): `fqdn` in the Konflux
+> CR, plus `tailscale serve --https=9443` to NodePort 30011. The demo users were
+> replaced at once by one local account, so D4 is done and D1's lockout order no
+> longer applies. The CR from before is in `~/.config/konflux/` on karnataka.
+>
+> To finish: create the OAuth App with callback
+> `https://karnataka.manatee-basking.ts.net:9443/idp/callback`, then run
+> `~/.local/bin/konflux-github-login` on karnataka. It stores the client secret and
+> applies the connector.
+>
+> Anyone who can sign in has maintainer rights in `default-tenant` (RoleBinding
+> `authenticated-konflux-maintainer`), so the team gate in dex decides who gets them.
 
 Lockout-safe order: add GitHub login **alongside** the demo users, prove
 it works, bind RBAC, and only then remove the demo users. Break-glass
