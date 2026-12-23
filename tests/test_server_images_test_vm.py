@@ -1,8 +1,8 @@
 """server-images/test-vm.py: identity/bootc checks, guest scripts, switch-starter proof and CLI.
 
 The script drives QEMU through pexpect, so none of that runs here. The pure
-helpers are called directly, `VM` is replaced by a scripted fake to walk
-`switch_starter` end to end, and the shell the guest would execute is syntax
+helpers are called directly, `VM.root_login` talks to a scripted console, `VM`
+is replaced by a scripted fake to walk `switch_starter` end to end, and the shell the guest would execute is syntax
 checked with `bash -n`.
 """
 import importlib.util
@@ -57,6 +57,62 @@ def test_sudo_prompt_matches_c_sudo_and_sudo_rs(vm_mod, prompt):
 ])
 def test_sudo_prompt_ignores_other_text(vm_mod, text):
     assert not re.search(vm_mod.SUDO_PROMPT, text)
+
+
+class FakeConsole:
+    """Serial console of a guest that follows a fixed (input, reply) exchange."""
+
+    def __init__(self, output, exchange):
+        self.output = output
+        self.exchange = list(exchange)
+
+    def sendline(self, line):
+        expected, reply = self.exchange.pop(0)
+        assert line == expected
+        self.output += reply
+
+    def expect(self, patterns, timeout=None):
+        # Like pexpect: the earliest match wins, then the first pattern listed.
+        patterns = [patterns] if isinstance(patterns, str) else patterns
+        found = [(match.start(), index, match.end()) for index, pattern in enumerate(patterns)
+                 if (match := re.search(pattern, self.output))]
+        if not found:
+            raise TimeoutError(f"{patterns} not in {self.output!r}")
+        _, index, end = min(found)
+        self.output = self.output[end:]
+        return index
+
+    def expect_exact(self, text, timeout=None):
+        return self.expect(re.escape(text), timeout)
+
+
+@pytest.mark.parametrize("sudo_prompt", [
+    "[sudo] password for nodeadmin: ",
+    "[sudo: authenticate] Password: ",
+    None,  # sudo asks for no password, so the driver must not type it into the shell
+])
+def test_root_login_answers_the_sudo_prompt(vm_mod, sudo_prompt):
+    user_shell = "\r\n[nodeadmin@starter-smoke ~]$ "
+    root_shell = "\r\n[root@starter-smoke nodeadmin]# "
+    quiet = "stty -echo; unset PROMPT_COMMAND"
+    authenticate = [("sudo -k; sudo -v", user_shell)]
+    if sudo_prompt:
+        authenticate = [("sudo -k; sudo -v", sudo_prompt), (vm_mod.PASSWORD, user_shell)]
+    console = FakeConsole("starter-smoke login: ", [
+        (vm_mod.USER, "Password: "),
+        (vm_mod.PASSWORD, user_shell),
+        (quiet, user_shell),
+        *authenticate,
+        ("sudo bash --noprofile --norc", root_shell),
+        (quiet, root_shell),
+        (f"export PS1='{vm_mod.PROMPT}'", vm_mod.PROMPT),
+    ])
+    vm = object.__new__(vm_mod.VM)  # __init__ would start QEMU
+    vm.child = console
+
+    vm.root_login()
+
+    assert console.exchange == []
 
 
 def machine_id(char="1"):

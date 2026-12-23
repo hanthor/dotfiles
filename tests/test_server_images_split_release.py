@@ -1,8 +1,11 @@
 """Oversized release media must split into uploadable, exactly restorable parts."""
 import hashlib
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "server-images" / "split-release.py"
 LIMIT = 1000
@@ -81,3 +84,51 @@ def test_file_without_an_accepted_checksum_is_refused(tmp_path):
     assert result.returncode != 0
     assert "a.iso: no entry in SHA256SUMS" in result.stderr
     assert (tmp_path / "a.iso").exists()
+
+
+def test_one_bad_file_leaves_every_file_whole(tmp_path):
+    contents = make_release(tmp_path, a_iso=3 * LIMIT, b_iso=3 * LIMIT)
+    (tmp_path / "b.iso").write_bytes(b"x" * 3 * LIMIT)
+    result = split(tmp_path)
+    assert result.returncode != 0
+    assert "b.iso: does not match SHA256SUMS" in result.stderr
+    assert (tmp_path / "a.iso").read_bytes() == contents["a.iso"]
+    assert not list(tmp_path.glob("*.part*"))
+
+
+@pytest.fixture
+def split_mod():
+    spec = importlib.util.spec_from_file_location("split_release", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_parts_that_do_not_restore_the_file_are_refused(split_mod, tmp_path, monkeypatch):
+    make_release(tmp_path, a_iso=3 * LIMIT)
+    real_split = split_mod.split
+
+    def damaged_split(path, part_size):
+        parts = real_split(path, part_size)
+        parts[-1].write_bytes(b"x" * LIMIT)
+        return parts
+
+    monkeypatch.setattr(split_mod, "split", damaged_split)
+    monkeypatch.setattr(sys, "argv", ["split-release.py", str(tmp_path), "--part-size", str(LIMIT)])
+    with pytest.raises(SystemExit, match="a.iso: parts do not restore the accepted file"):
+        split_mod.main()
+    assert not (tmp_path / "SHA256SUMS.parts").exists()
+
+
+def test_default_part_size_is_below_the_github_asset_limit(split_mod, tmp_path, monkeypatch):
+    github_limit = 2 * 1024**3
+    with (tmp_path / "a.iso").open("wb") as media:
+        media.truncate(github_limit)  # sparse
+    (tmp_path / "SHA256SUMS").write_text("accepted  a.iso\n")
+    # Other tests cover the checksums; hashing 2 GiB here would only be slow.
+    monkeypatch.setattr(split_mod, "digest", lambda *paths: "accepted")
+    monkeypatch.setattr(sys, "argv", ["split-release.py", str(tmp_path)])
+    split_mod.main()
+    sizes = [part.stat().st_size for part in tmp_path.glob("a.iso.part-*")]
+    assert sum(sizes) == github_limit
+    assert max(sizes) < github_limit
