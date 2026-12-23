@@ -5,6 +5,9 @@ These are proposed bootable K3s images, not the current OS or workloads of eithe
 The Utah-based images built in CI; the starter ISO was about 5.94 GiB.
 Acceptance allows media up to 8 GiB, but the publication workflow still
 rejects release assets of 2 GiB or more ([issue #351](https://github.com/hanthor/dotfiles/issues/351)).
+No Utah build has been published: do not treat the existing dated releases as
+accepted Utah builds. See [Large release media](#large-release-media) for the
+proposed way past the limit.
 In [CI](https://github.com/hanthor/dotfiles/actions/runs/40605226540), the
 starter installer completed, but its installed VM never presented a serial
 login within ten minutes; installation and cluster acceptance did not pass.
@@ -49,6 +52,26 @@ Download dated ISO releases from [GitHub Releases](https://github.com/hanthor/do
 - `{bihar,karnataka,starter}.oci.tar` — OCI archives for `bootc switch`
 - `SHA256SUMS` — checksums for all artifacts
 - `provenance.json` — builder details (source commits, acceptance proofs)
+
+### Large release media
+
+GitHub limits each release asset to less than 2 GiB. The proposal is to keep
+publishing on GitHub Releases and split larger files with
+`server-images/split-release.py`. **The publication workflow does not call it yet.**
+
+- `SHA256SUMS` keeps the checksum of each whole, accepted file. The script
+  refuses a file that does not match it, and checks that the parts restore it.
+- `SHA256SUMS.parts` lists the checksums of the parts (1900 MiB each at most).
+- Files are split in place, so CI needs free space for one part, not for a
+  second copy of the media. The split must come after the registry push, which
+  needs the whole OCI archives.
+
+To restore a split file, download all its parts and `SHA256SUMS`, then:
+
+```bash
+cat bihar-installer.iso.part-* > bihar-installer.iso
+sha256sum --check --ignore-missing SHA256SUMS
+```
 
 ### Development/Testing
 
