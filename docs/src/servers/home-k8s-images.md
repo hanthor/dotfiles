@@ -20,8 +20,11 @@ passed installer acceptance, including authenticated serial login, bootc switch
 and a two-node K3s check. Physical serial recovery remains unverified.
 Later runs, including [51408987065](https://github.com/hanthor/dotfiles/actions/runs/51408987065),
 stopped at the starter's sudo step. The test driver now also accepts the prompt
-of sudo-rs, which Utah ships; installer acceptance must pass again before any
-publication.
+of sudo-rs, which Utah ships. Run
+[51418641218](https://github.com/hanthor/dotfiles/actions/runs/51418641218)
+passed the sudo step and stopped at the iSCSI identity check; the driver now
+accepts an initiator name file with a comment header. Installer acceptance must
+pass again before any publication.
 
 ## Image Variants
 

@@ -183,11 +183,18 @@ fi
 '''
 
 
+def initiator_name(text):
+    # open-iscsi's iscsi-gen-initiatorname writes a comment header before the name.
+    names = re.findall(r"(?m)^InitiatorName=iqn\.\S+$", text)
+    if len(names) != 1:
+        raise RuntimeError(f"Missing installed iSCSI identity: {text!r}")
+    return names[0]
+
+
 def assert_identity(identity):
     if not re.fullmatch(r"[0-9a-f]{32}", identity["machine_id"]) or identity["machine_id"] == "0" * 32:
         raise RuntimeError("Missing or invalid installed machine identity")
-    if not identity["iqn"].startswith("InitiatorName=iqn."):
-        raise RuntimeError("Missing installed iSCSI identity")
+    initiator_name(identity["iqn"])
 
 
 def assert_distinct_identities(artifacts, *, required=()):
@@ -198,7 +205,8 @@ def assert_distinct_identities(artifacts, *, required=()):
             identities[node] = json.loads(path.read_text())
             assert_identity(identities[node])
     for key in ("machine_id", "iqn"):
-        values = [identity[key] for identity in identities.values()]
+        values = [initiator_name(identity[key]) if key == "iqn" else identity[key]
+                  for identity in identities.values()]
         if len(values) != len(set(values)):
             raise RuntimeError(f"Cloned installed node identity: {key}")
 

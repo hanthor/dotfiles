@@ -150,6 +150,32 @@ def test_assert_identity_rejects_non_iscsi_iqn(vm_mod):
         vm_mod.assert_identity({"machine_id": machine_id(), "iqn": "iqn.2024-01.test:1"})
 
 
+ISCSI_HEADER = """##
+## /etc/iscsi/initiatorname.iscsi
+##
+## Default iSCSI InitiatorName for this host.
+## DO NOT EDIT OR REMOVE THIS FILE!
+"""
+
+
+def test_assert_identity_accepts_name_after_comment_header(vm_mod):
+    vm_mod.assert_identity({"machine_id": machine_id(),
+                            "iqn": ISCSI_HEADER + "InitiatorName=iqn.1994-05.com.redhat:ab12"})
+
+
+@pytest.mark.parametrize("text", [
+    ISCSI_HEADER + "InitiatorName=",
+    ISCSI_HEADER,
+    "## InitiatorName=iqn.x",
+    "",
+    "InitiatorName=iqn.2024-01.test:1\nInitiatorName=iqn.2024-01.test:2",
+], ids=["empty-name", "header-only", "commented-out", "empty-file", "two-names"])
+def test_assert_identity_rejects_file_without_exactly_one_name(vm_mod, text):
+    with pytest.raises(RuntimeError, match="^Missing installed iSCSI identity") as error:
+        vm_mod.assert_identity({"machine_id": machine_id(), "iqn": text})
+    assert repr(text) in str(error.value)
+
+
 # --- assert_distinct_identities --------------------------------------------
 
 def write_identity(path, node, char):
@@ -183,6 +209,15 @@ def test_distinct_identities_reject_cloned_iqn_only(vm_mod, tmp_path):
     other = identity("5")
     other["iqn"] = identity("4")["iqn"]
     (tmp_path / "karnataka-identity.json").write_text(json.dumps(other))
+    with pytest.raises(RuntimeError, match="Cloned installed node identity: iqn"):
+        vm_mod.assert_distinct_identities(tmp_path)
+
+
+def test_distinct_identities_reject_cloned_iqn_under_different_comments(vm_mod, tmp_path):
+    name = identity("4")["iqn"]
+    for node, char in (("bihar", "4"), ("karnataka", "5")):
+        text = f"{ISCSI_HEADER}## Generated on {node}\n{name}"
+        (tmp_path / f"{node}-identity.json").write_text(json.dumps({"machine_id": machine_id(char), "iqn": text}))
     with pytest.raises(RuntimeError, match="Cloned installed node identity: iqn"):
         vm_mod.assert_distinct_identities(tmp_path)
 
