@@ -18,6 +18,10 @@ image now guards the authenticated serial getty using the kernel's sysfs UART
 type. A subsequent [CI run](https://github.com/hanthor/dotfiles/actions/runs/40623765935)
 passed installer acceptance, including authenticated serial login, bootc switch
 and a two-node K3s check. Physical serial recovery remains unverified.
+Later runs, including [51408987065](https://github.com/hanthor/dotfiles/actions/runs/51408987065),
+stopped at the starter's sudo step. The test driver now also accepts the prompt
+of sudo-rs, which Utah ships; installer acceptance must pass again before any
+publication.
 
 ## Image Variants
 

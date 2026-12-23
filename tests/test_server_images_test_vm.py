@@ -42,6 +42,23 @@ def vm_mod():
     return load()
 
 
+@pytest.mark.parametrize("prompt", [
+    "[sudo] password for nodeadmin: ",
+    "[sudo: authenticate] Password: ",
+    "[sudo: authentifier] Mot de passe : ",
+])
+def test_sudo_prompt_matches_c_sudo_and_sudo_rs(vm_mod, prompt):
+    assert re.search(vm_mod.SUDO_PROMPT, prompt)
+
+
+@pytest.mark.parametrize("text", [
+    "[nodeadmin@starter-smoke ~]$ ",
+    "[sudo: authenticate] Password",
+])
+def test_sudo_prompt_ignores_other_text(vm_mod, text):
+    assert not re.search(vm_mod.SUDO_PROMPT, text)
+
+
 def machine_id(char="1"):
     return char * 32
 

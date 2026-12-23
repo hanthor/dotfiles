@@ -24,6 +24,8 @@ USER = "nodeadmin"
 PASSWORD = "Disposable-Tui-Only-42!"
 PAYLOAD = "oci:/usr/share/home-k8s/payload"
 PROMPT = "NODE_SMOKE_PROMPT> "
+# Utah ships sudo-rs ("[sudo: authenticate] Password:"); C sudo's prompt is still accepted.
+SUDO_PROMPT = r"\[sudo(?:\] password for [^\r\n]*|: [^\]\r\n]+\] [^\r\n]*):"
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 
@@ -94,7 +96,7 @@ class VM:
         self.child.sendline("stty -echo; unset PROMPT_COMMAND")
         self.child.expect(r"\$ ", timeout=30)
         self.child.sendline("sudo -k; sudo -v")
-        outcome = self.child.expect([r"\[sudo\] password for .*:", r"\$ "], timeout=30)
+        outcome = self.child.expect([SUDO_PROMPT, r"\$ "], timeout=30)
         if outcome == 0:
             self.child.sendline(PASSWORD)
             self.child.expect(r"\$ ", timeout=30)
