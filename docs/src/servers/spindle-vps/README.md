@@ -77,6 +77,21 @@ Caddy, causing an interruption. Nothing secret is printed or committed.
 The supplied Caddyfile includes the Hive routes. Do not deploy a Matrix-only Caddyfile over the
 shared live configuration: doing so removes Hive TLS sites and causes Cloudflare 525 errors.
 
+### Edit the live Caddyfile
+
+Caddy mounts the directory `/srv/spindle/caddy-etc` as `/etc/caddy`. `/srv/spindle/Caddyfile` is a
+symlink to `caddy-etc/Caddyfile`. Edit `caddy-etc/Caddyfile` itself: `sed -i` on the symlink replaces
+the link with a separate file that Caddy does not read. Then check that both sides match, and reload:
+
+```bash
+cd /srv/spindle
+docker exec spindle-caddy-1 cat /etc/caddy/Caddyfile | cmp - Caddyfile &&
+  docker exec spindle-caddy-1 caddy reload --adapter caddyfile --config /etc/caddy/Caddyfile
+```
+
+`deploy.sh` makes the same check after it starts the stack. `hive-failover` makes it before each reload,
+and `hive-failover status` prints the result.
+
 ## 2b. Join the tailnet and lock down
 
 ```bash

@@ -28,7 +28,7 @@ umask 077
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 out="${render_only:-$work/out}"
-mkdir -p "$out/mas/secrets"
+mkdir -p "$out/mas/secrets" "$out/caddy-etc"
 
 # ── render ────────────────────────────────────────────────────────────────
 age -d -i "$HOME/.ssh/id_ed25519" "$STATE" |
@@ -73,7 +73,10 @@ yq eval-all 'select(fileIndex == 0) * select(fileIndex == 1)' "$work/underrides.
 grep -q '/secrets/ess-' "$out/mas/config.yaml" && { echo "unrewritten secret path left in MAS config" >&2; exit 1; }
 grep -q 'svc.cluster.local' "$out/mas/config.yaml" && { echo "unrewritten cluster hostname left in MAS config" >&2; exit 1; }
 
-cp "$KIT/compose.yaml" "$KIT/Caddyfile" "$out/"
+cp "$KIT/compose.yaml" "$out/"
+# Caddy mounts caddy-etc/ as /etc/caddy; ./Caddyfile is a link to the same file for people and hive-failover.
+cp "$KIT/Caddyfile" "$out/caddy-etc/Caddyfile"
+ln -sfn caddy-etc/Caddyfile "$out/Caddyfile"
 yq eval-all 'select(fileIndex == 0) * select(fileIndex == 1)' "$KIT/livekit.yaml" "$work/livekit-keys.yaml" > "$out/livekit.yaml"
 python3 - "$out/spindle.toml" <<'PY'
 import sys, tomllib
@@ -121,6 +124,8 @@ rsh 'cd /srv/spindle && { test -f import/.mas-restored || { docker compose exec 
 
 # ── run ───────────────────────────────────────────────────────────────────
 rsh 'cd /srv/spindle && docker compose pull && docker compose run --rm mas database migrate --config /config/config.yaml && docker compose up -d && docker compose restart caddy spindle'
+rsh 'cd /srv/spindle && docker compose exec -T caddy cat /etc/caddy/Caddyfile | cmp - Caddyfile' ||
+  { echo "Caddy does not read /srv/spindle/Caddyfile; check the caddy-etc mount" >&2; exit 1; }
 echo "up. Point matrix.reilly.asia, auth.reilly.asia, and call.reilly.asia to 92.5.82.232; keep the reilly.asia Worker domain unchanged, then:"
 echo "  curl https://matrix.reilly.asia/_matrix/client/versions"
 echo "  curl https://auth.reilly.asia/.well-known/openid-configuration"

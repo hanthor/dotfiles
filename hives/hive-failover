@@ -78,14 +78,18 @@ check_alert_ports() {  # host: alert-only; never touches lease, pending or down_
 running_count() { rsh "$1" 'sudo podman ps -q --filter label=com.docker.compose.project=hives | wc -l'; }
 set_lease() { echo "$1" > "$LEASE.tmp" && chmod 644 "$LEASE.tmp" && mv "$LEASE.tmp" "$LEASE"; }
 
+caddyfile_matches() {  # the container must see the host file, or a reload brings back old routes
+  docker exec "$CADDY_CTR" cat /etc/caddy/Caddyfile 2>/dev/null | cmp -s - "$CADDYFILE"
+}
+
 set_caddy() {
   local ip=${IP[$1]} tmp
   tmp=$(mktemp)
   sed -E "s#reverse_proxy 100\.(103\.44\.48|66\.158\.127):(310[0-4])#reverse_proxy $ip:\2#" "$CADDYFILE" > "$tmp"
-  cmp -s "$tmp" "$CADDYFILE" || cat "$tmp" > "$CADDYFILE"   # in place: keep the bind-mounted inode
+  cmp -s "$tmp" "$CADDYFILE" || cat "$tmp" > "$CADDYFILE"   # in place: CADDYFILE is a symlink into the mounted caddy-etc/
   rm -f "$tmp"
-  docker cp "$CADDYFILE" "$CADDY_CTR:/tmp/Caddyfile" >/dev/null &&
-    docker exec "$CADDY_CTR" caddy reload --adapter caddyfile --config /tmp/Caddyfile >/dev/null 2>&1
+  caddyfile_matches || { notify "Caddy not reloaded: /etc/caddy/Caddyfile in $CADDY_CTR differs from $CADDYFILE"; return 1; }
+  docker exec "$CADDY_CTR" caddy reload --adapter caddyfile --config /etc/caddy/Caddyfile >/dev/null 2>&1
 }
 
 wait_healthy() {  # host minutes
@@ -164,6 +168,7 @@ cmd_status() {
       "$(failing_alert_ports $h | sed 's/^$/-/')" "$(running_count $h 2>/dev/null || echo ?)"
   done
   grep -oE 'reverse_proxy 100\.[0-9.]+:310[0-4]' "$CADDYFILE" | sort -u
+  echo "container Caddyfile matches host: $(caddyfile_matches && echo yes || echo no)"
 }
 
 case "${1:-}" in

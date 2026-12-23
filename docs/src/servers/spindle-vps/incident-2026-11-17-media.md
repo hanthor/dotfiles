@@ -43,10 +43,11 @@ Not Spindle bugs, still open:
   `spindle_http_requests_total{route="unmatched"}` counts paths Spindle does not serve.
 - **`docker logs spindle-caddy-1` shows nothing new:** the container's json log file was deleted from disk.
   Log to a file in `/data` instead (above).
-- **Editing `Caddyfile` or `spindle.toml`:** both are single-file bind mounts. `sed -i` and most editors
-  replace the inode, and the container keeps reading the old file. Write in place
-  (`cat new > Caddyfile`, or Python `open(p, "r+")` + `truncate`), or restart the container.
-  Check with `docker exec spindle-caddy-1 cat /etc/caddy/Caddyfile`.
+- **Editing `spindle.toml`:** it is a single-file bind mount. `sed -i` and most editors replace the
+  inode, and the container keeps reading the old file. Write in place (`cat new > spindle.toml`, or
+  Python `open(p, "r+")` + `truncate`), or restart the container.
+- **Editing `Caddyfile`:** it was the same kind of mount until 2026-12-17; Caddy now mounts the directory
+  `caddy-etc`. See [Edit the live Caddyfile](README.md#edit-the-live-caddyfile).
 - **Seeing what a client requests:** `sudo tcpdump -i any -A "tcp port 8008 and host <spindle container IP>"`
   shows plaintext proxy→Spindle traffic (it includes bearer tokens; do not save it).
 - **Partial-state rooms:** `docker logs spindle-spindle-1 | grep -E "resync|partial-state"`.

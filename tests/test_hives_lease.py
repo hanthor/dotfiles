@@ -40,6 +40,14 @@ case "$cmd" in
 esac
 '''
 
+# The container sees the host file through the directory mount, unless
+# FAKE_CONTAINER_CADDYFILE names a stale copy.
+DOCKER = LOG + r'''
+case "$*" in
+  *" cat /etc/caddy/Caddyfile") cat "${FAKE_CONTAINER_CADDYFILE:-$HIVE_FAILOVER_CADDYFILE}" ;;
+esac
+'''
+
 
 @pytest.fixture
 def env(stub_env, tmp_path):
@@ -49,7 +57,7 @@ def env(stub_env, tmp_path):
     e["FAKE_LOG"] = str(log)
     write_stub(bindir, "curl", CURL)
     write_stub(bindir, "ssh", SSH)
-    write_stub(bindir, "docker", LOG)
+    write_stub(bindir, "docker", DOCKER)
     write_stub(bindir, "logger", LOG)
     write_stub(bindir, "sleep", LOG)
     write_stub(bindir, "podman", LOG + 'echo "${FAKE_PODMAN_PS:-}" | tr " " "\\n" | grep .\n')
@@ -138,6 +146,47 @@ def test_failover_pending_old_stopped_activates(fo):
     assert "100.66.158.127:3104" in caddy.read_text()
     assert "100.103.44.48" not in caddy.read_text()
     assert not (state / "pending").exists()
+
+
+def test_failover_reloads_the_mounted_caddyfile_through_symlink(fo, tmp_path):
+    """/srv/spindle/Caddyfile is a symlink into the mounted directory (#513)."""
+    e, log, state, caddy = fo
+    real = tmp_path / "caddy-etc" / "Caddyfile"
+    real.parent.mkdir()
+    caddy.rename(real)
+    caddy.symlink_to("caddy-etc/Caddyfile")
+    (state / "active").write_text("none\n")
+    (state / "pending").write_text("karnataka\n")
+    (state / "down_since").write_text(ago(6))
+    run("hive-failover", e, "check")
+    assert caddy.is_symlink()
+    assert "100.66.158.127:3104" in real.read_text()
+    docker = calls(log, "docker")
+    assert not any(l.startswith("docker cp") for l in docker)
+    assert any("caddy reload" in l and "--config /etc/caddy/Caddyfile" in l for l in docker)
+
+
+def test_failover_does_not_reload_a_stale_container_caddyfile(fo, tmp_path):
+    e, log, state, _ = fo
+    stale = tmp_path / "stale"
+    stale.write_text("old\n")
+    e["FAKE_CONTAINER_CADDYFILE"] = str(stale)
+    (state / "active").write_text("none\n")
+    (state / "pending").write_text("karnataka\n")
+    (state / "down_since").write_text(ago(6))
+    run("hive-failover", e, "check")
+    assert not any("caddy reload" in l for l in calls(log, "docker"))
+    assert any("differs" in l for l in ntfy(log))
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_failover_status_compares_caddyfiles(fo, tmp_path, stale):
+    e, _, _, _ = fo
+    if stale:
+        (tmp_path / "stale").write_text("old\n")
+        e["FAKE_CONTAINER_CADDYFILE"] = str(tmp_path / "stale")
+    r = run("hive-failover", e, "status")
+    assert f"container Caddyfile matches host: {'no' if stale else 'yes'}" in r.stdout
 
 
 def test_failover_pending_old_still_running_waits(fo):
