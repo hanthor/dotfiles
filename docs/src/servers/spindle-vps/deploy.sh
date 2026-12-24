@@ -4,9 +4,12 @@
 #
 #   ./deploy.sh <vps-tailnet-ip-or-host> [ssh-user]  full deploy (idempotent)
 #   ./deploy.sh --render-only <dir>               write the rendered configs to <dir> and stop
+#   ./deploy.sh --render-only <dir> --stalwart    the same, but spindle.toml has the built-in OIDC
+#                                                 provider with Stalwart sign-in instead of MAS (#501)
 #
 # Secrets are read from the age-encrypted cluster-state into a private temp directory, then copied
-# into /srv/spindle (0700); they are never printed or committed. No ESS chart or workload runs here.
+# into /srv/spindle (0700); they are never printed or committed. The Stalwart client secret comes
+# from Bitwarden. No ESS chart or workload runs here.
 set -euo pipefail
 
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,12 +17,19 @@ BK="${BACKUP_DIR:-$HOME/backups/tunaos-aws-2026-10-25}"
 STATE="$BK/cluster-state.himachal.tar.gz.age"
 DATA_TAR="$BK/s3/postgres/shutdown-export-2026-10-25/ess_ess-spindle-data.tar.gz"
 MAS_DUMP="$BK/s3/postgres/2026-10-25/mas.dump"
+STALWART_ITEM="spindle-stalwart-oidc" # Bitwarden login; password = secret of the OAuth client `spindle`
 export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
 
 render_only=""
 if [ "${1:-}" = "--render-only" ]; then render_only="${2:?usage: --render-only <dir>}"; fi
+stalwart=""
+if [ -n "$render_only" ] && [ $# -eq 3 ] && [ "$3" = "--stalwart" ]; then
+  stalwart=1
+elif [[ " $* " == *" --stalwart "* ]] || { [ -n "$render_only" ] && [ $# -gt 2 ]; }; then
+  echo "usage: --render-only <dir> [--stalwart]; --stalwart cannot deploy" >&2; exit 2
+fi
 vps="${1:-}"; user="${2:-ubuntu}"
-[ -n "$render_only" ] || [ -n "$vps" ] || { sed -n '2,10p' "$0"; exit 2; }
+[ -n "$render_only" ] || [ -n "$vps" ] || { sed -n '2,13p' "$0"; exit 2; }
 
 for f in "$STATE" "$DATA_TAR" "$MAS_DUMP"; do [ -f "$f" ] || { echo "missing $f" >&2; exit 1; }; done
 for t in age yq jq tar; do command -v "$t" >/dev/null || { echo "need $t" >&2; exit 1; }; done
@@ -51,14 +61,28 @@ secret ess ess-generated ELEMENT_CALL_LIVEKIT_SECRET > "$out/livekit.secret"
 jq -n --rawfile secret "$out/livekit.secret" '{"keys":{"matrix-rtc": $secret}}' > "$work/livekit-keys.yaml"
 for f in "$out"/mas/secrets/* "$out/livekit.secret"; do [ -s "$f" ] || { echo "empty secret $(basename "$f")" >&2; exit 1; }; done
 
-# Spindle: production runtime base + delegated-auth block preserved from the old deployment.
-{
-  cat "$KIT/spindle.base.toml"
-  printf '\n[auth.delegated]\n'
-  printf 'issuer = %s\n' "$(jq -Rn --arg v 'https://auth.reilly.asia/' '$v')"
-  printf 'introspection_endpoint = %s\n' "$(jq -Rn --arg v 'http://mas:8080/oauth2/introspect' '$v')"
-  printf 'homeserver_secret = %s\n' "$(jq -Rs '.' < "$out/mas/secrets/MAS_SYNAPSE_SHARED_SECRET")"
-} > "$out/spindle.toml"
+if [ -n "$stalwart" ]; then
+  # Spindle is the issuer and signs users in through Stalwart; its own password login stays on.
+  # It refuses an upstream provider beside [auth.delegated], so that block is left out.
+  BW_SESSION="$("$KIT/../../../../scripts/bw-unlock.sh")" bw get password "$STALWART_ITEM" \
+    > "$out/stalwart-client.secret" || true
+  grep -q . "$out/stalwart-client.secret" ||
+    { echo "no password in Bitwarden item $STALWART_ITEM (new item? run bw sync)" >&2; exit 1; }
+  {
+    sed 's#^builtin_oidc = false$#builtin_oidc = true\noidc_issuer = "https://auth.reilly.asia/"#' "$KIT/spindle.base.toml"
+    printf '\n'
+    cat "$KIT/spindle.stalwart.toml"
+  } > "$out/spindle.toml"
+else
+  # Spindle: production runtime base + delegated-auth block preserved from the old deployment.
+  {
+    cat "$KIT/spindle.base.toml"
+    printf '\n[auth.delegated]\n'
+    printf 'issuer = %s\n' "$(jq -Rn --arg v 'https://auth.reilly.asia/' '$v')"
+    printf 'introspection_endpoint = %s\n' "$(jq -Rn --arg v 'http://mas:8080/oauth2/introspect' '$v')"
+    printf 'homeserver_secret = %s\n' "$(jq -Rs '.' < "$out/mas/secrets/MAS_SYNAPSE_SHARED_SECRET")"
+  } > "$out/spindle.toml"
+fi
 
 # MAS: the previous deployment's overrides, repointed at this Compose network and secret paths.
 configmap ess ess-matrix-authentication-service mas-config-underrides.yaml > "$work/underrides.yaml"

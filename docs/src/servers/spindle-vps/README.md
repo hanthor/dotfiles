@@ -77,6 +77,42 @@ Caddy, causing an interruption. Nothing secret is printed or committed.
 The supplied Caddyfile includes the Hive routes. Do not deploy a Matrix-only Caddyfile over the
 shared live configuration: doing so removes Hive TLS sites and causes Cloudflare 525 errors.
 
+### Stalwart sign-in (prototype, #501)
+
+```bash
+./deploy.sh --render-only /tmp/r --stalwart
+```
+
+This renders a `spindle.toml` in which Spindle is the issuer (`https://auth.reilly.asia/`) and offers
+sign-in through Stalwart (`https://id.reilly.asia`), from [`spindle.stalwart.toml`](spindle.stalwart.toml).
+Password login stays on. The client secret comes from the password of the Bitwarden login
+`spindle-stalwart-oidc` and goes to `stalwart-client.secret`, not into the TOML.
+The flag works only with `--render-only`. The other rendered files are the same as without it, so they
+still describe MAS: **do not copy the directory over `/srv/spindle`.**
+
+Rollout, by an operator:
+
+1. Copy the secret of the Stalwart OAuth client `spindle` (Kubernetes Secret `identity/oidc-spindle`) into
+   the Bitwarden login `spindle-stalwart-oidc`, then run `bw sync` and the command above.
+2. Upgrade Spindle to v0.1.12 or later, which has the admin `external_ids`
+   ([tuna-os/spindle#1243](https://github.com/tuna-os/spindle/pull/1243)).
+3. Copy `stalwart-client.secret` to `/srv/spindle/`, readable by uid 1000, and mount it read-only at
+   `/etc/spindle/stalwart-client.secret` in the live `compose.yaml`. Add the `[[auth.upstream_oidc]]`
+   block to the live `spindle.toml`, and compare its `[auth]` table with the rendered one. Recreate the
+   `spindle` container.
+4. Before anyone uses the new button, link the owner's account. `<sub>` is Stalwart's numeric account
+   id, not the email address. The list replaces all upstream links of the account:
+
+   ```bash
+   curl -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+     https://matrix.reilly.asia/_synapse/admin/v2/users/@james:reilly.asia \
+     -d '{"external_ids":[{"auth_provider":"stalwart","external_id":"<sub>"}]}'
+   ```
+
+5. Test a throwaway Stalwart account first. Its description in Stalwart becomes the Matrix localpart, so
+   use a valid one, such as `sso-test`. Then test `@james`, and then a password login.
+6. Delete the rendered directory.
+
 ## 2b. Join the tailnet and lock down
 
 ```bash

@@ -44,6 +44,7 @@ Common items consumed by units and scripts (the unit sources and their configura
 | `omp-auth-broker-token` | Login (password) | `omp` unit — broker client token (item configurable) |
 | `forgejo.manatee-basking.ts.net` | Login | `forgejo-registry` unit — Podman registry login |
 | `ntfy-topic` | Login (password) | `notify-failure` — ntfy topic for failure alerts, written to `~/.config/notify-failure.env` on a secret-enabled apply |
+| `spindle-stalwart-oidc` | Login (password) | `docs/src/servers/spindle-vps/deploy.sh --render-only <dir> --stalwart` — secret of the Stalwart OAuth client `spindle` |
 | `bw-api-key` | Login | `scripts/bw-resolve.sh` — `bw login --apikey` on a remote |
 | `James Bitwarden` | Login | `scripts/bw-resolve.sh` — non-interactive unlock on a remote |
 
