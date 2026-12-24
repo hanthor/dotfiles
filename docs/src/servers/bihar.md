@@ -51,6 +51,20 @@ in `/var/srv/hives`. See [Hives hosting](hives.md).
 - Bitwarden phase 2 is not done yet. Run `just apply` from an
   interactive terminal (`skip_pipewire_audio` is already set in `host_vars`).
 
+## Disk encryption
+
+Not recorded yet whether `/var` is encrypted. Check on the host: a `crypt` device above the
+`/var` file system means LUKS.
+
+```bash
+lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINTS
+```
+
+It matters here because `/var` holds the Stalwart and Life Hub volumes and copies of
+karnataka's etcd snapshots, and [Secrets encryption](home-k3s.md#secrets-encryption-at-rest)
+does not protect them if the disk is stolen. If `/var` is not encrypted, add LUKS at the next
+reinstall, with TPM2 unlock: this host must start again after a power cut with nobody there.
+
 ## Timers
 
 | Unit | Purpose |

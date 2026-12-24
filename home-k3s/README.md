@@ -5,7 +5,8 @@ directory holds host files. What runs on the cluster is in
 [tuna-os/cluster](https://github.com/tuna-os/cluster) and the private
 `hanthor/home-cluster`, applied by Flux: change it there.
 
-`karnataka/config.yaml` matches the host (2026-12-22).
+`karnataka/config.yaml` matches the host (2026-12-22), except `secrets-encryption`: that
+needs the [manual activation](../docs/src/servers/home-k3s.md#secrets-encryption-at-rest).
 
 - `bihar/`: the **former separate server**: k3s, firewall, `reset-k3s.sh`, KubeStellar notes.
   Do not run its `install-host.sh` or `reset-k3s.sh` on bihar now.
