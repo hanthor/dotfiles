@@ -605,6 +605,9 @@ def test_no_tailnet_traffic_reaches_caddy_around_the_proxy_header():
 def test_karnataka_pod_gap_names_both_tailnet_paths(name, start, end):
     page = (REPO / f"docs/src/servers/stalwart-{name}.md").read_text()
     section = page.split(start)[1].split(end)[0]
-    bullet = " ".join(next(b for b in re.split(r"\n(?=- |\n)", section) if "karnataka's" in b).split())
+    bullet = " ".join(next(b for b in re.split(r"\n(?=- |\n)", section) if "home-proxy:443" in b).split())
     assert "8445" in bullet and "id.home.reilly.asia" in bullet
     assert "left open" in bullet and "home-proxy:443" in bullet and "other `*.home.reilly.asia`" in bullet
+    # home-proxy is its own tailnet node, so bihar pods enter the tailnet to reach it too.
+    assert "from a pod on either node" in bullet and "from a pod on karnataka" in bullet
+    assert "karnataka's" in bullet and "bihar's `100.103.44.48`" in bullet and "left open for both" in bullet

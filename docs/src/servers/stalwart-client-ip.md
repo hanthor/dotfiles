@@ -224,8 +224,8 @@ node. Follow [the tailnet access rule](stalwart-dcr.md#close-the-loopback-gap), 
   covers the port, so narrow the wider rule.
 - Leave out **karnataka and bihar** also, not only personal devices. Pods on karnataka,
   which runs the pull-request builds, reach the tailnet through their node.
-- Pods on bihar never enter the tailnet when they connect to bihar's own address. Only
-  bihar's firewall stops them.
+- Pods on bihar never enter the tailnet when they connect to bihar's own address (8445 and
+  8446). Only bihar's firewall stops them there.
 
 **Two more ways write the header themselves**, so a client cannot send a false one. They are
 `tailscale serve` on 8445 and the `home-proxy` pod, which serves `https://id.home.reilly.asia`
@@ -234,11 +234,12 @@ and also answers other pods on its pod address:
 - A pod that connects straight to the `home-proxy` pod reaches Stalwart with its own pod
   address. It can be banned, and after step 6 of the rollout both
   [administrator locks](stalwart-admin-hardening.md) refuse it.
-- A pod on karnataka that uses 8445 or `https://id.home.reilly.asia` goes through its node's
-  tailnet connection, so Stalwart sees karnataka's tailnet address. Both locks allow it. Leave
-  karnataka out of 8445 in the tailnet's access rules, unless you sign in from it. That does not
-  close `id.home.reilly.asia`, which is **left open**: a rule on `home-proxy:443` would also cut
-  karnataka off from the other `*.home.reilly.asia` services.
+- A connection to `https://id.home.reilly.asia` from a pod on either node, or to 8445 from a pod on karnataka,
+  goes through the tailnet connection of that pod's node. `home-proxy` is a tailnet node of its own, so this includes
+  bihar pods on that URL. Stalwart sees the node's tailnet address (karnataka's, or bihar's `100.103.44.48`),
+  and both locks allow it. Leave karnataka out of 8445 in the tailnet's access rules, unless you sign in from
+  it. That does not close `id.home.reilly.asia`, which is **left open for both**: a rule on `home-proxy:443`
+  would also cut the two nodes off from the other `*.home.reilly.asia` services.
 
 ## Decision 3: alert on each ban
 

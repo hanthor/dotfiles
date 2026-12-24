@@ -364,12 +364,14 @@ tick "restrict to the tailnet path" in the issue as fully done while these are o
   builds run in pods. The rollout closes this: its
   [NetworkPolicy](stalwart-client-ip.md#who-can-connect) lets no pod reach 8080, and its last step removes
   `10.42.0.0/16` from the administrator's `allowedIps`.
-- **Port 8445 and `https://id.home.reilly.asia`, from a pod on karnataka.** Such a pod reaches the tailnet
-  through its node. After the rollout, Stalwart sees it as karnataka's tailnet address on both, which both locks
-  allow. Failed sign-ins can then ban that address, which they cannot do before. For 8445, leave karnataka out
-  of that port in the tailnet's access rules. `id.home.reilly.asia` is **left open**: a rule on
-  `home-proxy:443` would also cut karnataka off from the other `*.home.reilly.asia` services. For a pod on
-  bihar, only bihar's firewall is in the way of 8445.
+- **`https://id.home.reilly.asia` from a pod on either node, and port 8445 from a pod on karnataka.** Such a
+  pod reaches the tailnet through its node. This is true on bihar too for `id.home.reilly.asia`, because
+  `home-proxy` is a tailnet node of its own. After the rollout, Stalwart sees the node's tailnet address
+  (karnataka's, or bihar's `100.103.44.48`), which both locks allow. Failed sign-ins can then ban that
+  address, which they cannot do before. For 8445, leave karnataka out of that port in the tailnet's access
+  rules. `id.home.reilly.asia` is **left open for both**: a rule on `home-proxy:443` would also cut the two
+  nodes off from the other `*.home.reilly.asia` services. A pod on bihar connects to 8445 on its own node,
+  without the tailnet, so only bihar's firewall is in the way there.
 - **A false PROXY header.** The `http-proxy` listener believes the address in the PROXY header. A pod on
   port 8081, or a tailnet device or pod on bihar's port 8446, can claim to be `127.0.0.1`, which is exempt
   from both locks. The NetworkPolicy and the tailnet access rule in
