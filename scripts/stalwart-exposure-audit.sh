@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Audit whether Stalwart's listeners (8080 http, 8081 http-proxy) are exposed
-# outside the tailnet on bihar. Read-only: it only lists state.
+# Audit whether Stalwart's listeners (8080 http, 8081 http-proxy) and the
+# `tailscale serve` ports in front of them (8445, 8446) are exposed outside the
+# tailnet on bihar. Read-only: it only lists state.
 # Background: docs/src/servers/stalwart-client-ip.md
 set -uo pipefail
 
 usage() {
   echo 'Usage: stalwart-exposure-audit.sh [--only host|cluster] [--context NAME]
 
-Checks that Stalwart ports 8080 and 8081 are not reachable from outside the
-tailnet. It is read-only and changes nothing.
+Checks that Stalwart ports 8080 and 8081, and the tailscale serve ports 8445 and
+8446 that lead to them, are not reachable from outside the tailnet. It is
+read-only and changes nothing.
 
   --only host     only firewalld, listening sockets and Tailscale Funnel.
                   Run on bihar, as root.
@@ -20,10 +22,13 @@ tailnet. It is read-only and changes nothing.
 Without --only it runs both. Exit status: 0 no exposure found, 1 exposure
 found, 2 usage error, 3 cannot check (never a pass).
 
+A listener on a tailnet address is an exposure if a zone of the LAN allows its
+port: a LAN machine can reach that address through a static route to bihar.
+
 A port that a zone allows is reported even if a reject rule closes it again.
-The audit does not read firewalld policies, raw nftables rules, or custom routes
-such as Gateway API, so also probe the LAN address of bihar from a machine that
-is off the tailnet.'
+The audit does not check which pods can connect. It does not read firewalld
+policies, raw nftables rules, or custom routes such as Gateway API, so also probe
+the LAN, tailnet and Service addresses from a LAN machine that is off the tailnet.'
 }
 
 only=''
@@ -41,6 +46,9 @@ while [ "$#" -gt 0 ]; do
     *) usage >&2; exit 2 ;;
   esac
 done
+
+# The listeners, and the tailscale serve ports: 8445 to 8080, 8446 to 8081.
+stalwart_ports='8080 8081 8445 8446'
 
 failed=0
 unchecked=0
@@ -157,16 +165,12 @@ add_service() {
 
 # check_forward PORT PROTOCOL TO_PORT TO_ADDRESS
 check_forward() {
-  local target=${3:-$1} address=$4 text="port $1 to ${4:-this host} port ${3:-$1}" port stalwart_ports own
+  local target=${3:-$1} address=$4 text="port $1 to ${4:-this host} port ${3:-$1}" port ports_there=$stalwart_ports own
   [ "$2" = tcp ] || return 0
   if [ -z "$address" ]; then add_port "$target" "forward of $text"; return 0; fi
   [[ $target =~ ^[0-9]+(-[0-9]+)?$ ]] || { cannot "$where: forward of $text"; return 0; }
-  if in_cluster "$address"; then
-    stalwart_ports='8080 8081 443' # 443 is home-proxy
-  else
-    stalwart_ports='8080 8081 8445 8446' # 8445 and 8446 are tailscale serve
-  fi
-  for port in $stalwart_ports; do
+  if in_cluster "$address"; then ports_there+=' 443'; fi # 443 is home-proxy
+  for port in $ports_there; do
     covers "$port" "$target" || continue
     if ! in_cluster "$address" && [[ $address != 127.* ]]; then
       need ip "$where: forward of $text" || return 0
@@ -186,7 +190,7 @@ attribute() {
 
 check_rich_rule() {
   local rule=$1 word element='' action='' address
-  local source='source address="([^"]*)"' destination='destination address="([^"]*)"'
+  local source='source address="([^"]*)"'
   local -a words
   # Without its attributes, a rule is only its keywords.
   read -ra words <<<"$(sed -E 's/ [a-z-]+=("[^"]*"|[^ "]*)/ /g' <<<"$rule")"
@@ -201,12 +205,10 @@ check_rich_rule() {
   case "$action" in reject|drop|mark) return 0 ;; esac
   # "source NOT address" does not match, so it counts as open to everyone. So
   # does a MAC address or an ipset, which can hold more than tailnet addresses.
-  if [[ $rule != *' invert='* ]]; then
-    if [[ $rule =~ $source ]]; then
-      address=${BASH_REMATCH[1]}
-      if in_tailnet "$address" || in_cluster "$address"; then return 0; fi
-    fi
-    if [[ $rule =~ $destination ]] && in_tailnet "${BASH_REMATCH[1]}"; then return 0; fi
+  # A tailnet destination limits nobody: the LAN can route to that address.
+  if [[ $rule != *' invert='* && $rule =~ $source ]]; then
+    address=${BASH_REMATCH[1]}
+    if in_tailnet "$address" || in_cluster "$address"; then return 0; fi
   fi
   case "$element" in
     forward-port)
@@ -226,12 +228,16 @@ check_rich_rule() {
   esac
 }
 
-# Is PORT listening on an address other than loopback or the tailnet?
+# Where does PORT listen? Prints "tailnet" if only on tailnet addresses, "open"
+# if on any other address, and nothing if a LAN machine cannot reach it: on
+# loopback, or on a socket that is bound to the interface tailscale0.
 listening() {
   awk -v port="$1" '
     { n = split($4, part, ":"); addr = substr($4, 1, length($4) - length(part[n]) - 1) }
-    part[n] == port && addr !~ /^(127\.|\[::1\]|\[::ffff:127\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|\[fd7a:115c:a1e0:)/ { found = 1 }
-    END { exit !found }' <<<"$sockets"
+    part[n] != port || addr ~ /^(127\.|\[::1\]|\[::ffff:127\.)|%tailscale0$/ { next }
+    addr ~ /^(100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|\[fd7a:115c:a1e0:)/ { tailnet = 1; next }
+    { open = 1 }
+    END { if (open) print "open"; else if (tailnet) print "tailnet" }' <<<"$sockets"
 }
 
 # Check one zone in one firewalld configuration (runtime or permanent).
@@ -261,13 +267,13 @@ check_zone() {
       'rich rules') check_rich_rule "$value" ;;
     esac
   done <<<"$zones"
-  for port in 8080 8081; do
+  for port in $stalwart_ports; do
     covers "$port" "$ports" || continue
-    if listening "$port"; then
-      fail "$where allows $port/tcp and a process listens there (see: ss -ltnp sport = :$port)"
-    else
-      echo "NOTE  $where allows $port/tcp, but nothing listens there outside the tailnet"
-    fi
+    case "$(listening "$port")" in
+      open) fail "$where allows $port/tcp and a process listens there (see: ss -ltnp sport = :$port)" ;;
+      tailnet) fail "$where allows $port/tcp and a process listens there on a tailnet address, which a LAN machine can reach through a static route" ;;
+      *) echo "NOTE  $where allows $port/tcp, but nothing listens there that a LAN machine can reach" ;;
+    esac
   done
 }
 

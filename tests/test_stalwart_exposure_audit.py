@@ -179,11 +179,48 @@ def test_open_port_with_listener(audit, zone, addr):
     assert r.returncode == (1 if covered else 0), r.stdout + r.stderr
 
 
-def test_open_port_without_reachable_listener_passes_with_note(audit):
-    listen = OPEN.format("127.0.0.1:8080") + OPEN.format("[::1]:8081") + OPEN.format("100.103.44.48:8080")
+# 8446 and 8445 are the `tailscale serve` ports in front of 8081 and 8080.
+PORTS = ["8080", "8081", "8445", "8446"]
+OPENINGS = [{"ports": "{}/tcp"}, {"ports": "1025-65535/tcp"}, {"services_ports": "{}/tcp"},
+            {"rich": '\n\trule family="ipv4" port port="{}" protocol="tcp" accept'},
+            {"rich": '\n\trule family="ipv4" destination address="100.103.44.48/32" port port="{}" protocol="tcp" accept'},
+            {"forwards": "\n\tport=80:proto=tcp:toport={}:toaddr="}]
+
+
+@pytest.mark.parametrize("port", PORTS)
+@pytest.mark.parametrize("opening", OPENINGS)
+@pytest.mark.parametrize("addr,static_route", [
+    ("0.0.0.0", False), ("[::]", False), ("100.103.44.48", True), ("[fd7a:115c:a1e0::1]", True)])
+def test_every_port_that_leads_to_stalwart_is_checked(audit, port, opening, addr, static_route):
+    zone = {key: value.format(port) for key, value in opening.items()}
+    r = audit("--only", "host", listen=OPEN.format(f"{addr}:{port}"), **zone)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert f"allows {port}/tcp" in r.stdout
+    # Linux accepts a packet for its tailnet address on the LAN interface too.
+    assert ("static route" in r.stdout) == static_route
+
+
+@pytest.mark.parametrize("port", PORTS)
+def test_wildcard_listener_is_reported_before_a_tailnet_one(audit, port):
+    listen = OPEN.format(f"100.103.44.48:{port}") + OPEN.format(f"0.0.0.0:{port}")
+    r = audit("--only", "host", ports=f"{port}/tcp", listen=listen)
+    assert r.returncode == 1 and "static route" not in r.stdout, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("port", PORTS)
+def test_open_port_without_reachable_listener_passes_with_note(audit, port):
+    # A socket that is bound to the interface tailscale0 gets nothing from the LAN.
+    listen = "".join(OPEN.format(f"{addr}:{port}") for addr in (
+        "127.0.0.1", "[::1]", "127.0.0.53%lo", "100.103.44.48%tailscale0", "[fd7a:115c:a1e0::1]%tailscale0"))
     r = audit("--only", "host", ports="1025-65535/tcp", listen=listen)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "NOTE" in r.stdout
+    assert f"NOTE  runtime zone public allows {port}/tcp" in r.stdout
+
+
+@pytest.mark.parametrize("port", PORTS)
+def test_tailnet_listener_behind_a_closed_zone_passes(audit, port):
+    r = audit("--only", "host", listen=OPEN.format(f"100.103.44.48:{port}"))
+    assert r.returncode == 0 and "NOTE" not in r.stdout, r.stdout + r.stderr
 
 
 LISTENING = OPEN.format("0.0.0.0:8080")
@@ -234,7 +271,7 @@ def test_other_ways_to_open_a_port(audit, zone):
     {"rich": RULE + "mark set=0x1"},
     {"rich": RULE + 'source address="100.64.0.0/10" port port="8080" protocol="tcp" accept'},
     {"rich": '\n\trule family="ipv6" source address="fd7a:115c:a1e0::/48" port port="8080" protocol="tcp" accept'},
-    {"rich": RULE + 'destination address="100.103.44.48/32" port port="8080" protocol="tcp" accept'},
+    {"rich": RULE + 'source address="100.64.0.0/10" destination address="100.103.44.48/32" port port="8080" protocol="tcp" accept'},
     {"rich": RULE + 'source address="10.42.0.0/16" accept'},
     {"rich": RULE + 'source address="100.64.0.0/10" forward-port port="80" protocol="tcp" to-port="8080" to-addr="10.42.1.7"'},
     {"forwards": FORWARD.format(80, "udp", 8080, "10.42.1.7")},
@@ -252,6 +289,7 @@ def test_rules_that_do_not_expose_stalwart(audit, zone):
     {"forwards": FORWARD.format(22, "tcp", 2222, "192.168.1.5") + FORWARD.format("8000-8100", "tcp", "", "10.42.1.7")},
     {"forwards": FORWARD.format(80, "tcp", "8000-8100", "10.43.0.9")},
     {"forwards": FORWARD.format(443, "tcp", "", "10.42.1.8")},
+    {"forwards": FORWARD.format(80, "tcp", 8446, "10.42.1.1")},  # the host's own cni0 address
     {"forwards": FORWARD.format(80, "tcp", 8080, "127.0.0.1")},
     {"forwards": FORWARD.format(80, "tcp", 8080, "192.168.0.7")},
     {"forwards": FORWARD.format(80, "tcp", 8446, "100.103.44.48"), "own": "100.103.44.48"},
@@ -333,3 +371,18 @@ def test_alert_priority_pattern_matches_only_internal_addresses(ip, internal):
     webhook = next(block for block in re.findall(r"```json\n(.*?)```", record, re.S) if "X-Priority" in block)
     priority = json.loads(webhook)["httpHeaders"]["X-Priority"]
     assert bool(re.search(re.search(r'regexMatch "([^"]+)"', priority)[1], ip)) == internal
+
+
+def test_one_network_policy_lets_only_home_proxy_reach_the_proxy_listener():
+    yaml = pytest.importorskip("yaml")
+    pages = [(REPO / "docs/src/servers" / name).read_text() for name in ("stalwart-client-ip.md", "stalwart-dcr.md")]
+    policies = [yaml.safe_load(block) for page in pages for block in re.findall(r"```yaml\n(.*?)```", page, re.S)
+                if "kind: NetworkPolicy" in block]
+    # Policies add up, so a second one on either page would open what this one closes.
+    assert len(policies) == 1
+    spec = policies[0]["spec"]
+    assert spec["podSelector"] == {"matchLabels": {"app": "stalwart"}} and spec["policyTypes"] == ["Ingress"]
+    [rule] = spec["ingress"]
+    assert rule["ports"] == [{"port": 8081}]
+    assert rule["from"] == [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "home-proxy"}},
+                             "podSelector": {"matchLabels": {"app": "home-proxy"}}}]

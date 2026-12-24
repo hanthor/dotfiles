@@ -28,8 +28,9 @@ and webhooks are in Stalwart's own registry, not in a manifest.
 What is wrong with this:
 
 1. Password guessing from any tailnet device or pod is not limited or banned.
-2. Any pod can send a false PROXY header to 8081. So can any tailnet device, through
-   port 8446.
+2. Any pod can send a false PROXY header to 8081. So can any tailnet device, and any
+   pod on karnataka, through port 8446. A false `127.0.0.1` also gets around the
+   [registration block](stalwart-dcr.md#what-the-block-leaves-open).
 3. The kubelet and `tailscale serve` share one source address. While real clients use
    8080 through the gateway, no allowlist can separate them from the probe.
 
@@ -40,8 +41,10 @@ is read-only. It looks for:
 
 - NodePorts, host ports and other published objects in `identity`, and also in
   `home-proxy`, because its Caddy forwards to listener 8080.
-- Firewalld zones that open 8080 or 8081 to a listener, or forward a port to
-  Stalwart. It reads ports, services, protocols, source ports and rich rules.
+- Firewalld zones that open 8080, 8081, 8445 or 8446 to a listener, or forward a port
+  to Stalwart. `tailscale serve` passes 8445 to 8080 and 8446 to 8081, so an open 8446
+  lets the LAN send a false PROXY header. The script reads ports, services, protocols,
+  source ports and rich rules.
 - Tailscale Funnel.
 
 ```bash
@@ -49,13 +52,35 @@ is read-only. It looks for:
 sudo scripts/stalwart-exposure-audit.sh --only host
 # on a machine with the cluster's kubeconfig (bihar is only an agent)
 scripts/stalwart-exposure-audit.sh --only cluster --context karnataka-k3s
-# on the LAN of bihar, with Tailscale off: both must fail
-nc -zvw3 <bihar LAN IP> 8080; nc -zvw3 <bihar LAN IP> 8081
 ```
 
+**A listener on a tailnet address is not safe from the LAN.** Linux accepts a packet for
+any of its addresses on any interface. A LAN machine with a static route to
+`100.103.44.48` through bihar can reach port 8446 there if the LAN's zone allows it, and
+the tailnet policy does not see that traffic. The script reports this as an exposure.
+
+Then probe from a Linux machine on bihar's LAN, **with Tailscale off**. The routes also
+test the tailnet address and the Service address:
+
+```bash
+lan=<bihar LAN IP>; svc=<stalwart ClusterIP>; ts=100.103.44.48
+sudo ip route add $ts/32 via $lan; sudo ip route add $svc/32 via $lan
+nc -zvw3 $lan 22; nc -zvw3 $ts 22        # control: SSH must connect
+for a in $lan $ts $svc; do
+  for p in 8080 8081 8445 8446; do nc -zvw3 $a $p; done   # each must fail
+done
+sudo ip route del $ts/32; sudo ip route del $svc/32
+```
+
+If SSH does not connect to an address, the other results for it prove nothing: use another
+port that the LAN's zone allows as the control. The Service address has no control. If it
+answers, the [NetworkPolicy](#who-can-connect) must close it: probe again after step 3
+of the [rollout](#rollout).
+
 Exit status 0 is a pass, 1 is an exposure, and 3 means that it could not check. Read
-each `NOTE` line also: it shows an open port with no listener, or a forward to another
-host.
+each `NOTE` line also: it shows an open port with no listener that the LAN can reach, or
+a forward to another host. The script does not check which pods can connect; the
+[pod check](stalwart-dcr.md#close-the-loopback-gap) does.
 Do not use firewalld alone as proof: kube-proxy handles a NodePort before the
 firewalld input rules.
 
@@ -128,11 +153,59 @@ ip -4 -o addr show cni0
 - The proxies need no entry. Do not put them in `SystemSettings.proxyTrustedNetworks`:
   that list applies to all listeners and exempts its members from bans.
 - Keep the trusted range of `http-proxy` at `10.42.0.0/16`, because pod addresses
-  change. Restrict who can connect with a NetworkPolicy instead: allow 8081 from
-  namespace `home-proxy`, and 8080 from no pod. Test the probe and port 8446 after it,
-  because both come from the node itself.
-- Limit port 8446 on bihar to spindle in the tailnet policy. Without this, any tailnet
-  device can still send a false header.
+  change. Restrict [who can connect](#who-can-connect) instead.
+- If Stalwart moves to another node, change the entry to that node's `cni0` address.
+
+### Who can connect
+
+There are two ways to 8081, and each needs its own rule.
+
+**1. Directly, from a pod: a NetworkPolicy.** This is the only policy for Stalwart. Pods
+get 8081 from `home-proxy` and nothing else, so no pod reaches 8080:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: stalwart-from-home-proxy-only
+  namespace: identity
+spec:
+  podSelector:
+    matchLabels:
+      app: stalwart
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: home-proxy
+          podSelector:
+            matchLabels:
+              app: home-proxy
+      ports:
+        - port: 8081
+```
+
+- **It replaces `stalwart-no-pods-on-proxy-port`**, which an earlier version of
+  [Stalwart: open client registration](stalwart-dcr.md#close-the-loopback-gap) gave. If
+  that one is applied, remove it in the same change. It blocks `home-proxy` on 8081. And
+  policies add up, so while it stays, 8080 is open to every pod.
+- Apply it **together with** the move of `home-proxy` to 8081 (step 3 of the rollout).
+  Earlier, it cuts off `home-proxy`, which still uses 8080. Later, a policy that is
+  already there can block 8081.
+- The kubelet probe and `tailscale serve` (8445 and 8446) come from the node itself. k3s
+  always lets a node reach its own pods, so they should keep working. Test them.
+
+**2. Through bihar's port 8446: the tailnet policy.** Only spindle may reach
+`100.103.44.48:8446`. The NetworkPolicy does not help here, because Stalwart sees its own
+node. Follow [the tailnet access rule](stalwart-dcr.md#close-the-loopback-gap), and note:
+
+- Tailscale rules only allow. A rule for spindle does nothing while a wider rule still
+  covers the port, so narrow the wider rule.
+- Leave out **karnataka and bihar** also, not only personal devices. Pods on karnataka,
+  which runs the pull-request builds, reach the tailnet through their node.
+- Pods on bihar never enter the tailnet when they connect to bihar's own address. Only
+  bihar's firewall stops them.
 
 ## Decision 3: alert on each ban
 
@@ -184,18 +257,33 @@ manifest changes there, not with `kubectl apply`. Keep this order: **if you narr
 allowlist before step 3 works, a ban of the gateway can stop sign-in for everyone
 again.**
 
-1. Run the audit (decision 1).
+1. Run the audit and the LAN probe (decision 1). Close what they find first,
+   except an answer from the Service address, which step 3 closes. Also run the
+   [two false-header checks](stalwart-dcr.md#close-the-loopback-gap) once now, and keep
+   the results: a port that answers now and gives `000` in step 5 proves that the rules
+   work.
 2. Create the webhook, then test it. Post a sample event to the topic with the same
    headers for each address. `10.42.0.1` and `100.103.44.48` must give priority 5.
    `203.0.113.9` and `100.20.0.1` (public, although it starts with `100.`) must give 2.
-3. Change `home-proxy` and the 8445 fallback. Sign in through
-   `id.home.reilly.asia`, and make sure that Stalwart logs the `100.x` address of your
-   device on listener `http-proxy`.
+3. In **one change**, move `home-proxy` to 8081, apply the
+   [NetworkPolicy](#who-can-connect), and remove `stalwart-no-pods-on-proxy-port` if it is
+   there. `id.home.reilly.asia` can fail for a moment while this rolls out. Then change the
+   8445 fallback on bihar. Make sure that:
+   - `kubectl -n identity get networkpolicy` lists only `stalwart-from-home-proxy-only`.
+   - The Stalwart pod stays `Ready`, and public sign-in works.
+   - You can sign in through `id.home.reilly.asia` and through port 8445, and Stalwart logs
+     the `100.x` address of your device on listener `http-proxy` for both.
 4. Add the kubelet `/32` to `AllowedIp`. Then remove `10.42.0.0/16`, and run the
    `ReloadSettings` action.
-5. Apply the NetworkPolicy and the tailnet policy. Make sure that the pod stays
-   `Ready` and that public sign-in works.
+5. Limit port 8446 to spindle in the tailnet policy. Make sure that the pod stays `Ready`
+   and that public sign-in works. Then run the
+   [false-header checks](stalwart-dcr.md#close-the-loopback-gap). A rule that has no effect
+   shows no other sign. Each of these must fail to connect (`000`):
+   - 8446, from a tailnet device that is not spindle.
+   - 8446, from a pod on karnataka and from a pod on bihar.
+   - 8081 and 8080, from a pod outside `home-proxy`, on both nodes.
 
-To roll back, add `AllowedIp 10.42.0.0/16` again and run `ReloadSettings`. If you are
-locked out, use `kubectl -n identity port-forward`: loopback is never banned. Delete the
+To roll back, add `AllowedIp 10.42.0.0/16` again and run `ReloadSettings`. Do this
+**before** you undo step 3. Then revert the change of step 3 as a whole: without its
+NetworkPolicy, the old Caddyfile works on 8080 again. If you are locked out, use `kubectl -n identity port-forward`: loopback is never banned. Delete the
 `BlockedIp` entry there, then run `ReloadBlockedIps`.
