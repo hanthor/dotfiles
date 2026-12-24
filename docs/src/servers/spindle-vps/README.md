@@ -77,6 +77,50 @@ Caddy, causing an interruption. Nothing secret is printed or committed.
 The supplied Caddyfile includes the Hive routes. Do not deploy a Matrix-only Caddyfile over the
 shared live configuration: doing so removes Hive TLS sites and causes Cloudflare 525 errors.
 
+### Render without MAS (prototype)
+
+```bash
+./deploy.sh --render-only /tmp/r-oidc --builtin-oidc
+```
+
+This renders the kit with Spindle's built-in OIDC and without MAS and Postgres. Without the flag, the
+script still renders and deploys MAS. The flag works only with `--render-only`: the script cannot
+deploy this form. Do not copy the rendered Caddyfile over the live one, which has more sites.
+
+- The issuer stays `https://auth.reilly.asia/`, because clients remember it. **Keep the
+  `auth.reilly.asia` DNS record.** Caddy sends that host, and login, logout and refresh, to Spindle.
+- Import accounts with `spindle import-mas`, not with `set-password-hash`: the importer also reads the
+  password schemes and peppers from the MAS configuration.
+
+Rehearse on a private copy of the store, with `mas.dump` restored into a scratch Postgres 16 on a
+private Docker network. A default `--render-only` render in a second directory (`/tmp/r-mas` here)
+supplies the MAS configuration:
+
+```bash
+# SPINDLE_MAS_DB_PASSWORD is the password of the scratch database.
+docker run --rm --network <scratch-network> -e SPINDLE_MAS_DB_PASSWORD \
+  -v <store-copy>:/var/lib/spindle-data \
+  -v /tmp/r-oidc/spindle.toml:/etc/spindle/spindle.toml:ro \
+  -v /tmp/r-mas/mas:/config:ro \
+  ghcr.io/tuna-os/spindle:v0.1.7 import-mas /etc/spindle/spindle.toml \
+  --mas-database "host=<scratch-postgres> user=mas_user dbname=mas" \
+  --mas-config /config/config.yaml --dry-run
+```
+
+`<store-copy>` is the directory that contains `store/`, and uid 1000 must own it. The renders contain
+secrets and are private to your user; for the rehearsal, make the mounted files readable to the
+container's uid inside a directory that only you can open. Use the image tag that the server runs.
+
+1. Read `refused` in the JSON report. It lists each account, address or upstream link that the import
+   cannot take. An account that signs in through a MAS upstream provider needs that provider as
+   `[[auth.upstream_oidc]]`, with the ULID from MAS as `id`.
+2. Run it again without `--dry-run`, on the copy. Start Spindle on the copy with federation and push
+   disabled, and sign in with a real account in Element Web and Element X.
+3. Sessions do not move: everyone signs in again, so announce the cutover. Keep the MAS dump and the
+   old configuration for rollback.
+
+Upstream guide: [Moving from MAS to the built-in provider](https://github.com/tuna-os/spindle/blob/v0.1.7/docs/delegated-auth.md#moving-from-mas-to-the-built-in-provider-797).
+
 ## 2b. Join the tailnet and lock down
 
 ```bash
