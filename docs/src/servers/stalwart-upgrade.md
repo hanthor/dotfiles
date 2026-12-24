@@ -13,7 +13,8 @@ step 2 to the end of step 3.
 
 Pin the image as `docker.io/stalwartlabs/stalwart:vX.Y.Z@sha256:…`, never `latest` or `v1`.
 `renovate.json` in this repository proposes the pin and later bumps for manifests in
-`home-k3s/`, each in its own PR, and never merges them. It does not cover
+`home-k3s/`, each in its own PR, and never merges them. That directory has no Stalwart
+manifest on the default branch, so the rule matches nothing today, and it does not cover
 `hanthor/home-cluster`.
 
 ## 1. Read the release notes
@@ -34,39 +35,72 @@ running version and the new one. Look for:
 ## 2. Back up the PVCs
 
 The database (RocksDB) must be stopped for a file copy. Flux would start it again, so
-suspend Flux first. Run this from a computer with the `karnataka-k3s` context and the
-`flux` command, and keep the shell open: steps 3 and 4 use its variables.
+suspend Flux first. Use **bash** on a computer with the `karnataka-k3s` context and the
+`flux` command, and keep the shell open: steps 3 and 4 use its variables and functions.
+
+First look up the names and paths. This block changes nothing:
 
 ```bash
-set -u
 k() { kubectl --context karnataka-k3s "$@"; }
 f() { flux --context karnataka-k3s "$@"; }
 
+# The host directory of a PVC
+pvdir() {
+  local pv
+  pv=$(k -n identity get pvc "$1" -o jsonpath='{.spec.volumeName}') && [ -n "$pv" ] &&
+    k get pv "$pv" -o jsonpath='{.spec.local.path}{.spec.hostPath.path}'
+}
+
+# Succeeds only when Flux is suspended and no Stalwart pod is left
+stop_stalwart() {
+  local pods
+  [ -n "$ks" ] && [ -n "$data" ] && [ -n "$config" ] &&
+    f suspend kustomization "$ks" &&
+    k -n identity scale deploy/stalwart --replicas=0 &&
+    k -n identity wait --for=delete pod -l app=stalwart --timeout=120s &&
+    pods=$(k -n identity get pod -l app=stalwart -o name) && [ -z "$pods" ] ||
+    { echo "NOT STOPPED: do not touch the data"; return 1; }
+}
+
+# Applies what is merged in home-cluster and starts Stalwart
+start_stalwart() {
+  [ -n "$ks" ] &&
+    f reconcile source git home-cluster &&
+    f resume kustomization "$ks" &&
+    k -n identity scale deploy/stalwart --replicas=1 &&
+    k -n identity rollout status deploy/stalwart --timeout=10m ||
+    { echo "NOT STARTED"; return 1; }
+}
+
 # The Flux Kustomization that owns the Deployment
 ks=$(k -n identity get deploy stalwart -o jsonpath='{.metadata.labels.kustomize\.toolkit\.fluxcd\.io/name}')
-echo "Kustomization: ${ks:?not found}"
-
-# The host directories of the two PVCs, and the node that holds them
-pvdir() { k get pv "$(k -n identity get pvc "$1" -o jsonpath='{.spec.volumeName}')" \
-  -o jsonpath='{.spec.local.path}{.spec.hostPath.path}'; }
-data=$(pvdir stalwart-data); config=$(pvdir stalwart-config)
-echo "data: ${data:?not found}"; echo "config: ${config:?not found}"
-k -n identity get pod -l app=stalwart -o wide # NODE must be bihar
-
-f suspend kustomization "$ks"
-k -n identity scale deploy/stalwart --replicas=0
-k -n identity wait --for=delete pod -l app=stalwart --timeout=120s
-
-stamp=$(date -u +%Y%m%dT%H%M%SZ); dir=/var/backups/stalwart/$stamp
-ssh james@bihar "sudo sh -euc '
-  umask 077; mkdir -p $dir
-  tar --numeric-owner --acls --xattrs --selinux -C / -czf $dir/pvcs.tar.gz ${data#/} ${config#/}
-  tar -tzf $dir/pvcs.tar.gz >/dev/null; ls -l $dir'"
-k -n identity get deploy stalwart -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}' # note the old image
+data=$(pvdir stalwart-data)
+config=$(pvdir stalwart-config)
+node=$(k -n identity get pod -l app=stalwart -o jsonpath='{.items[*].spec.nodeName}')
+image=$(k -n identity get deploy stalwart -o jsonpath='{.spec.template.spec.containers[0].image}')
+printf '%s\n' "Kustomization: $ks" "data: $data" "config: $config" "node: $node" "old image: $image"
 ```
 
-Stop if a command fails or the archive is much smaller than the data directory. To
-cancel here, run the last block of step 3 without a merge.
+**Do not continue unless** all five values are there, `data` and `config` are two different
+directories, and the node is `bihar`. Write down the old image.
+
+Then stop Stalwart and copy the data. Sign-in is down from here. The commands are one
+chain, so the copy does not start when the stop fails:
+
+```bash
+dir=/var/backups/stalwart/$(date -u +%Y%m%dT%H%M%SZ)
+[ "$node" = bihar ] && stop_stalwart && ssh -n james@bihar "sudo sh -euc '
+  umask 077; mkdir -p $dir
+  tar --numeric-owner --acls --xattrs --selinux -C / -czf $dir/pvcs.tar.gz ${data#/} ${config#/}
+  tar -tzf $dir/pvcs.tar.gz ${data#/} ${config#/} >/dev/null
+  du -sh $data $config $dir/pvcs.tar.gz'" && echo "BACKUP OK: $dir"
+```
+
+**Do not continue unless** the last line is `BACKUP OK` and the archive is not much smaller
+than the data directory. Without that line there is no backup to go back to: cancel. To
+cancel here, merge nothing, run `start_stalwart`, then do the checks in step 3. If it prints
+`NOT STARTED`, sign-in stays down and Flux can still be suspended: fix the error above that
+line and run it again.
 
 The archive contains password hashes, signing keys and client secrets. Keep it readable by
 root only, and never put it in git.
@@ -77,10 +111,7 @@ Merge the change of the image in `hanthor/home-cluster`, with any manifest chang
 release notes. Then:
 
 ```bash
-f reconcile source git home-cluster
-f resume kustomization "$ks"
-k -n identity scale deploy/stalwart --replicas=1
-k -n identity rollout status deploy/stalwart --timeout=10m
+start_stalwart
 ```
 
 Do the actions from the release notes, then check:
@@ -95,33 +126,36 @@ curl -fsS https://id.reilly.asia/.well-known/openid-configuration | jq -r .issue
   `http-proxy`, and the OAuth clients are still there.
 - Sign in to an application (the Life Hub) in a private window, with a passkey.
 
+If the new version does not start or a check fails, and the release notes do not help, roll
+back.
+
 ## 4. Roll back
 
 This loses every change made in Stalwart after the backup. Use the same shell. In a new
-one, set `k`, `f`, `ks`, `data` and `config` as in step 2, and `dir` to the backup directory.
+one, run the first block of step 2 again (the node is empty when no pod runs) and set `dir`
+to the directory that `BACKUP OK` printed.
 
-1. Stop Stalwart:
-
-   ```bash
-   f suspend kustomization "$ks"
-   k -n identity scale deploy/stalwart --replicas=0
-   k -n identity wait --for=delete pod -l app=stalwart --timeout=120s
-   ```
-
-2. Restore **both** PVCs. The failed state is moved aside, not deleted:
+1. Stop Stalwart and restore **both** PVCs. The failed state is moved aside, not deleted.
+   Again this is one chain: nothing moves when the stop fails.
 
    ```bash
    failed=failed-$(date -u +%Y%m%dT%H%M%SZ)
-   ssh james@bihar "sudo sh -euc '
-     tar -tzf $dir/pvcs.tar.gz >/dev/null
+   [ -n "$dir" ] && stop_stalwart && ssh -n james@bihar "sudo sh -euc '
+     tar -tzf $dir/pvcs.tar.gz ${data#/} ${config#/} >/dev/null
+     test -d $data; test -d $config
      mv $data $data.$failed; mv $config $config.$failed
      tar --numeric-owner --acls --xattrs --selinux -C / -xpzf $dir/pvcs.tar.gz
-     ls -ldZ $data $config'"
+     ls -ldZ $data $config'" && echo "RESTORE OK"
    ```
 
-3. Revert the image change in `hanthor/home-cluster` and merge the revert. **Do not resume
+   **Do not continue unless** the last line is `RESTORE OK`. If the restore failed after the
+   directories moved, remove a partly restored `data` or `config` directory, move the
+   `*.failed-*` directories back to their old names, and run the block again.
+2. Revert the image change in `hanthor/home-cluster` and merge the revert. **Do not resume
    Flux before this**: it would start the new version on the restored data.
-4. Run the first command block of step 3, then its checks. The image must be the old one.
+3. Run `f reconcile source git home-cluster`. **Do not continue unless** the revision that it
+   prints is the commit of the revert.
+4. Run `start_stalwart`, then the checks in step 3. The image must be the old one.
 
 When sign-in has worked for some days, delete the `*.failed-*` directories and old
 backups on bihar by hand.
