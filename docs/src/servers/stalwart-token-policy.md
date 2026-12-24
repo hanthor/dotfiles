@@ -183,11 +183,26 @@ Write the date and the result in the last column.
 
 | # | Do | Expect | Result |
 |---|---|---|---|
-| 1 | The two `stalwart-cli get` commands from [Apply](#apply), step 1 | The policy values | |
+| 1 | The two `stalwart-cli get` commands from [Apply](#apply), step 1 | The policy values. These are the stored values: check 4 shows that the reload loaded them. | |
 | 2 | The `stalwart-cli query OAuthClient` command from Apply, step 1 | See [the client values](#client-values) | |
 | 3 | `curl -s https://id.reilly.asia/.well-known/openid-configuration` | `id_token_signing_alg_values_supported` is `["ES256"]` | ES256 on 2026-12-24 |
-| 4 | From a public address (a phone hotspot, tailnet off), send 130 requests in one minute: `for i in $(seq 130); do curl -s -o /dev/null -w '%{http_code}\n' https://id.reilly.asia/auth/jwks.json; done \| sort \| uniq -c` | `200`, then `429` | |
-| 5 | During check 4, sign in from a different public address | Works. The counters are separate. | |
+| 4 | From a public address, run [the rate-limit command](#rate-limit-command) | About 60 × `200` and 70 × `429`. About 100 × `200` means that the old limit is still active. | |
+| 5 | Immediately after check 4, in the same clock minute, sign in from a different public address | Works. The counters are separate. | |
+
+#### Rate-limit command
+
+Use a computer on a phone hotspot, with the tailnet off. Nothing else on that address must use
+`id.reilly.asia` at the time.
+
+```bash
+sleep $((65 - $(date +%s) % 60)); date +%T
+curl -s -o /dev/null -w '%{http_code}\n' 'https://id.reilly.asia/auth/jwks.json?n=[1-130]' | sort | uniq -c
+date +%T
+```
+
+Stalwart counts in clock minutes, not from the first request. The `sleep` thus waits until just after
+a full minute. The two times must be in the same minute: if they are not, the count can be as high as
+120 × `200`, which shows nothing. Then do it again.
 
 #### Client values
 
@@ -204,14 +219,27 @@ If `spindle` is not registered yet, do its column with the [Spindle](#spindle) c
 
 ### Frappe
 
-Use the owner's SSO account here. Check 7 runs as the admin, who sees the grants of all accounts:
-compare `accountId`.
+Use the owner's SSO account in the browser. The grant query runs as the admin. **Without
+`--where accountId=…` it lists only the admin's own grants**, so first get the `id` of the
+owner's SSO account and put it in `OWNER_ID`:
+
+```bash
+stalwart-cli query Account --json --fields id,emailAddress
+OWNER_ID=…
+```
+
+The grant query:
+
+```bash
+stalwart-cli query OAuthGrant --where "accountId=${OWNER_ID:?}" --json \
+  --fields id,accountId,clientId,clientName,createdAt,lastUsedAt
+```
 
 | # | Do | Expect | Result |
 |---|---|---|---|
 | 6 | In a private window, sign in to `https://life.home.reilly.asia` with Stalwart | The consent screen agrees with the table, if it shows | |
-| 7 | `stalwart-cli query OAuthGrant --json --fields id,accountId,clientId,clientName,createdAt,lastUsedAt` | One or more grants with `clientId` `frappe-life`. The newest `createdAt` is the time of check 6. | |
-| 8 | On `https://id.reilly.asia/account`, remove **every** `Frappe life hub (bihar)` entry, then do 7 again | No `frappe-life` grant of this account is left. Frappe is **still signed in**. | |
+| 7 | The grant query | One or more grants with `clientId` `frappe-life` and the owner's `accountId`. The newest `createdAt` is the time of check 6. | |
+| 8 | On `https://id.reilly.asia/account`, remove **every** `Frappe life hub (bihar)` entry, then do the grant query again. Check 7 must have passed: if not, an empty result shows nothing. | No `frappe-life` grant is left. Frappe is **still signed in**. | |
 | 9 | Sign out in Frappe, then open `/app` | The Frappe sign-in page | |
 | 10 | Sign in with Stalwart again | Stalwart asks for the passkey or password, **and** for consent (8 removed all the grants) | |
 | 11 | Open `https://id.reilly.asia/auth/logout` | "You have been signed out". Frappe is still signed in. | |
@@ -225,7 +253,7 @@ so it is not on the owner's account page.
 
 | # | Do | Expect | Result |
 |---|---|---|---|
-| 14 | Sign in with `stalwart-cli`. Then sign in to `https://id.reilly.asia/account` as the admin and remove **every** `Stalwart CLI` entry | The next command fails or asks for a new sign-in. It does not work until the access token expires. | |
+| 14 | Sign in with `stalwart-cli`. Then sign in to `https://id.reilly.asia/account` as the admin and remove **every** `Stalwart CLI` entry. Run a CLI command less than 10 minutes after the CLI sign-in, before its access token expires. | The command fails or asks for a new sign-in | |
 
 ### Spindle
 
