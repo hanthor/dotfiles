@@ -1,7 +1,8 @@
 # Stalwart administrator hardening
 
 Runbook for [#508](https://github.com/hanthor/dotfiles/issues/508): make `admin@reilly.asia`
-usable only over the tailnet, with a second factor, and separate from daily use.
+unusable from the public internet, with a second factor, and separate from daily use. Pods in the
+cluster can still try to sign in: see [what the locks leave open](#what-the-locks-leave-open).
 
 **Status: not applied.** Every step below is **live operator work** on bihar's Stalwart and in
 Bitwarden. Nothing in this repository applies it, because Stalwart keeps these settings in its
@@ -20,13 +21,26 @@ page, not in a browser. Passkeys and the Kubernetes steps were not tried.
 
 Upstream has withdrawn v1.3.1 and asks users to move to
 [v1.3.2](https://github.com/stalwartlabs/stalwart/releases/tag/v1.3.2). Upgrade before you apply this.
-The sign-in, API key, lock and undo checks gave the same results on v1.3.2.
+The sign-in, API key, lock and undo checks gave the same results on v1.3.2. The commands that add and
+remove the step 4 rule were tried on v1.3.2 only.
 
 ## Read this first
 
 - **Two locks, on purpose.** `allowedIps` on the administrator's password refuses the *account* from
   a public address. `allowedEndpoints` refuses the *admin paths* on the public listener. The first
   is the important one. The second still holds if spindle stops sending the client's IP.
+- **The locks do not separate the tailnet from the cluster.** Stalwart sees both as `10.42.0.0/16`, so
+  any pod, including a pull-request build, can still try the administrator's sign-in. Only the password
+  and TOTP stop it: see [what the locks leave open](#what-the-locks-leave-open).
+- **Order with the other two Stalwart pages.** Do these in this order:
+  1. [Token policy](stalwart-token-policy.md), with check 14. That check needs a CLI browser sign-in,
+     which both the registration block and step 3 stop.
+  2. [Registration block](stalwart-dcr.md). Its commands use the password, which the CLI cannot use
+     once TOTP is on.
+  3. This runbook.
+
+  Another order also works, but use the [temporary API key](#temporary-api-key) for the CLI commands on
+  those pages after step 1 here. Check 14 then has no replacement.
 - **The passkey does not work on the tailnet URL.** Stalwart accepts passkey sign-in only from the
   origin `https://id.reilly.asia`. After step 3 that origin is refused for the administrator, so the
   passkey is dormant and **password + TOTP over the tailnet is the working sign-in**. A passkey
@@ -46,12 +60,14 @@ The sign-in, API key, lock and undo checks gave the same results on v1.3.2.
 ## 0. Prepare (operator)
 
 Use a tailnet computer that has a browser, [`stalwart-cli`](https://stalw.art/docs/management/cli/)
-and `jq`. For this step only, the CLI signs in through the browser, at the public URL. Do not put the
-password on the command line.
+and `jq`. For this step only, the CLI signs in with the password, which it asks for. This works with or
+without the [registration block](stalwart-dcr.md), but not after TOTP is on: if you repeat this step
+later, use the [temporary API key](#temporary-api-key). Do not put the password on the command line.
 
 ```bash
 export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
-unset STALWART_TOKEN STALWART_USER STALWART_PASSWORD
+export STALWART_USER=admin@reilly.asia
+unset STALWART_TOKEN STALWART_PASSWORD
 stalwart-cli query Account --fields id,name,roles
 kubectl --context karnataka-k3s -n identity get pods -o wide
 ```
@@ -119,7 +135,7 @@ not store it, not even in Bitwarden. Make a new one each time.
 
    ```bash
    export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
-   stalwart-cli logout   # only the first time: ends the browser session from this step
+   unset STALWART_USER   # the CLI does not accept a user and a key together
    read -rs STALWART_TOKEN && export STALWART_TOKEN
    ```
 
@@ -161,6 +177,11 @@ Do this before steps 3 and 4, which close the public path it needs.
 
 ## 3. Refuse the administrator from public addresses (operator)
 
+If you still want check 14 of the [token policy](stalwart-token-policy.md#revocation-of-a-live-token),
+do it first.
+
+`10.42.0.0/16` is the whole pod network, not only the tailnet path: see
+[what the locks leave open](#what-the-locks-leave-open).
 The loopback entries keep the `kubectl port-forward` rescue path open.
 
 ```bash
@@ -193,20 +214,37 @@ same value, and delete the others. If one must stay, set the same value on it.
 
 ## 4. Close the admin paths on the public listener (operator)
 
-First save the current value, then set the rule. If `allowedEndpoints` is not the default
-(`{"match":{},"else":"200"}`), merge the rule into it.
+An update replaces the whole `allowedEndpoints` value, which also holds the
+[registration block](stalwart-dcr.md) when that is applied. So first save the current value and add the
+rule to it. You can run this more than once: it does not add the rule twice, and each run saves to a new
+file.
 
 ```bash
-stalwart-cli get Http --fields allowedEndpoints --json | tee ~/stalwart-allowed-endpoints.bak.json
-cat > /tmp/allowed-endpoints.json <<'EOF'
+RULE="listener == 'http-proxy' && contains(['admin', 'jmap', 'scim', 'metrics'], split(path, '/')[1])"
+stalwart-cli get Http --fields allowedEndpoints --json |
+  tee ~/stalwart-allowed-endpoints.$(date +%Y%m%dT%H%M%S).json |
+  jq --arg rule "$RULE" '.allowedEndpoints
+    | .match |= with_entries(select(.value.if != $rule))
+    | .match += {(([.match | keys[] | tonumber] | max // -1) + 1 | tostring): {if: $rule, then: "403"}}
+    | {allowedEndpoints: .}' | tee /tmp/allowed-endpoints.json
+```
+
+Look at the printed value. With the registration block applied, it must hold both rules:
+
+```json
 {"allowedEndpoints": {
-  "match": {"0": {
-    "if": "listener == 'http-proxy' && contains(['admin', 'jmap', 'scim', 'metrics'], split(path, '/')[1])",
-    "then": "403"
-  }},
+  "match": {
+    "0": {"if": "starts_with(path, '/auth/register')", "then": "403"},
+    "1": {"if": "listener == 'http-proxy' && contains(['admin', 'jmap', 'scim', 'metrics'], split(path, '/')[1])", "then": "403"}
+  },
   "else": "200"
 }}
-EOF
+```
+
+Without the block, only the second rule is there, with the number `0`. The first rule that matches wins,
+so no rule before it may allow the same paths. Then apply it:
+
+```bash
 stalwart-cli update Http --file /tmp/allowed-endpoints.json
 stalwart-cli create Action/ReloadSettings --json '{}'
 ```
@@ -230,7 +268,11 @@ done
 | `/admin` | 404 (spindle) | 404 (spindle) |
 | `/login`, `/.well-known/openid-configuration`, `/auth/jwks.json` | 200 | 200 |
 
-Then sign in to one service through Stalwart, and open `/admin` on the tailnet URL. Both work.
+Then sign in to one service through Stalwart, and open `/admin` on the tailnet URL. Both work. If the
+registration block is applied, run [its check](stalwart-dcr.md#check) again too.
+
+Last, change the "Single sign-on" link in `home-k3s/bihar/home-proxy/agent-docs/llms.txt` to the
+tailnet `/account` URL, because the public page no longer works.
 
 ## 5. Confirm that `james@reilly.asia` is not an administrator (operator)
 
@@ -282,17 +324,42 @@ Delete the temporary API key in the web UI on the tailnet URL, then run `unset S
 
 **Check:** **Account › Credentials › API Keys** no longer lists it.
 
+## What the locks leave open
+
+The locks stop the public internet. They do not limit the administrator to tailnet devices, so do not
+tick "restrict to the tailnet path" in the issue as fully done while these are open:
+
+- **Port 8080, from any pod.** The tailnet path and every pod reach Stalwart from `10.42.0.0/16`, so
+  neither lock refuses a pod, and pull-request builds run in pods. The NetworkPolicy in
+  [Close the loopback gap](stalwart-dcr.md#close-the-loopback-gap) does **not** close this: it leaves
+  port 8080 open to pods on purpose. No fix is designed yet.
+- **A false PROXY header.** The `http-proxy` listener believes the address in the PROXY header. A pod on
+  port 8081, or a tailnet device or pod on bihar's port 8446, can claim to be `127.0.0.1`, which is exempt
+  from both locks. The NetworkPolicy and the tailnet access rule in
+  [Close the loopback gap](stalwart-dcr.md#close-the-loopback-gap) close this together. Neither is tested.
+
+In both cases an attacker still needs the password and a TOTP code, or a valid API key.
+
 ## Undo and rescue
 
 The commands need a new [temporary API key](#temporary-api-key), because the CLI cannot sign in by
 itself after step 3. Delete the key afterwards.
 
-- **Lift the endpoint rule** (also for registering a passkey), then apply step 4 again:
+- **Lift the endpoint rule** (also for registering a passkey). This removes only the rule from step 4.
+  Do not reset the whole value: that also removes the [registration block](stalwart-dcr.md), without a
+  warning.
 
   ```bash
-  stalwart-cli update Http --json '{"allowedEndpoints": {"match": {}, "else": "200"}}'
+  RULE="listener == 'http-proxy' && contains(['admin', 'jmap', 'scim', 'metrics'], split(path, '/')[1])"
+  stalwart-cli get Http --fields allowedEndpoints --json |
+    jq --arg rule "$RULE" '{allowedEndpoints: (.allowedEndpoints
+      | .match |= with_entries(select(.value.if != $rule)))}' | tee /tmp/allowed-endpoints.json
+  stalwart-cli update Http --file /tmp/allowed-endpoints.json
   stalwart-cli create Action/ReloadSettings --json '{}'
   ```
+
+  **Check:** the printed value no longer has the rule but still has every other one, and
+  `https://id.reilly.asia/jmap/session` gives 200. After you register the passkey, do step 4 again.
 
 - **Lift the address restriction:**
   `stalwart-cli update Account <admin-id> --json '{"credentials/0/allowedIps": {}}'`.
