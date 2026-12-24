@@ -81,9 +81,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-exported=false
 if [[ -z $payloads ]]; then
-    exported=true
     payloads=$work/payloads
     mkdir "$payloads"
     for node in "${profiles[@]}"; do
@@ -99,6 +97,16 @@ mkdir -p -- "$(dirname -- "$output")"
 output=$(realpath -- "$output")
 stage=$work/media
 mkdir "$stage" "$work/bin"
+if [[ $payloads != "$work/payloads" ]]; then
+    # Copy before verifying, so the checked bytes are the embedded ones. Follow
+    # symlinks: their targets do not exist inside the customize container.
+    # Drop the modes: a copy of a read-only directory could not be moved below.
+    mkdir "$work/payloads"
+    for node in "${profiles[@]}"; do
+        cp -RL --no-preserve=mode --reflink=auto -- "$payloads/$node" "$work/payloads/$node"
+    done
+    payloads=$work/payloads
+fi
 python3 "$here/tacklebox/prepare.py" --payloads "$payloads" --owner "$owner" \
     --stage "$stage" "${profiles[@]}" > "$work/plan.json"
 CGO_ENABLED=0 go -C "$fisherman_src/fisherman" build -mod=readonly -trimpath -o "$work/bin/fisherman" ./cmd/fisherman
@@ -118,11 +126,7 @@ print(next(c["image"] for c in json.load(open(sys.argv[1]))["choices"] if c["pro
     imported+=("$image")
     cp "$work/bin/"* "$here/tacklebox/customize-live.sh" "$stage/$node/"
     cp -R "$here/installer/rootfs" "$stage/$node/rootfs"
-    if [[ $exported == true ]]; then
-        mv "$payloads/$node" "$stage/$node/payload"
-    else
-        cp -R --reflink=auto "$payloads/$node" "$stage/$node/payload"
-    fi
+    mv "$payloads/$node" "$stage/$node/payload"
     # Tacklebox keys its cache on the files at the top of this directory only.
     # This list and media-input.json make the key cover rootfs/ and payload/.
     (cd "$stage/$node" && find . -path ./payload -prune -o -type f -print0 |

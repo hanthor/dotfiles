@@ -76,7 +76,8 @@ just server-tacklebox-installer all artifacts/tacklebox/home-k8s.iso
 The dry run needs no root. It exports each image as an OCI layout, checks every
 blob, refuses a payload of another profile or architecture, and lists the
 tracking reference and manifest digest of `starter`, `bihar` and `karnataka`.
-`--payloads DIR` checks the layouts `DIR/<profile>` instead of exporting them.
+`--payloads DIR` uses the layouts `DIR/<profile>` instead of exporting them. A
+build copies them first, following symlinks, and verifies and embeds that copy.
 
 **What is on the media.** Each profile has its own live root, made from its node
 image, with the pinned Fisherman backend and `bootc-installer-tui`. It also

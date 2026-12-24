@@ -2,11 +2,13 @@
 
 Building media needs root, podman and loop devices, so none of that runs here.
 `--dry-run` stops before the privileged part and is run for real against small
-OCI layouts.
+OCI layouts. The full build runs with every privileged tool stubbed, to check
+what it hands to Tacklebox.
 """
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 
 import pytest
@@ -164,3 +166,167 @@ def test_media_input_paths_match_the_acceptance_helper():
     payload = re.search(r'^PAYLOAD = "oci:([^"]+)"', (IMAGES / "test-vm.py").read_text(), re.M).group(1)
     assert payload in (IMAGES / "tacklebox" / "prepare.py").read_text()
     assert payload in CUSTOMIZE.read_text()
+
+
+# --- full build with stubbed tools -------------------------------------------
+
+def link_directory(layout):
+    """DIR/<profile> is a relative symlink to the layout."""
+    real = layout.parent / "real" / layout.name
+    real.parent.mkdir(exist_ok=True)
+    layout.rename(real)
+    layout.symlink_to(f"real/{layout.name}")
+
+
+def link_directory_absolute(layout):
+    link_directory(layout)
+    real = layout.resolve()
+    layout.unlink()
+    layout.symlink_to(real)
+
+
+def link_blobs(layout):
+    """A deduplicated layout: each blob is a relative symlink to a shared store."""
+    store = layout.parent / "store"
+    store.mkdir(exist_ok=True)
+    for path in (layout / "blobs" / "sha256").iterdir():
+        path.rename(store / path.name)
+        path.symlink_to(f"../../../store/{path.name}")
+
+
+def link_blob_directory(layout):
+    real = layout.parent / f"{layout.name}-blobs"
+    (layout / "blobs").rename(real)
+    (layout / "blobs").symlink_to(f"../{real.name}")
+
+
+def link_metadata(layout):
+    for name in ("index.json", "oci-layout"):
+        real = layout.parent / f"{layout.name}-{name}"
+        (layout / name).rename(real)
+        (layout / name).symlink_to(f"../{real.name}")
+
+
+def make_read_only(layout):
+    """As in a read-only store: moving a copy that kept these modes would fail."""
+    for path in [*layout.rglob("*"), layout]:
+        path.chmod(0o555 if path.is_dir() else 0o444)
+
+
+@pytest.fixture
+def build(stub_env, tmp_path):
+    """Run the whole script; return (result, copy of the stage given to Tacklebox)."""
+    bindir, env = stub_env
+    pin = re.search(r"^fisherman_rev=(\w+)$", SCRIPT.read_text(), re.M).group(1)
+    captured = tmp_path / "captured"
+    write_stub(bindir, "sudo", 'exec "$@"\n')
+    write_stub(bindir, "git", f'if [[ $3 == rev-parse ]]; then echo {pin}; fi\n')
+    write_stub(bindir, "go", 'while [[ $1 != -o ]]; do shift; done; echo binary > "$2"\n')
+    write_stub(bindir, "skopeo", f'echo "$2" >> "{tmp_path}/skopeo.log"\n')
+    # cp --archive keeps symlinks, so the test sees the stage as Tacklebox would.
+    write_stub(bindir, "podman", f"""
+if [[ $1 == save ]]; then
+    cp -R "$FAKE_IMAGES/${{6#localhost/home-k8s-}}" "$5"
+fi
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == --iso ]]; then
+        cp --archive "$(dirname "$2")" "{captured}"
+        echo iso > "$2"
+    fi
+    shift
+done
+""")
+
+    def run(*args, **extra):
+        result = subprocess.run(["bash", str(SCRIPT), *args], env={**env, **extra},
+                                capture_output=True, text=True)
+        return result, captured
+    return run
+
+
+def assert_staged_payload(stage, node, manifest_digest):
+    payload = stage / node / "payload"
+    links = [path for path in [payload, *payload.rglob("*")] if path.is_symlink()]
+    assert links == []
+    index = json.loads((payload / "index.json").read_text())
+    assert (payload / "oci-layout").is_file()
+    assert index["manifests"][0]["digest"] == manifest_digest
+    blobs = list((payload / "blobs" / "sha256").iterdir())
+    assert len(blobs) == 3
+    for path in blobs:
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == path.name
+
+
+@pytest.mark.parametrize("arrange", [
+    None, link_directory, link_directory_absolute, link_blobs, link_blob_directory, link_metadata,
+    make_read_only])
+def test_build_embeds_the_real_payload_bytes(build, payloads, tmp_path, arrange):
+    root, digests = payloads
+    if arrange:
+        for node in PROFILES:
+            arrange(root / node)
+    output = tmp_path / "out" / "all.iso"
+    result, stage = build("--payloads", str(root), "all", str(output))
+    assert result.returncode == 0, result.stderr
+    for node in PROFILES:
+        assert_staged_payload(stage, node, digests[node][0])
+        assert json.loads((stage / node / "media-input.json").read_text())[
+            "platformManifestDigest"] == digests[node][0]
+        # The caller's layouts stay where they were.
+        assert (root / node / "index.json").is_file()
+    # The live roots come from the verified copy, not from the caller's directory.
+    sources = (tmp_path / "skopeo.log").read_text().splitlines()
+    assert len(sources) == 3
+    assert not [source for source in sources if str(root) in source]
+    provenance = json.loads((tmp_path / "out" / "all.iso.provenance.json").read_text())
+    assert [c["platformManifestDigest"] for c in provenance["choices"]] == [
+        digests[node][0] for node in PROFILES]
+
+
+def test_build_embeds_exported_images(build, tmp_path):
+    images = tmp_path / "images"
+    digest, _ = make_layout(images, "bihar")
+    (images / "bihar").rename(images / "bihar:testing")
+    result, stage = build("bihar", str(tmp_path / "bihar.iso"), FAKE_IMAGES=str(images))
+    assert result.returncode == 0, result.stderr
+    assert_staged_payload(stage, "bihar", digest)
+
+
+def test_build_stops_on_a_dangling_payload(build, payloads, tmp_path):
+    root, _ = payloads
+    shutil.rmtree(root / "bihar")
+    (root / "bihar").symlink_to("gone")
+    result, stage = build("--payloads", str(root), "bihar", str(tmp_path / "bihar.iso"))
+    assert result.returncode != 0
+    assert not stage.exists()
+    assert not (tmp_path / "bihar.iso").exists()
+
+
+# --- customize-live.sh refuses a payload it cannot embed -----------------------
+
+def remove_index(layout):
+    (layout / "index.json").unlink()
+
+
+@pytest.mark.parametrize("damage", [
+    None, link_directory, link_blobs, link_blob_directory, link_metadata, remove_index])
+def test_customize_refuses_a_payload_it_cannot_embed(stub_env, tmp_path, damage):
+    bindir, env = stub_env
+    # These would change the machine running the tests: stop at the first one.
+    for name in ("install", "cp", "rm", "systemctl", "userdel"):
+        write_stub(bindir, name, "exit 99\n")
+    stage = tmp_path / "stage"
+    make_layout(stage, "bihar")
+    (stage / "bihar").rename(stage / "payload")
+    script = stage / "customize-live.sh"
+    shutil.copy(CUSTOMIZE, script)
+    (stage / "inputs.sha256").write_text(
+        f"{hashlib.sha256(script.read_bytes()).hexdigest()}  ./customize-live.sh\n")
+    if damage:
+        damage(stage / "payload")
+    result = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
+    if damage:
+        assert result.returncode == 1, result.stderr
+        assert "payload" in result.stderr
+    else:
+        assert result.returncode == 99, result.stderr
