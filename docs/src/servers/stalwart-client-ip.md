@@ -48,6 +48,8 @@ is read-only. It looks for:
 - A firewalld zone that the pod network shares with an uplink, or an uplink zone with
   target `ACCEPT`. Both can forward LAN traffic directly to the pods. An interface that no
   zone names counts as in the default zone, in the runtime and in the permanent settings.
+  Bridges for local containers and VMs (Docker, Podman, libvirt, LXC, Incus) are not
+  uplinks. An interface or source that the script does not know is one.
 - Tailscale Funnel.
 
 ```bash
@@ -81,9 +83,10 @@ answers, the [NetworkPolicy](#who-can-connect) must close it: probe again after 
 of the [rollout](#rollout).
 
 Exit status 0 is a pass, 1 is an exposure, and 3 means that it could not check. Read
-each `NOTE` line also: it shows an open port with no listener that the LAN can reach, or
-a forward to another host. The script does not check which pods can connect; the
-[pod check](stalwart-dcr.md#close-the-loopback-gap) does.
+each `NOTE` line also: it shows an open port with no listener that the LAN can reach,
+a forward to another host, or a zone or rule for local containers or VMs. Do not change
+a zone that Docker or libvirt manages because of a `NOTE`. The script does not check
+which pods can connect; the [pod check](stalwart-dcr.md#close-the-loopback-gap) does.
 Do not use firewalld alone as proof: kube-proxy handles a NodePort before the
 firewalld input rules.
 
@@ -279,8 +282,9 @@ again.**
    Make sure that:
    - `kubectl -n identity get networkpolicy` lists only `stalwart-from-home-proxy-only`.
    - The Stalwart pod stays `Ready`, and public sign-in works.
-   - You can sign in through `id.home.reilly.asia` and through port 8445, and Stalwart logs
-     the tailnet address of your device on listener `http-proxy` for both.
+   - You can sign in at `https://id.home.reilly.asia/account` and at
+     `https://bihar.manatee-basking.ts.net:8445/account`, and Stalwart logs the tailnet
+     address of your device on listener `http-proxy` for both.
    - `admin@reilly.asia` can sign in at `https://bihar.manatee-basking.ts.net:8445/admin` in a
      private window and the pages load data, and `stalwart-cli query Account` works on that
      address. Do not start step 4 before this works: step 4 needs it.
@@ -299,8 +303,20 @@ again.**
 
 ### Before step 3: keep the administrator in
 
-Step 3 moves port 8445 and `id.home.reilly.asia` from listener `http` to `http-proxy`, and
-Stalwart then sees the device's tailnet address, not `10.42.0.0/16`. The
+**First, web UI sign-in must work on every URL that the rollout uses.** Stalwart refuses it on a
+hostname whose OAuth clients are not registered, and only
+[step 0 of the administrator hardening](stalwart-admin-hardening.md#0-prepare-operator) registers them.
+Do that step now, **also if you do not apply the rest of the hardening**. If you did it before
+`id.home.reilly.asia` was in its list, create the two clients that are missing. Then sign in as
+`admin@reilly.asia`, in a private window, on each of these. This is the baseline: a sign-in that fails
+now says nothing about the rollout, so repair it before step 3. On the first two, open `/account` also.
+
+- `https://bihar.manatee-basking.ts.net:8445/admin`
+- `https://id.home.reilly.asia/admin`
+- `http://localhost:18080/admin`, the [port-forward rescue](stalwart-admin-hardening.md#undo-and-rescue)
+
+**Then check the two locks.** Step 3 moves port 8445 and `id.home.reilly.asia` from listener `http`
+to `http-proxy`, and Stalwart then sees the device's tailnet address, not `10.42.0.0/16`. The
 [administrator hardening](stalwart-admin-hardening.md) has two locks that look at exactly this.
 Look at the live values, not at whether you think that it is applied:
 
@@ -315,10 +331,9 @@ stalwart-cli get Http --fields allowedEndpoints --json
 | `allowedIps` of the administrator's password, and of each API key or app password | Empty, or it holds `100.64.0.0/10` **and** `fd7a:115c:a1e0::/48` | Do [step 3 of the hardening](stalwart-admin-hardening.md#3-refuse-the-administrator-from-public-addresses-operator) again. It sets both, and keeps `10.42.0.0/16` for the time until step 6 and for a rollback. |
 | The 403 rule for `admin`, `jmap`, `scim` and `metrics` on `http-proxy` | Not there, or it has `is_ip_in_cidr` for the same two ranges | Do [step 4 of the hardening](stalwart-admin-hardening.md#4-close-the-admin-paths-on-the-public-listener-operator) again. It replaces the old rule. |
 
-Either lock alone is sufficient to refuse the administrator. If the hardening is not applied yet,
-there is nothing to change here; apply it later only with the steps as they are now on that page.
-Keep one signed-in admin session open, and make sure that the
-[port-forward rescue](stalwart-admin-hardening.md#undo-and-rescue) works before you start.
+Either lock alone is sufficient to refuse the administrator. If neither is set, the locks need no change,
+but the sign-ins above are still necessary. Apply the locks later only with the steps as they are now on
+that page. Keep one signed-in admin session open during step 3.
 
 ### Rollback
 

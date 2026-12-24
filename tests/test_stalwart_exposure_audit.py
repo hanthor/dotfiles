@@ -33,6 +33,20 @@ pods (active)
   target: default
   interfaces: {bridge}
   forward: yes
+
+local (active)
+  target: {local_target}
+  interfaces: {local}
+  sources: {local_sources}
+  ports: {local_ports}
+  forward: yes
+"""
+
+
+LAN_ROUTES = """default via 192.168.0.1 dev wlp3s0 proto dhcp src 192.168.0.7 metric 600
+10.42.1.0/24 dev cni0 proto kernel scope link src 10.42.1.1
+192.168.0.0/24 dev wlp3s0 proto kernel scope link src 192.168.0.7 metric 600
+fe80::/64 dev wlp3s0 proto kernel metric 1024 pref medium
 """
 
 
@@ -53,10 +67,12 @@ def audit(stub_env, tmp_path):
 
     def run(*args, items=None, proxy=None, listen="", serve=None, services_ports="22/tcp",
             services=None, default="public", own="192.168.0.7",
-            links="wlp3s0 cni0 flannel.1 tailscale0", permanent=None, **zone):
+            links="wlp3s0 cni0 flannel.1 tailscale0", routes="",
+            permanent=None, **zone):
         fields = {"ports": "", "forwards": "", "rich": "", "internal": "", "protocols": "",
                   "source_ports": "", "sources": "", "uplinks": "tailscale0 wlp3s0", "pods": "cni0", "bridge": "",
-                  "target": "default", "lan_sources": "", **zone}
+                  "target": "default", "lan_sources": "",
+                  "local_target": "ACCEPT", "local": "", "local_sources": "", "local_ports": "", **zone}
         (tmp_path / "zones").write_text(ZONES.format(**fields))
         (tmp_path / "permanent").write_text(ZONES.format(**{**fields, **(permanent or {})}))
         (tmp_path / "items").write_text(json.dumps({"items": [service(), pod()] if items is None else items}))
@@ -68,9 +84,12 @@ def audit(stub_env, tmp_path):
                    f'case "$*" in *"-n home-proxy "*) cat "{tmp_path}/proxy" ;; *) cat "{tmp_path}/items" ;; esac\n')
         addresses = "".join(f"2: {link}    inet 192.0.2.1/24 scope global {link}\n" for link in links.split())
         (tmp_path / "addresses").write_text(addresses)
+        (tmp_path / "routes").write_text(LAN_ROUTES + routes)
         write_stub(bindir, "ip", f'''case "$*" in
   "-o addr show to {own}") echo "2: wlp3s0 inet {own}/24" ;;
   "-o addr show scope global") cat "{tmp_path}/addresses" ;;
+  "-4 route show") grep -v : "{tmp_path}/routes" ;;
+  "-6 route show") grep : "{tmp_path}/routes" ;;
 esac
 ''')
         write_stub(bindir, "ss", f'cat "{tmp_path}/ss"\n')
@@ -427,6 +446,69 @@ def test_uplink_zone_that_accepts_everything_fails_without_a_listener(audit):
     assert "forwards the LAN to the pods" not in r.stdout, r.stdout + r.stderr
 
 
+PODMAN = """10.88.0.0/16 dev podman0 proto kernel scope link src 10.88.0.1
+fd00:88::/64 dev podman0 proto kernel metric 256 pref medium
+fe80::/64 dev podman0 proto kernel metric 256 pref medium
+192.168.50.0/24 via 10.88.0.9 dev podman0
+"""
+LOCAL_ZONES = [
+    *({"local": name} for name in (
+        "docker0", "docker_gwbridge", "br-1a2b3c4d5e6f", "virbr0", "virbr+", "podman0", "podman1", "cni-podman0",
+        "lxcbr0", "lxdbr0", "incusbr0", "waydroid0", "docker0 virbr0")),
+    {"local_sources": "10.88.0.0/16", "routes": PODMAN},
+    {"local_sources": "10.88.0.0/16 fd00:88::/64", "routes": PODMAN},
+]
+
+
+@pytest.mark.parametrize("zone", LOCAL_ZONES)
+@pytest.mark.parametrize("opening", [{}, {"local_target": "default", "local_ports": "8080/tcp"}])
+def test_zone_with_only_local_containers_or_vms_is_a_note(audit, zone, opening):
+    r = audit("--only", "host", listen=LISTENING, **zone, **opening)
+    assert r.returncode == 0 and "FAIL" not in r.stdout, r.stdout + r.stderr
+    for scope in ("runtime", "permanent"):
+        assert f"NOTE  {scope} zone local holds local containers or VMs and no uplink" in r.stdout
+
+
+@pytest.mark.parametrize("zone", LOCAL_ZONES)
+def test_local_zone_that_also_holds_an_uplink_fails(audit, zone):
+    r = audit("--only", "host", uplinks="tailscale0", **{**zone, "local": f"{zone.get('local', '')} wlp3s0".strip()})
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "zone local has target ACCEPT, so it also forwards the LAN to the pods" in r.stdout
+    assert "no uplink" not in r.stdout
+
+
+@pytest.mark.parametrize("zone", [
+    # Interfaces that can hold the LAN's network card, or that nobody knows.
+    *({"local": name} for name in ("br0", "br-lan", "br-+", "bond0", "eth0", "vir+", "docker0.5", "wg0", "docker0 br0")),
+    # Sources that are not exactly the subnet of a local bridge.
+    {"local_sources": "10.88.0.0/16"},
+    *({"local_sources": source, "routes": PODMAN} for source in (
+        "10.0.0.0/8", "192.168.0.0/24", "192.168.50.0/24", "fe80::/64", "10.88.0.0/16 192.168.0.0/24", "default")),
+    # The LAN uses the same subnet as the bridge.
+    {"local_sources": "10.88.0.0/16", "routes": PODMAN + "10.88.0.0/16 dev enp1s0 proto kernel scope link\n"},
+])
+def test_unknown_interface_or_source_counts_as_the_lan(audit, zone):
+    r = audit("--only", "host", **zone)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "zone local has target ACCEPT" in r.stdout
+
+
+def test_local_bridge_that_no_zone_names_does_not_make_the_default_zone_an_uplink_zone(audit):
+    links = "wlp3s0 docker0 virbr0 cni0 tailscale0"
+    r = audit("--only", "host", default="internal", links=links)
+    assert r.returncode == 0, r.stdout + r.stderr
+    # Without another interface there is no uplink to check.
+    r = audit("--only", "host", uplinks="tailscale0", links="docker0 virbr0 cni0 tailscale0")
+    assert r.returncode == 3 and "no uplink" in r.stderr, r.stdout + r.stderr
+
+
+def test_rich_rule_for_local_containers_is_a_note(audit):
+    rule = RULE + 'source address="10.88.0.0/16" port port="8080" protocol="tcp" accept'
+    r = audit("--only", "host", listen=LISTENING, rich=rule, routes=PODMAN)
+    assert r.returncode == 0 and "local containers or VMs only" in r.stdout, r.stdout + r.stderr
+    assert audit("--only", "host", listen=LISTENING, rich=rule).returncode == 1
+
+
 def test_no_uplink_cannot_check(audit):
     r = audit("--only", "host", uplinks="tailscale0", links="tailscale0 cni0")
     assert r.returncode == 3 and "no uplink" in r.stderr, r.stdout + r.stderr
@@ -481,3 +563,18 @@ def test_administrator_locks_allow_the_tailnet_after_the_rollout():
     # The commands must build the rule that the page shows.
     tailnet, paths, build = (re.search(rf'^{name}="(.*)"$', page, re.M)[1] for name in ("TAILNET", "PATHS", "RULE"))
     assert build.replace("$TAILNET", tailnet).replace("$PATHS", paths) == rule
+
+
+def test_every_web_ui_sign_in_of_the_rollout_has_registered_clients():
+    # Stalwart refuses a web UI sign-in on a hostname whose clients are not registered.
+    servers = REPO / "docs/src/servers"
+    hardening, record = ((servers / f"stalwart-{name}.md").read_text() for name in ("admin-hardening", "client-ip"))
+    registered = set(re.search(r"^for base in (.*?); do$", hardening.replace("\\\n", ""), re.M)[1].split())
+    assert registered == {"https://bihar.manatee-basking.ts.net:8445", "https://id.home.reilly.asia",
+                          "http://localhost:18080"}
+    rollout, before = record.split("### Before step 3")[0].split("## Rollout")[1], record.split("### Before step 3")[1]
+    before = before.split("### Rollback")[0]
+    assert set(re.findall(r"(https?://[^/`\s]+)/(?:admin|account)", rollout + before)) == registered
+    # The prerequisite does not depend on the locks, so it comes before their table.
+    assert before.index("stalwart-admin-hardening.md#0-prepare-operator") < before.index("| Lock |")
+    assert "there is nothing to change" not in " ".join(before.split())

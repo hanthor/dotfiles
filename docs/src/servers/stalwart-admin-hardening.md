@@ -47,7 +47,7 @@ PROXY headers in place of the rollout.
   3. This runbook.
 
   The [client-IP rollout](stalwart-client-ip.md#rollout) can come before or after this runbook, but only with
-  steps 3 and 4 as they are now.
+  steps 3 and 4 as they are now. It always needs step 0 first, because its checks sign in to the web UI.
 
   Another order also works, but use the [temporary API key](#temporary-api-key) for the CLI commands on
   those pages after step 1 here. Check 14 then has no replacement.
@@ -63,8 +63,8 @@ PROXY headers in place of the rollout.
   sign-in page at the public `https://id.reilly.asia`, which then refuses the administrator. `--user`
   with a password fails too, because it cannot send a TOTP code. The CLI needs a
   [temporary API key](#temporary-api-key) from the web UI.
-- **The web UI signs in only on hostnames that Stalwart knows.** Step 0 registers the tailnet URL and the
-  rescue URL. Do not start step 3 before sign-in on the tailnet URL works.
+- **The web UI signs in only on hostnames that Stalwart knows.** Step 0 registers the two tailnet
+  URLs and the rescue URL. Do not start step 3 before sign-in on the tailnet URL works.
 - Keep one signed-in admin session open until the last check passes.
 
 ## 0. Prepare (operator)
@@ -99,7 +99,8 @@ OAuth client. List the clients, then create the ones that are missing:
 
 ```bash
 stalwart-cli query OAuthClient --fields id,clientId,scopes
-for base in https://bihar.manatee-basking.ts.net:8445 http://localhost:18080; do
+for base in https://bihar.manatee-basking.ts.net:8445 https://id.home.reilly.asia \
+    http://localhost:18080; do
   for app in admin account; do
     stalwart-cli create OAuthClient --json "{
       \"clientId\": \"$base/$app/oauth-client.json\",
@@ -124,7 +125,8 @@ kubectl --context karnataka-k3s -n identity rollout status deploy/stalwart
 
 **Check:** in a private window, sign in as `admin@reilly.asia` at
 `https://bihar.manatee-basking.ts.net:8445/admin`. A page asks you to allow access, then the admin pages
-load. Do the same on the rescue URL, `http://localhost:18080/admin`, while this runs:
+load. Do the same at `https://id.home.reilly.asia/admin`, which was not part of the local trial, and on
+the rescue URL, `http://localhost:18080/admin`, while this runs:
 
 ```bash
 kubectl --context karnataka-k3s -n identity port-forward svc/stalwart 18080:8080

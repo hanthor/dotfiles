@@ -25,6 +25,10 @@ found, 2 usage error, 3 cannot check (never a pass).
 A listener on a tailnet address is an exposure if a zone of the LAN allows its
 port: a LAN machine can reach that address through a static route to bihar.
 
+Local container and VM bridges (Docker, Podman, libvirt, LXC, Incus) are not
+the LAN. A NOTE names a zone that holds only such networks; its rules are not
+checked. Any other unknown interface or source counts as the LAN.
+
 A port that a zone allows is reported even if a reject rule closes it again.
 The audit does not check which pods can connect. It does not read firewalld
 policies, raw nftables rules, or custom routes such as Gateway API, so also probe
@@ -217,6 +221,10 @@ check_rich_rule() {
   if [[ $rule != *' invert='* && $rule =~ $source ]]; then
     address=${BASH_REMATCH[1]}
     if in_tailnet "$address" || in_cluster "$address"; then return 0; fi
+    if is_local_source "$address"; then
+      echo "NOTE  $where has a rule for local containers or VMs only: $rule"
+      return 0
+    fi
   fi
   case "$element" in
     forward-port)
@@ -292,8 +300,36 @@ check_zone() {
   done
 }
 
-# Is this interface something other than loopback, the pod network or Tailscale?
-is_uplink() { case "$1" in lo|cni0|flannel*|tailscale0) return 1 ;; esac; }
+# Is this a bridge that Docker, Podman, libvirt, LXC or Incus makes for containers
+# or VMs on this host? Zones can name "virbr+". Docker's own names are "br-" and
+# 12 hex digits; another "br-lan" can hold the LAN's network card.
+is_local_bridge() {
+  [[ $1 =~ ^(docker0|docker_gwbridge|br-[0-9a-f]{12}|(virbr|podman|cni-podman|lxcbr|lxdbr|incusbr)[0-9]*[+]?|waydroid0)$ ]]
+}
+
+# Is this the subnet of such a bridge? Podman gives firewalld the subnet, not the bridge.
+is_local_source() { [[ $'\n'$local_networks$'\n' == *$'\n'$1$'\n'* ]]; }
+
+# Print the subnets that the kernel routes directly to a local bridge and to no
+# uplink. A failure here only makes a source count as the LAN.
+find_local_networks() {
+  local network interface bridges='' others=$'\n'
+  while read -r network interface; do
+    if is_local_bridge "$interface"; then bridges+="$network "; else others+="$network"$'\n'; fi
+  done < <({ ip -4 route show; ip -6 route show; } 2>/dev/null | awk '$2 == "dev" { print $1, $3 }')
+  for network in $bridges; do
+    [[ $others == *$'\n'$network$'\n'* ]] || echo "$network"
+  done
+}
+
+# Is this interface something other than loopback, the pod network, Tailscale or a
+# local bridge? An unknown interface is an uplink.
+is_uplink() {
+  case "$1" in lo|cni0|flannel*|tailscale0) return 1 ;; esac
+  ! is_local_bridge "$1"
+}
+
+is_uplink_source() { ! in_tailnet "$1" && ! in_cluster "$1" && ! is_local_source "$1"; }
 
 is_uplink_zone() { [[ $'\n'$uplinks$'\n' == *$'\n'$1$'\n'* ]]; }
 
@@ -308,18 +344,19 @@ zone_of() {
   done <<<"$zones"
 }
 
-# Zones that hold an interface or a source outside the tailnet and the cluster.
-uplink_zones() {
+# zones_with INTERFACE_TEST SOURCE_TEST: the zones with a member that passes its test.
+zones_with() {
   local zone key value item
   while IFS=$'\t' read -r zone key value; do
     case "$key" in
-      interfaces)
-        for item in $value; do ! is_uplink "$item" || echo "$zone"; done ;;
-      sources)
-        for item in $value; do in_tailnet "$item" || in_cluster "$item" || echo "$zone"; done ;;
+      interfaces) for item in $value; do ! "$1" "$item" || echo "$zone"; done ;;
+      sources) for item in $value; do ! "$2" "$item" || echo "$zone"; done ;;
     esac
   done <<<"$zones" | sort -u
 }
+
+# Zones that can receive traffic from the LAN.
+uplink_zones() { zones_with is_uplink is_uplink_source; }
 
 # The pod bridge must not share a zone with an uplink. An interface that no zone
 # names is in the default zone.
@@ -331,7 +368,7 @@ check_pod_bridge() {
 }
 
 check_host() {
-  local sockets zones default interfaces interface uplinks outside scope zone funnel
+  local sockets zones default interfaces interface uplinks outside scope zone funnel local_networks
   local -a scope_args
   if need tailscale 'Tailscale Funnel' && need jq 'Tailscale Funnel'; then
     if funnel=$(tailscale serve status --json 2>&1) &&
@@ -349,6 +386,7 @@ check_host() {
   zones=$(flatten_zones <<<"$zones")
   default=$(firewall-cmd --get-default-zone 2>&1) || { cannot "the default firewalld zone: $default"; return 0; }
   interfaces=$(ip -o addr show scope global 2>&1) || { cannot "network interfaces: $interfaces"; return 0; }
+  local_networks=$(find_local_networks)
   uplinks=$(uplink_zones)
   # An uplink that no zone names is in the default zone. Only the runtime zones
   # show this: NetworkManager's uplinks are normally not in the permanent ones.
@@ -369,6 +407,10 @@ check_host() {
     outside=$(printf '%s\n' "$uplinks" "$default" | sort -u)
     check_pod_bridge "$scope"
     for zone in $outside; do check_zone "$scope" "$zone"; done
+    for zone in $(zones_with is_local_bridge is_local_source); do
+      [[ $'\n'$outside$'\n' == *$'\n'$zone$'\n'* ]] ||
+        echo "NOTE  $scope zone $zone holds local containers or VMs and no uplink, so its rules are not checked: they do not open a port to the LAN, but may let those containers or VMs reach Stalwart"
+    done
   done
   echo "ok    host: read firewalld zones: ${outside//$'\n'/ }"
 }
