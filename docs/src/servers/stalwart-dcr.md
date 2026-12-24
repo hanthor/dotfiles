@@ -73,8 +73,10 @@ Bitwarden item `id.reilly.asia (Stalwart admin)`. The CLI asks for the password.
 works in the CLI, because TOTP is on. For every command on this page, run `unset STALWART_USER` and use the
 [temporary API key](stalwart-admin-hardening.md#temporary-api-key).
 
-Do check 14 of the [token policy](stalwart-token-policy.md#revocation-of-a-live-token) before this block:
-it needs the CLI's browser sign-in, which the block stops.
+This block and the [token policy](stalwart-token-policy.md) can be applied in either order: the commands on
+both pages use the user name and password. Only
+[check 14](stalwart-token-policy.md#revocation-of-a-live-token) of the token policy must come before this
+block, because it needs the CLI's browser sign-in, which the block stops.
 
 ```bash
 export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
