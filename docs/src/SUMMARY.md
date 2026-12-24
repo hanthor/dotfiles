@@ -34,6 +34,7 @@
     - [Stalwart client IPs and auto-ban](servers/stalwart-client-ip.md)
     - [Stalwart administrator hardening](servers/stalwart-admin-hardening.md)
     - [Stalwart token policy](servers/stalwart-token-policy.md)
+    - [Stalwart brand](servers/stalwart-brand.md)
     - [Stalwart passkeys](servers/stalwart-passkeys.md)
     - [Single sign-on for the other services](servers/bihar-sso.md)
   - [Karnataka](servers/karnataka.md)
