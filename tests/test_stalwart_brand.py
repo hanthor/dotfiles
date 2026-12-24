@@ -11,7 +11,6 @@ import sys
 import threading
 
 import pytest
-
 from conftest import REPO, write_stub
 
 KIT = REPO / "home-k3s/bihar/stalwart-brand"
@@ -78,7 +77,7 @@ def server(tmp_path, stub_env):
 
         def run(self, *args):
             return subprocess.run([sys.executable, str(SCRIPT), *args], env=env,
-                                  capture_output=True, text=True)
+                                  check=False, capture_output=True, text=True)
 
     fake = Fake()
 
@@ -101,7 +100,10 @@ def server(tmp_path, stub_env):
     httpd = http.server.HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     env.update(REGISTRY=str(registry), CLI_LOG=str(log), PYTHONDONTWRITEBYTECODE="1",
-               STALWART_URL=f"http://127.0.0.1:{httpd.server_port}")
+               STALWART_URL=f"http://127.0.0.1:{httpd.server_port}",
+               STALWART_USER="admin@example.test")
+    env.pop("STALWART_TOKEN", None)
+    fake.env = env
     yield fake
     httpd.shutdown()
 
@@ -144,7 +146,7 @@ def test_images_are_within_the_server_limits():
 def test_dry_run_prints_the_record_and_needs_no_cli(server, tmp_path):
     env = {"PATH": str(tmp_path / "empty"), "PYTHONDONTWRITEBYTECODE": "1"}
     r = subprocess.run([sys.executable, str(SCRIPT), "--dry-run"], env=env,
-                       capture_output=True, text=True)
+                       check=False, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     s, out = spec(), json.loads(r.stdout)
     accent = s["accents"][s["accent"]]
@@ -193,3 +195,19 @@ def test_cli_failure_stops_the_run(server, tmp_path):
     r = server.run()
     assert r.returncode == 1
     assert "401 unauthorized" in r.stderr
+
+
+def test_no_credential_never_reaches_the_cli_browser_sign_in(server):
+    # Without one, stalwart-cli signs in through OAuth and saves a full-access grant.
+    del server.env["STALWART_USER"]
+    r = server.run()
+    assert r.returncode == 1
+    assert "STALWART_USER" in r.stderr and "STALWART_TOKEN" in r.stderr
+    assert server.calls() == []
+
+
+def test_an_api_key_is_enough(server):
+    del server.env["STALWART_USER"]
+    server.env["STALWART_TOKEN"] = "temporary-key"
+    r = server.run()
+    assert r.returncode == 0, r.stdout + r.stderr

@@ -6,7 +6,10 @@ Guide: docs/src/servers/stalwart-brand.md
   apply.py --dry-run   print the wanted values; no server, CLI or credential
   apply.py             change what differs, then check what the server shows
 
-stalwart-cli does the sign-in, from its own STALWART_* variables.
+stalwart-cli does the sign-in, from its own STALWART_* variables. Set STALWART_USER
+(it asks for the password at each command) or STALWART_TOKEN (an API key). With
+neither, this script stops: the CLI would open the browser and save a full-access
+session on this computer.
 Exit: 0 done, 1 error, 3 stored, but the server does not show it all.
 """
 import argparse
@@ -36,7 +39,7 @@ def wanted():
 
 def cli(*args):
     # stderr stays on the terminal: the CLI writes its sign-in prompts there.
-    result = subprocess.run(["stalwart-cli", *args], stdout=subprocess.PIPE, text=True)
+    result = subprocess.run(["stalwart-cli", *args], check=False, stdout=subprocess.PIPE, text=True)
     if result.returncode:
         sys.exit(f"stalwart-cli {' '.join(args[:2])} failed; nothing after it was done")
     return result.stdout
@@ -70,6 +73,10 @@ def main():
     if args.dry_run:
         print(json.dumps(want, indent=2))
         return 0
+
+    if not (os.environ.get("STALWART_USER") or os.environ.get("STALWART_TOKEN")):
+        sys.exit("Set STALWART_USER or STALWART_TOKEN first. Without one, stalwart-cli "
+                 "opens a browser sign-in and saves a full-access session here.")
 
     url = os.environ.setdefault("STALWART_URL", DEFAULT_URL).rstrip("/")
     branding = want["Branding"]

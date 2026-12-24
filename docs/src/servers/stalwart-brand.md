@@ -49,11 +49,23 @@ app's default. The logo stays green with each accent.
 home-k3s/bihar/stalwart-brand/apply.py --dry-run
 ```
 
-To apply, use a tailnet machine with `stalwart-cli` 2.0.2 or later. Record the current values first,
-for the rollback:
+To apply, use a tailnet machine with `stalwart-cli` 2.0.2 or later. Each command, including the ones
+that `apply.py` runs, asks for the password: it is in the Bitwarden item
+`id.reilly.asia (Stalwart admin)`. Do not put it on the command line. No browser or consent page opens.
+If one does, `STALWART_USER` is not set: deny the page and set it.
+
+These commands work before and after the [registration block](stalwart-dcr.md). If TOTP is already on
+for the administrator, the password alone does not work: use the
+[temporary API key](stalwart-admin-hardening.md#temporary-api-key), skip the `unset` and
+`STALWART_USER` lines, and delete the key when you are done.
+
+Record the current values first, for the rollback:
 
 ```bash
 export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
+unset STALWART_TOKEN STALWART_PASSWORD
+export STALWART_USER=admin@reilly.asia
+
 stalwart-cli get Branding --json
 stalwart-cli get Http --json --fields redirectRoot
 stalwart-cli query OAuthClient --json --fields id,clientId,description
@@ -61,10 +73,8 @@ stalwart-cli query OAuthClient --json --fields id,clientId,description
 home-k3s/bihar/stalwart-brand/apply.py
 ```
 
-- **Sign-in:** `stalwart-cli` opens the browser. Use the Bitwarden item
-  `id.reilly.asia (Stalwart admin)`. If the administrator hardening or the registration block is
-  applied, that sign-in is refused: see
-  [what replaces it](stalwart-token-policy.md#after-the-administrator-hardening).
+- **No sign-out is needed.** A user name and password make no OAuth grant, and the CLI stores no
+  credential. `apply.py` stops if neither `STALWART_USER` nor `STALWART_TOKEN` is set.
 - **It is safe to run again.** It sends only the fields that differ, and reloads the settings only
   after a change. A client that is not registered is skipped: run it again after you add the client.
 - **Exit code 3** means that the values are stored, but the pages do not show the fields that it lists.
@@ -81,6 +91,8 @@ home-k3s/bihar/stalwart-brand/apply.py
 ## Checks
 
 Browsers keep the brand for 5 minutes: use a new private window. Write the date and result in the cell.
+After the [administrator hardening](stalwart-token-policy.md#after-the-administrator-hardening), the
+account page is `https://bihar.manatee-basking.ts.net:8445/account`, not the public one.
 
 | Do | Expect | Phone, light | Phone, dark | Desktop, light | Desktop, dark |
 |---|---|---|---|---|---|
