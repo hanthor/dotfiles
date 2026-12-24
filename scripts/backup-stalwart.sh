@@ -89,17 +89,32 @@ scale_up() {
 
 step="starting"
 finish() {
-  local rc=$? note=""
+  local rc=$? note="" locked=""
   trap - EXIT
   trap '' INT TERM
   set +e
   [ -z "$child" ] || kill "$child" 2>/dev/null
-  if [ -n "$down" ] && ! scale_up; then
-    note=" **Stalwart is still scaled to zero: sign-in is down.** Run: kubectl -n $ns scale deployment/$deploy --replicas=$replicas"
+  # Killing kubectl does not stop an export in the pod, and the server cannot open
+  # the store while that holds its lock. So the pod goes first, but with a short
+  # limit: whoever terminated this job may not wait long before SIGKILL.
+  if [ -n "$down" ]; then
+    if [ -n "$pod_created" ]; then
+      if delete_pod 30; then pod_created=""; else locked=1; fi
+    fi
+    scale_up ||
+      note=" **Stalwart is still scaled to zero: sign-in is down.** Run: kubectl -n $ns scale deployment/$deploy --replicas=$replicas"
   fi
   [ -z "$tmp" ] || rm -rf "$tmp"
   [ -z "$partial" ] || rm -f "$partial"
-  [ -z "$pod_created" ] || delete_pod
+  if [ -n "$pod_created" ]; then
+    if delete_pod 120; then
+      locked=""
+    else
+      log "could not delete pod $pod, which holds an unencrypted export"
+    fi
+  fi
+  [ -z "$locked" ] ||
+    note=" **Pod $pod may still hold the store lock, which keeps Stalwart from starting.** Run: kubectl -n $ns delete pod $pod --grace-period=1$note"
   if [ "$rc" -ne 0 ]; then
     log "failed while $step.$note"
     notify "🔴 $(uname -n): Stalwart backup failed while $step.$note"
@@ -108,7 +123,7 @@ finish() {
 }
 
 delete_pod() {
-  timeout 120 kubectl -n "$ns" delete pod "$pod" --ignore-not-found --grace-period=1 >&2
+  timeout "$1" kubectl -n "$ns" delete pod "$pod" --ignore-not-found --grace-period=1 >&2
 }
 
 # Same image, user, volumes and tolerations as the live server, but idle, and
@@ -160,7 +175,7 @@ backup() {
   [ "$replicas" -gt 0 ] || { log "$deploy has 0 replicas; not touching it"; step+=" (it was already at 0 replicas)"; exit 1; }
 
   step="stopping Stalwart"
-  delete_pod
+  delete_pod 120
   down=1
   bg 60 scale "deployment/$deploy" --replicas=0 >&2
   bg 330 wait --for=delete pod -l "$selector" --timeout=300s >&2

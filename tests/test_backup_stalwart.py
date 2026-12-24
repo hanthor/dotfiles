@@ -1,7 +1,8 @@
 """scripts/backup-stalwart.sh against stubbed kubectl, age and curl.
 
 The kubectl stub keeps the Deployment's replica count in a file and refuses to
-export while the server is up, as RocksDB's lock does.
+export while the server is up, as RocksDB's lock does. An export that was cut off
+holds the lock ("exporting") until its pod is deleted.
 """
 import hashlib
 import json
@@ -51,13 +52,22 @@ case "$*" in
   "scale deployment/stalwart --replicas="*)
     n=${3#--replicas=}
     if [ "$n" != 0 ] && [ -e "$S/scale-up-fails" ]; then exit 1; fi
+    if [ "$n" != 0 ] && [ -e "$S/exporting" ]; then touch "$S/started-while-locked"; fi
     echo "$n" > "$S/replicas" ;;
   "create -f -") cat > "$S/pod.json" ;;
   *" --export "*)
     [ "$(cat "$S/replicas")" = 0 ] || { echo "store is locked" >&2; exit 1; }
     touch "$S/exporting"
     [ ! -e "$S/export-hangs" ] || exec sleep 30
-    [ ! -e "$S/export-fails" ] || exit 1 ;;
+    [ ! -e "$S/export-fails" ] || exit 1
+    rm "$S/exporting" ;;
+  "delete pod stalwart-backup "*)
+    # Only a pod that exists can fail to go; "delete-fails" holds how many times.
+    if [ -e "$S/pod.json" ]; then
+      left=$(cat "$S/delete-fails" 2>/dev/null || echo 0)
+      if [ "$left" -gt 0 ]; then echo $((left - 1)) > "$S/delete-fails"; exit 1; fi
+      rm -f "$S/exporting"
+    fi ;;
   *" sha256sum "*) echo "$(cat "$S/sha")  /backup/stalwart.tar" ;;
   *" cat "*) cat "$S/payload" ;;
 esac
@@ -133,7 +143,9 @@ def box(stub_env, tmp_path):
 
 def assert_server_restored(box):
     assert box.read("replicas").strip() == "1"
-    assert "delete pod stalwart-backup" in box.read("kubectl.log").splitlines()[-1]
+    log = box.read("kubectl.log")
+    assert log.rindex("delete pod stalwart-backup") > log.index("create -f -"), "pod left behind"
+    assert not (box.state / "started-while-locked").exists()
     assert not list((box.state.parent / "tmp").iterdir()), "plaintext left behind"
 
 
@@ -184,10 +196,10 @@ def test_export_failure_restores_server_and_prunes_nothing(box):
     assert box.names() == old
     assert box.read("upload.log") == ""
     alert, = box.alerts()
-    assert "exporting" in alert
+    assert "exporting" in alert and "lock" not in alert
 
 
-def test_termination_during_export_restores_server(box):
+def terminate_during_export(box):
     box.flag("export-hangs")
     p = subprocess.Popen(["bash", str(SCRIPT)], env=box.env,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -197,7 +209,53 @@ def test_termination_during_export_restores_server(box):
         time.sleep(0.05)
     os.kill(p.pid, signal.SIGTERM)
     assert p.wait(timeout=15) != 0
+
+
+def test_termination_during_export_releases_the_lock_then_restores_server(box):
+    terminate_during_export(box)
     assert_server_restored(box)
+    log = box.read("kubectl.log")
+    assert log.rindex("delete pod") < log.index("--replicas=1")
+    alert, = box.alerts()
+    assert "lock" not in alert
+
+
+def test_failed_pod_deletion_still_starts_the_server_and_is_in_the_alert(box):
+    (box.state / "delete-fails").write_text("9")
+    terminate_during_export(box)
+    assert box.read("replicas").strip() == "1"
+    alert, = box.alerts()
+    assert "store lock" in alert and "still scaled to zero" not in alert
+    assert "kubectl -n identity delete pod stalwart-backup" in alert
+
+
+def test_pod_deletion_is_tried_again_after_the_server_is_started(box):
+    (box.state / "delete-fails").write_text("1")
+    terminate_during_export(box)
+    assert box.read("replicas").strip() == "1"
+    log = box.read("kubectl.log")
+    assert log.index("--replicas=1") < log.rindex("delete pod")
+    assert not (box.state / "exporting").exists()
+    alert, = box.alerts()
+    assert "lock" not in alert
+
+
+def test_alert_names_both_problems_when_nothing_can_be_undone(box):
+    (box.state / "delete-fails").write_text("9")
+    box.flag("scale-up-fails")
+    terminate_during_export(box)
+    alert, = box.alerts()
+    assert "still scaled to zero" in alert
+    # The lock must go first, or the scale-up command does not help.
+    assert alert.index("delete pod stalwart-backup") < alert.index("--replicas=1")
+
+
+def test_failed_cleanup_after_a_good_backup_is_not_an_alert(box):
+    (box.state / "delete-fails").write_text("9")
+    r = box.run()
+    assert r.returncode == 0, r.stderr
+    assert "stalwart-backup" in r.stderr and "unencrypted" in r.stderr
+    assert box.alerts() == []
 
 
 def test_alert_says_when_the_server_stays_down(box):
