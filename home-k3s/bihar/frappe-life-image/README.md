@@ -106,21 +106,33 @@ restore runs old code against the new database. Anything written after the backu
    kubectl --context bihar -n life wait --for=condition=Ready pod/life-restore --timeout=5m
    ```
 
-3. Download and decrypt the archive noted in upgrade step 4 into a new directory, `restore/`, as
-   under **Restore** in
-   [`docs/src/servers/life-hub.md`](../../../docs/src/servers/life-hub.md#backups-505). Then copy it
-   into the pod and restore:
+3. Download and decrypt the archive noted in upgrade step 4. **This repo is public**, and the
+   decrypted backup and the age key must not land in its checkout, so work in a private directory
+   from `mktemp -d`. Only its `restore/` subdirectory is copied into the pod; the key and the
+   encrypted archive stay outside it.
 
    ```sh
-   kubectl --context bihar -n life cp restore life-restore:/tmp/restore
+   d=$(mktemp -d)
+   mkdir "$d/restore"
+   oci os object get --bucket-name life-backups --name life-<stamp>.tar.age --file "$d/b.tar.age"
+   bw get item 'life-backups (bihar Frappe → Oracle)' | jq -r .notes | grep '^AGE-SECRET-KEY-' > "$d/id.txt"
+   age -d -i "$d/id.txt" "$d/b.tar.age" | tar x -C "$d/restore"
+   kubectl --context bihar -n life cp "$d/restore" life-restore:/tmp/restore
+   ```
+
+   Restore. The temporary pod and `$d` are removed only if the restore succeeds, so a failed one
+   can be retried. If you give up, run `rm -rf "$d"` yourself.
+
+   ```sh
    kubectl --context bihar -n life exec -it life-restore -- bash -c '
      set -e
      ls -1 apps > sites/apps.txt
      private=$(ls /tmp/restore/*-private-files.tar)
      public=$(ls /tmp/restore/*-files.tar | grep -v -- -private-files)
      bench --site life restore /tmp/restore/*-database.sql.gz --db-root-password "$DB_ROOT_PASSWORD" \
-       --with-public-files "$public" --with-private-files "$private"'
-   kubectl --context bihar -n life delete pod life-restore
+       --with-public-files "$public" --with-private-files "$private"' &&
+     kubectl --context bihar -n life delete pod life-restore &&
+     rm -rf "$d"
    ```
 
 4. Only when the restore has succeeded, put the old tag back in `../frappe-life.yaml` and

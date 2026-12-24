@@ -161,3 +161,43 @@ def test_rollback_restores_before_the_old_deployment_can_migrate():
     assert "migrate" not in " ".join(container["args"])
     claims = {v["persistentVolumeClaim"]["claimName"] for v in pod["volumes"]}
     assert claims == {"life-sites"}
+
+
+@pytest.mark.parametrize("restore_fails", [False, True])
+def test_rollback_keeps_backup_data_and_key_out_of_the_checkout(tmp_path, stub_env, restore_fails):
+    """The repo is public: the decrypted backup and the age key must never land in the checkout."""
+    bindir, env = stub_env
+    step = readme_section("Rollback").split("\n3. ", 1)[1].split("\n4. ", 1)[0]
+    script = "".join(textwrap.dedent(b) for b in re.findall(r"^ *```sh\n(.*?)^ *```$", step, re.DOTALL | re.MULTILINE))
+    script = script.replace("<stamp>", "20261224")
+
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "x-database.sql.gz").write_text("secret")
+    subprocess.run(["tar", "cf", str(tmp_path / "archive.tar"), "-C", str(data), "."], check=True)
+    checkout, private = tmp_path / "checkout", tmp_path / "private"
+    checkout.mkdir()
+    private.mkdir()
+
+    write_stub(bindir, "oci", 'while [ "$1" != --file ]; do shift; done; cp "$ARCHIVE" "$2"')
+    write_stub(bindir, "bw", "echo AGE-SECRET-KEY-TEST")
+    write_stub(bindir, "jq", "cat")
+    write_stub(bindir, "age", '[ -s "$3" ] && cat "$4"')
+    write_stub(bindir, "kubectl", r'''
+case " $* " in
+  *" cp "*) while [ "$1" != cp ]; do shift; done; ls -A "$2" > "$COPIED" ;;
+  *" exec "*) exit "$RESTORE_RC" ;;
+  *" delete pod "*) touch "$DELETED" ;;
+esac
+''')
+    env = {**env, "TMPDIR": str(private), "ARCHIVE": str(tmp_path / "archive.tar"),
+           "COPIED": str(tmp_path / "copied"), "DELETED": str(tmp_path / "deleted"),
+           "RESTORE_RC": str(int(restore_fails))}
+    subprocess.run(["bash", "-c", script], check=False, cwd=checkout, env=env, capture_output=True, text=True)
+
+    assert list(checkout.iterdir()) == []
+    assert (tmp_path / "copied").read_text().split() == ["x-database.sql.gz"]  # no key, no archive
+    # A failed restore keeps the files and the pod for a retry; a successful one removes both.
+    assert bool(list(private.iterdir())) == restore_fails
+    assert (tmp_path / "deleted").exists() != restore_fails
+    assert all(p.stat().st_mode & 0o077 == 0 for p in private.iterdir())
