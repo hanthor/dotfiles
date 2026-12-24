@@ -43,7 +43,7 @@ NAMESPACES="${HIVE_CLI_UPDATE_NAMESPACES:-hive hive-reef hive-hanthor}"
 # Only pi is updated by default. codex/claude/agy each ship their own updater
 # but are the backends currently carrying the fleet — add them deliberately,
 # not by default, so one bad release cannot take every provider at once.
-TARGETS="${HIVE_CLI_UPDATE_TARGETS:-pi}"
+TARGETS="${HIVE_CLI_UPDATE_TARGETS-pi}"
 ACTION="${1:-report}"
 case "$ACTION" in update|report) ;; *) echo "usage: $0 update|report" >&2; exit 2;; esac
 
