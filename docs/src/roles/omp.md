@@ -15,7 +15,7 @@ Each step is independent: a failure prints `FAIL  <step>`, fails the unit, and t
 2. `skills synced`: copy `roles/pi/files/skills/` to `~/.omp/agent/skills/james/`; make `*.sh`/`*.mjs` executable. (`roles/pi` is skill source data, not an Ansible role.)
 3. `claude skill links`: symlink each skill directory into `~/.claude/skills/`.
 4. `kiro plugin`: `omp plugin install github:elkibalion/omp-kiro-provider` unless installed.
-5. `ccleft` (soft): `go install` the quota probe.
+5. `ccleft` (soft): `go install` the quota probe if it is missing, at a commit that Renovate bumps (it has no tags).
 6. `kiro.json`: `~/.config/omp/kiro.json` (kiro-cli ACP fallback on 401/403), creating `~/.config/omp`.
 7. `omp-route`: the quota-aware launcher at `~/.local/bin/omp-route`.
 8. `routing merged`: deep-merge `units/omp/routing.yml` into `~/.omp/agent/config.yml` with `yq` (lists replace).

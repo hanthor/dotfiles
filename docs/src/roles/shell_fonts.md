@@ -10,7 +10,7 @@ Installs the [JetBrains Mono Nerd Font](https://github.com/ryanoasis/nerd-fonts)
 ## Steps
 
 1. `font directory`: `~/.local/share/fonts/` (every host).
-2. On desktops, if `JetBrainsMono/JetBrainsMonoNerdFont-Regular.ttf` is missing: download the latest `JetBrainsMono.zip` into a temporary directory, extract it there, and copy it into `~/.local/share/fonts/JetBrainsMono/`. Other font files are preserved. Run `fc-cache -f` after installation; a cache failure fails the unit and is retried on the next apply without downloading again.
+2. On desktops, if `JetBrainsMono/JetBrainsMonoNerdFont-Regular.ttf` is missing: download the pinned `JetBrainsMono.zip` release (bumped by Renovate) into a temporary directory, extract it there, and copy it into `~/.local/share/fonts/JetBrainsMono/`. Other font files are preserved. Run `fc-cache -f` after installation; a cache failure fails the unit and is retried on the next apply without downloading again.
 
 ## Notes
 

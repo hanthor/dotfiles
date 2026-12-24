@@ -24,6 +24,7 @@ def inventory(path):
 
 
 def service(template, user, group, home, path, state):
+    # Literal placeholder text from the template, not Ansible: see docs/src/ansible-migration.md.
     replacements = {
         "{{ ansible_facts['user_id'] }}": user,
         "{{ ansible_facts['user_gid'] }}": group,

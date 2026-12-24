@@ -15,5 +15,5 @@ PostMarketOS (Alpine/musl-based)
 ## Notes
 
 - Uses `apk` for package management (no [Homebrew](https://brew.sh/))
-- Packages installed via `apk_packages` role
+- Packages installed by `units/apk-packages.sh`
 - Musl libc — Homebrew incompatible

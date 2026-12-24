@@ -1,6 +1,6 @@
 # dotfiles
 
-Ansible-managed dotfiles for every machine I own. One command to go from a fresh install to a fully configured system. No central server — each machine manages itself locally, secrets stay in Bitwarden, and everything stays in sync automatically.
+Dotfiles for every machine I own, applied by native Bash units (`units/`), mise and chezmoi. One command to go from a fresh install to a fully configured system. No central server — each machine manages itself locally, secrets stay in Bitwarden, and everything stays in sync automatically.
 
 **Overview, live status and architecture: [reilly.asia/infra](https://reilly.asia/infra/)** · handbook: [reilly.asia/infra/handbook](https://reilly.asia/infra/handbook/)
 
@@ -63,7 +63,7 @@ From `inventory.yml`:
 | bihar | desktop | Home server (Bluefin): k3s agent of karnataka |
 | goa | server | Raspberry Pi 5 (applies locally) |
 | vm | server | Local dev VM |
-| termux | termux_hosts | Raw Termux layer on the phone — `termux_packages` only |
+| termux | termux_hosts | Raw Termux layer on the phone — Termux packages and shell config |
 | test-fleet-fedora, test-fleet-node2 | test_fleet | KubeVirt test VMs (`machine_profile: vm-test`) |
 | matrix, telengana | vps | **Retired** Hetzner VPSes, powered on for burn-in — restart nothing on them |
 
@@ -96,10 +96,10 @@ Full handbook lives in [`docs/`](docs/) and is published at [reilly.asia/infra/h
 - [Archive](docs/src/archive/talos-k8s.md) — the retired home Talos cluster
 - [TunaOS AWS cluster handbook](docs/src/servers/aws-k8s/cluster.md) — archived cluster history
 - [Adding a new machine](docs/src/onboarding.md)
-- [Roles reference](docs/src/roles/)
+- [Units](docs/src/units.md) and the [per-component reference](docs/src/roles/)
+- [What replaced Ansible](docs/src/ansible-migration.md)
 - [Bitwarden vault setup](docs/src/bitwarden.md)
 
-The playbook publishes `secrets_available` after the Bitwarden role verifies
-that the local vault is unlocked. Secret-consuming roles use that fact as
-their common gate; a locked or unavailable vault leaves existing credentials
-untouched.
+`just apply` unlocks and syncs Bitwarden, then runs `scripts/run-units.sh`. If
+the vault is locked or unavailable, the units run with `--no-secrets` and leave
+existing credentials untouched.

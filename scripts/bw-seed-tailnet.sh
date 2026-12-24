@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Store the Tailscale OAuth client secret in Bitwarden item `tailscale-apikey`.
-# Used by the tailscale role (as the join auth key) and scripts/tailnet.py (device gc/rename).
+# Used by units/tailscale.sh (as the join auth key) and scripts/tailnet.py (device gc/rename).
 #
 # Create the client first: https://login.tailscale.com/admin/settings/oauth
 #   scopes: devices:core (write), auth_keys (write); tag: tag:fleet
@@ -40,7 +40,7 @@ payload=$(bw get template item \
       . + {
         name: "tailscale-apikey",
         type: 1,
-        notes: "Tailscale OAuth client (devices:core, auth_keys; tag:fleet). Used as the join auth key by the tailscale role and by scripts/tailnet.py. Managed by scripts/bw-seed-tailnet.sh.",
+        notes: "Tailscale OAuth client (devices:core, auth_keys; tag:fleet). Used as the join auth key by units/tailscale.sh and by scripts/tailnet.py. Managed by scripts/bw-seed-tailnet.sh.",
         login: {username: $cid, password: $tok}
       }')
 

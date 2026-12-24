@@ -1,6 +1,4 @@
 target/
-*.retry
-.ansible/
 __pycache__/
 
 # Stray artifacts that should never land in this public repo

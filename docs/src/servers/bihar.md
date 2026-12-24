@@ -12,7 +12,7 @@ is archived.
 | Network | **WiFi** (`wlp3s0`). Not on the same LAN as karnataka. |
 | Tailnet | `bihar` / `100.103.44.48` (`bihar.manatee-basking.ts.net`) |
 | Access | `ssh james@bihar` (passwordless sudo through `/etc/sudoers.d/zz-james`) |
-| Ansible | Yes: [`host_vars/bihar.yml`](https://github.com/hanthor/dotfiles/blob/master/host_vars/bihar.yml), `skip_pipewire_audio: true` |
+| Dotfiles units | Yes: [`host_vars/bihar.yml`](https://github.com/hanthor/dotfiles/blob/master/host_vars/bihar.yml), `skip_pipewire_audio: true` |
 
 ## Roles
 
@@ -48,8 +48,8 @@ in `/var/srv/hives`. See [Hives hosting](hives.md).
   This setting is necessary because cluster services depend on this host.
 - Dotfiles bootstrap fixes for a new bootc host are in
   [hanthor/dotfiles#385](https://github.com/hanthor/dotfiles/pull/385).
-- Bitwarden phase 2 is not done yet. Run `just apply -e skip_pipewire_audio=true` from an
-  interactive terminal.
+- Bitwarden phase 2 is not done yet. Run `just apply` from an
+  interactive terminal (`skip_pipewire_audio` is already set in `host_vars`).
 
 ## Timers
 

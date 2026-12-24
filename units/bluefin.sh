@@ -118,6 +118,7 @@ if any(ord(c) < 32 or ord(c) == 127 for c in executable):
 executable_value = executable.replace('%', '%%').replace('\\', '\\\\').replace('"', '\\"')
 if any(c.isspace() or c in '\\"' for c in executable):
     executable_value = '"' + executable_value + '"'
+# Literal placeholder text from the template, not Ansible: see docs/src/ansible-migration.md.
 for token, value in (("{{ ansible_facts['env']['HOME'] }}/.local/bin/bluefin-wallpaper-rotate.py", executable_value),
                      ('Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ user_uid_cmd.stdout | trim }}/bus',
                       'Environment=' + assignment)):
@@ -243,7 +244,7 @@ install_bluefin_fonts() {
   local tmp rc=0
   tmp="$(mktemp -d)" || return 1
   install -d -m 0755 "$HOME/.local/share/fonts/Inter" "$HOME/.local/share/fonts/JetBrainsMono" \
-    && curl -fsSL --retry 1 https://github.com/rsms/inter/releases/latest/download/Inter-4.1.zip -o "$tmp/Inter.zip" \
+    && curl -fsSL --retry 1 https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip -o "$tmp/Inter.zip" \
     && curl -fsSL --retry 1 https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip -o "$tmp/JetBrainsMono.zip" \
     && unzip -ouq "$tmp/Inter.zip" -d "$HOME/.local/share/fonts/Inter" \
     && unzip -ouq "$tmp/JetBrainsMono.zip" -d "$HOME/.local/share/fonts/JetBrainsMono" || rc=1
