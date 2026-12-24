@@ -57,6 +57,58 @@ These items are kept so that you can rebuild a lost host by hand. No role reads 
 | `hive-github-app-tuna-reef-hive` | Secure Note | Reef's GitHub App: App ID, installation ID, PEM private key |
 | `hive-spindle-env` | Secure Note | The hives' `.env` (hub secret, dashboard token, omp broker token, provider keys). It was `/srv/hives/.env` on spindle and is now `/var/srv/hives/.env` on bihar and karnataka. The item name has not changed |
 
+### Kubernetes Secrets: identity and Life Hub
+
+Bitwarden is the source of truth for these Secrets. They are created by hand on the home
+cluster and are never in git.
+
+| Secret | Keys | Bitwarden item (password field) |
+|--------|------|---------------------------------|
+| `identity/stalwart-admin` | see the live Secret | `id.reilly.asia (Stalwart admin)` |
+| `identity/stalwart-james` | see the live Secret | `id.reilly.asia (Stalwart SSO)`. Temporary: see below |
+| `life/oidc-stalwart` | `client-secret` | `life/oidc-stalwart` (**to create**) |
+| `identity/oidc-frappe-life` | see the live Secret | `life/oidc-stalwart`: the same OAuth client secret |
+| `life/life-secrets` | `db-root-password`, `admin-password` | `life/life-secrets db-root-password` and `life/life-secrets admin-password` (**to create**) |
+
+List the keys of a Secret without its values:
+
+```bash
+kubectl -n identity get secret stalwart-admin -o json | jq '.data | keys'
+```
+
+**Fill the vault first.** For each item marked "to create", make a Login item with the value
+that is in the cluster now. Do this before you delete or rebuild anything: there is no other copy.
+
+**Recreate a Secret** (bash, unlocked vault). Values do not appear in the process list, and
+an empty or missing item stops the command:
+
+```bash
+(
+  set -euo pipefail
+  db=$(bw get password 'life/life-secrets db-root-password'); [ -n "$db" ]
+  admin=$(bw get password 'life/life-secrets admin-password'); [ -n "$admin" ]
+  kubectl -n life create secret generic life-secrets --dry-run=client -o yaml \
+    --from-file=db-root-password=<(printf %s "$db") \
+    --from-file=admin-password=<(printf %s "$admin") |
+    kubectl apply --server-side --force-conflicts -f -
+)
+```
+
+The other Secrets use the same form with their own namespace, name, keys and items. Then
+restart the workloads that read the Secret.
+
+A Secret is only a copy of the credential. To **change** a password, change it in the
+application (MariaDB, Frappe, Stalwart) and in Bitwarden, then recreate the Secret. The OAuth
+client secret must be the same in Stalwart's `frappe-life` client and in both Secrets.
+
+**Remove `identity/stalwart-james`** when the owner has changed that password and enrolled
+passkeys. First make sure that nothing reads it:
+
+```bash
+kubectl -n identity get deploy,sts,cronjob -o yaml | grep stalwart-james   # no output
+kubectl -n identity delete secret stalwart-james
+```
+
 ## Running Without Secrets
 
 For fast iteration that doesn't need the vault — packages, dotfiles, desktop config — use the explicit no-secrets path:

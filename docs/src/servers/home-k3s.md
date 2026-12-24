@@ -115,6 +115,68 @@ firewall-cmd --permanent --delete-policy=k3s-pod-egress && firewall-cmd --reload
 firewall-offline-cmd --delete-policy=k3s-pod-egress && systemctl restart firewalld
 ```
 
+## Secrets encryption at rest
+
+`secrets-encryption: true` in `home-k3s/karnataka/config.yaml` makes the API server encrypt
+Secrets before it writes them to etcd. It is set **only on karnataka**. bihar is an agent:
+it has no datastore, and `secrets-encryption` is a server option.
+
+What it does not protect:
+
+- The key is on karnataka's own disk
+  (`/var/lib/rancher/k3s/server/cred/encryption-config.json`).
+- Each etcd snapshot also holds the key, encrypted with the server token. bihar has both the
+  snapshot copies and that token (`/etc/rancher/k3s/join-token`), so a person who takes
+  bihar's disk can still read the Secrets.
+- Application data in volumes (Stalwart, MariaDB) is not encrypted.
+
+Only [disk encryption](bihar.md#disk-encryption) covers these cases.
+
+### Activate on karnataka
+
+Merging the config does not change the host. The order is important: `enable` comes
+**before** the restart ([k3s procedure](https://docs.k3s.io/cli/secrets-encrypt#enable-secrets-encryption-on-an-existing-cluster)).
+The API is unavailable during each restart; pods keep running. Run as root:
+
+1. Take a snapshot and look at the current state:
+
+   ```bash
+   k3s etcd-snapshot save --name pre-secrets-encryption
+   k3s secrets-encrypt status   # Disabled, no configuration file found
+   ```
+
+2. Run `k3s secrets-encrypt enable`.
+3. Add `secrets-encryption: true` to `/etc/rancher/k3s/config.yaml`. Edit the file on the
+   host; do not run `home-k3s/install-host.sh`, whose older config has no etcd settings.
+4. Restart, and check the state:
+
+   ```bash
+   systemctl restart k3s
+   k3s secrets-encrypt status   # Disabled, stage "start", all hashes match
+   ```
+
+5. Create the key and encrypt all existing Secrets, then restart again:
+
+   ```bash
+   k3s secrets-encrypt rotate-keys
+   k3s secrets-encrypt status   # wait for stage "reencrypt_finished"
+   systemctl restart k3s
+   k3s secrets-encrypt status   # Enabled, reencrypt_finished, all hashes match
+   ```
+
+6. Snapshots from before step 5 hold the Secrets in plain text. Delete
+   `pre-secrets-encryption` when the cluster is healthy
+   (`k3s etcd-snapshot ls`, then `k3s etcd-snapshot delete <name>`). The scheduled ones
+   expire after two days on karnataka and three on bihar. bihar's
+   `/var/backups/bihar-pre-join` has the state of its former server and does not expire: the
+   owner decides when to delete it.
+
+To rotate the key later, do step 5 only.
+
+To turn encryption off, do **not** just remove the option: the API server then cannot read
+the Secrets. Run `k3s secrets-encrypt disable`, restart, and run
+`k3s secrets-encrypt reencrypt --force --skip`.
+
 ## History: two clusters and KubeStellar (until 2026-12-19)
 
 > bihar was a separate cluster and the KubeStellar hub. The hub is gone. Its agents

@@ -10,3 +10,6 @@ disable:
   - traefik
   - servicelb
 write-kubeconfig-mode: "0600"
+# Encrypt Secrets in the datastore. On the existing cluster, run `k3s secrets-encrypt enable` BEFORE the
+# restart that picks this up, then rotate-keys: docs/src/servers/home-k3s.md, "Secrets encryption at rest".
+secrets-encryption: true
