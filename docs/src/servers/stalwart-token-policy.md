@@ -28,7 +28,8 @@ Provider). Values are in milliseconds.
   again, Stalwart deletes the grant and logs "Superseded refresh token reused". The last token can
   be retried for 60 seconds, for lost responses.
 - **There is no absolute limit.** A grant that is refreshed at least every 14 days does not end.
-  Examine the connected apps on `https://id.reilly.asia/account` every three months.
+  Examine the connected apps on `https://id.reilly.asia/account` every three months (the
+  [tailnet page](#after-the-administrator-hardening) after the hardening).
 - **Each sign-in makes its own grant**, so one app can have many entries there. Stalwart removes
   the idle ones only at a later sign-in. To disconnect an app, remove **every** entry with its name.
 - **Keep `signatureAlgorithm` asymmetric.** The live server signs with `ES256`. The Stalwart
@@ -63,7 +64,8 @@ back-channel logout to call them. **The session length is therefore a setting of
   consent is not asked again.
 
 **Lost device or stolen account:** do all three steps. Change the Stalwart password (and remove the
-passkey of the device), end all sessions of the user in Frappe, and end the devices in Spindle.
+passkey of the device) on the account page ([tailnet](#after-the-administrator-hardening) after the
+hardening), end all sessions of the user in Frappe, and end the devices in Spindle.
 Agents that use Frappe's MCP server have tokens from Frappe, not from Stalwart: remove those in
 Frappe's *OAuth Bearer Token* list.
 
@@ -120,7 +122,25 @@ Both fields are on the `Http` singleton (admin UI: Settings › Network › HTTP
 
 A refused request gets HTTP 429 and logs `limit.too-many-requests`.
 
+## After the administrator hardening
+
+The [administrator hardening](stalwart-admin-hardening.md) and the
+[registration block](stalwart-dcr.md) change how this page is used. Apply this policy, with check 14,
+before both. If one of them is already applied:
+
+- **CLI:** the browser sign-in is refused by the registration block, and for the administrator by step 3
+  of the hardening. Check 14 is then not possible. For every other `stalwart-cli` command here:
+  - Only the registration block is applied: `export STALWART_USER=admin@reilly.asia`. The CLI asks for
+    the password.
+  - TOTP is on (step 1 of the hardening): use the
+    [temporary API key](stalwart-admin-hardening.md#temporary-api-key).
+- **Account page:** step 4 of the hardening stops `https://id.reilly.asia/account`. Use
+  `https://bihar.manatee-basking.ts.net:8445/account` for every account.
+
 ## Apply
+
+**If the hardening or the registration block is applied, do not use the browser sign-in below.** See
+[After the administrator hardening](#after-the-administrator-hardening) for what replaces it.
 
 From a tailnet machine with `stalwart-cli` 2.0.2 or later (older versions sign in with a device
 code). It opens a browser sign-in; use the item `id.reilly.asia (Stalwart admin)`. Do not put the
@@ -166,7 +186,8 @@ Keep the output of step 1 until the checks are done. Then, by hand:
      bench --site life execute frappe.sessions.clear_all_sessions
    ```
 
-When the checks are done too, run `stalwart-cli logout`. Its grant has full access.
+When the checks are done too, run `stalwart-cli logout`. Its grant has full access. If you used the
+temporary API key, delete the key instead.
 
 **Do not change `encryptionKey` or `signatureKey` in this procedure.** A new encryption key signs
 out all apps.
@@ -239,7 +260,7 @@ stalwart-cli query OAuthGrant --where "accountId=${OWNER_ID:?}" --json \
 |---|---|---|---|
 | 6 | In a private window, sign in to `https://life.home.reilly.asia` with Stalwart | The consent screen agrees with the table, if it shows | |
 | 7 | The grant query | One or more grants with `clientId` `frappe-life` and the owner's `accountId`. The newest `createdAt` is the time of check 6. | |
-| 8 | On `https://id.reilly.asia/account`, remove **every** `Frappe life hub (bihar)` entry, then do the grant query again. Check 7 must have passed: if not, an empty result shows nothing. | No `frappe-life` grant is left. Frappe is **still signed in**. | |
+| 8 | On `https://id.reilly.asia/account` ([tailnet page](#after-the-administrator-hardening) after the hardening), remove **every** `Frappe life hub (bihar)` entry, then do the grant query again. Check 7 must have passed: if not, an empty result shows nothing. | No `frappe-life` grant is left. Frappe is **still signed in**. | |
 | 9 | Sign out in Frappe, then open `/app` | The Frappe sign-in page | |
 | 10 | Sign in with Stalwart again | Stalwart asks for the passkey or password, **and** for consent (8 removed all the grants) | |
 | 11 | Open `https://id.reilly.asia/auth/logout` | "You have been signed out". Frappe is still signed in. | |
@@ -250,6 +271,11 @@ stalwart-cli query OAuthGrant --where "accountId=${OWNER_ID:?}" --json \
 
 Frappe keeps no Stalwart token, so use the CLI, which does. Its grant belongs to the admin account,
 so it is not on the owner's account page.
+
+**Do this check before the [registration block](stalwart-dcr.md) and before step 3 of the
+[administrator hardening](stalwart-admin-hardening.md).** The block refuses the CLI's sign-in, and step 3
+refuses the administrator at both public pages that the check uses. An API key cannot replace it, because
+the check is about an OAuth grant.
 
 | # | Do | Expect | Result |
 |---|---|---|---|
@@ -263,7 +289,7 @@ Do these after the Stalwart sign-in is on in Spindle
 | # | Do | Expect | Result |
 |---|---|---|---|
 | 15 | Sign in to a Matrix client with Stalwart | Name, permissions and host agree with the table; no "Unverified application" | |
-| 16 | On the Stalwart account page, remove **every** `Matrix (reilly.asia)` entry | The Matrix client stays signed in | |
+| 16 | On the Stalwart account page ([tailnet page](#after-the-administrator-hardening) after the hardening), remove **every** `Matrix (reilly.asia)` entry | The Matrix client stays signed in | |
 | 17 | End that device on the Spindle account page | The Matrix client is signed out | |
 | 18 | Sign in again | Stalwart asks for the passkey or password, **and** for consent (16 removed all the grants) | |
 
