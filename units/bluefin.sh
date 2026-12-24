@@ -118,6 +118,7 @@ if any(ord(c) < 32 or ord(c) == 127 for c in executable):
 executable_value = executable.replace('%', '%%').replace('\\', '\\\\').replace('"', '\\"')
 if any(c.isspace() or c in '\\"' for c in executable):
     executable_value = '"' + executable_value + '"'
+# Literal placeholder text from the template, not Ansible: see docs/src/ansible-migration.md.
 for token, value in (("{{ ansible_facts['env']['HOME'] }}/.local/bin/bluefin-wallpaper-rotate.py", executable_value),
                      ('Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ user_uid_cmd.stdout | trim }}/bus',
                       'Environment=' + assignment)):
