@@ -3,8 +3,11 @@
 Decision record for [#509](https://github.com/hanthor/dotfiles/issues/509), 2026-12-24.
 Status: **recommended, not applied**. Applying it is an operator step on the live server.
 
-**Decision:** refuse `/auth/register` on Stalwart's public listener, keep client-ID metadata
-documents disabled, and pre-register the few clients we need. One setting does it, and one undoes it.
+**Decision:** refuse `/auth/register` on every Stalwart listener, keep client-ID metadata documents
+disabled, and pre-register the few clients we need. One setting does it, and one undoes it.
+
+The public listener alone is not enough. The tailnet and every pod in the cluster, including
+pull-request builds, reach the other listener, and a client ID issued there also works on the public issuer.
 
 ## What is really exposed
 
@@ -32,8 +35,17 @@ that token could use the admin API. The device page has no redirect host to show
 | Agents using the life hub's MCP server | No | They register with Frappe, not with Stalwart |
 | tuna-auth, one client per machine | No | Its broker reads a fixed `client_id` from its configuration. Its registration request is not wired in, and v1.3.1 refuses it anyway (no `redirect_uris`: 400). |
 | GOA OAuth mail provider | By design, yes; [not built yet](https://github.com/tuna-os/tuna-desktop/blob/main/docs/design/accounts-sso.md) | One shared public client, `tuna-accounts`. The provider needs a way to be given a client ID. |
+| `stalwart-cli` | Only for its default sign-in, with no user, token or client ID given. It registers a client named "Stalwart CLI". | `STALWART_USER` and the password, as [below](#apply) |
 
-So nothing in use today should break. The cost comes later: GOA cannot add an account on this server until it
+So no service in use today should break, but **`stalwart-cli` without a user stops working**: it ends with
+`client registration refused: HTTP 403`. A client ID it saved earlier works until the encryption key is
+[replaced](#what-the-block-leaves-open). Do not pre-register a client for it (`--client-id`): it needs the
+scope `full`, so anyone could use that known ID for the device attack, and it would show as verified.
+
+The tailnet URL is no way around the block, for the CLI or any other client that uses discovery. Discovery
+always gives the public address, `https://id.reilly.asia/auth/register`.
+
+There is also a later cost: GOA cannot add an account on this server until it
 accepts a client ID, and a shared client loses the per-machine name on the consent page. Other people's
 Stalwart servers are not affected.
 
@@ -41,14 +53,15 @@ Stalwart servers are not affected.
 
 | Option | Verdict |
 |---|---|
-| **Refuse registration on the public listener** | **Chosen.** Stops new anonymous clients, needs no new software. |
+| **Refuse registration on every listener** | **Chosen.** Stops new anonymous clients, except for [one gap](#what-the-block-leaves-open). Needs no new software. |
+| Refuse it on the public listener only | Leaves it open to the tailnet and to every pod, and nothing needs it there. |
 | Initial access token | Not available for public clients in v1.3.1. Clients with a secret already need a signed-in account with permission to create clients. |
 | Loopback and private-scheme redirects only | Already enforced, and does not stop the device grant. |
 | Expire unused clients | Nothing is stored to expire. `expiresAt` exists only on pre-registered clients. |
 | Full redirect host on the consent page | Already shown for the browser flow. The device flow has none. |
 | Rate limit | Already there: 100 anonymous requests a minute per IP by default, shared by all endpoints. One registration is enough for the attack. |
-| Alert on new clients | Useful as a second layer. Stalwart logs `auth.client-registration` with the client's IP, and a `WebHook` can send it. After the block, only the tailnet can cause it. |
-| Block it in spindle's Caddy | Works too, but the rule would be on another host, away from Stalwart's settings. |
+| Alert on new clients | Useful as a second layer. Stalwart logs `auth.client-registration` with the client's IP, and a `WebHook` can send it. After the block, only a client that Stalwart sees as loopback can cause it, so each event needs a look. |
+| Block it in spindle's Caddy | Works too, but only for the public path, and the rule would be on another host, away from Stalwart's settings. |
 
 ## Apply
 
@@ -59,17 +72,16 @@ Bitwarden item `id.reilly.asia (Stalwart admin)`. The CLI asks for the password.
 export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
 export STALWART_USER=<admin user name>
 
-# 1. Look first. The commands below assume: listener "http-proxy" exists, "Allowed endpoints" is
-#    a plain 200, and "Client ID Metadata Documents" is Disabled.
-stalwart-cli query NetworkListener
+# 1. Look first. The commands below assume: "Allowed endpoints" is a plain 200, and
+#    "Client ID Metadata Documents" is Disabled.
 stalwart-cli get Http
 stalwart-cli get OidcProvider
 
-# 2. Refuse registration on the public listener.
+# 2. Refuse registration on every listener.
 cat > /tmp/dcr-block.json <<'JSON'
 {"allowedEndpoints": {
   "match": {"0": {
-    "if": "listener == 'http-proxy' && starts_with(path, '/auth/register')",
+    "if": "starts_with(path, '/auth/register')",
     "then": "403"}},
   "else": "200"}}
 JSON
@@ -90,17 +102,21 @@ stalwart-cli create Action --json '{"@type":"ReloadSettings"}'
 
 ## Check
 
-Run it from anywhere. Expect `403` three times, then `200`. Before the change, the first three give `201`.
+Run it from a tailnet machine. For each address, expect `403` three times, then `200`. Before the change,
+the first three give `201`. The first address is the public listener, the second is the one that the tailnet
+and the pods use.
 
 ```bash
-for p in /auth/register /auth/register/ /auth/register/x; do
-  curl -s -o /dev/null -w "%{http_code} $p\n" -H 'Content-Type: application/json' \
-    -d '{"client_name":"dcr-check","redirect_uris":["http://127.0.0.1/cb"]}' "https://id.reilly.asia$p"
+for u in https://id.reilly.asia https://bihar.manatee-basking.ts.net:8445; do
+  for p in /auth/register /auth/register/ /auth/register/x; do
+    curl -s -o /dev/null -w "%{http_code} $u$p\n" -H 'Content-Type: application/json' \
+      -d '{"client_name":"dcr-check","redirect_uris":["http://127.0.0.1/cb"]}' "$u$p"
+  done
+  curl -s -o /dev/null -w "%{http_code} $u discovery\n" "$u/.well-known/openid-configuration"
 done
-curl -s -o /dev/null -w '%{http_code} discovery\n' https://id.reilly.asia/.well-known/openid-configuration
 ```
 
-Then sign in to Frappe once.
+Then sign in to Frappe once, and to Stalwart's `/admin` page.
 
 ## Undo
 
@@ -114,10 +130,52 @@ stalwart-cli create Action --json '{"@type":"ReloadSettings"}'
 - **Client IDs issued before the block keep working**, including for the device attack. They never expire.
   The only way to cancel them is to replace `OidcProvider.encryptionKey` and reload. That key also encrypts
   every OAuth token, so everyone must sign in again; pre-registered clients stay. Do it once after the
-  block, at a quiet moment. It cannot be undone without the old key.
-- **The tailnet can still register**, at `https://id.home.reilly.asia/auth/register`. Those client IDs also
-  work on the public issuer.
-- **Until both are done, and as a habit:** never approve a device code you did not start yourself.
+  block and the NetworkPolicy, at a quiet moment. It cannot be undone without the old key.
+- **A client that claims to be loopback can still register.** Stalwart never applies the rule to loopback
+  addresses, and the `http-proxy` listener (8081) believes the address in the PROXY header of any connection
+  from the pod network. So a pod can send a false header with `127.0.0.1` and get `201`. In the test, this
+  worked. Spindle's Caddy writes the real address, so the internet cannot do this.
+  - *Pods:* add the NetworkPolicy [below](#close-the-loopback-gap).
+  - *Tailnet devices* that can reach bihar's port 8446 can probably do the same, because `tailscale serve`
+    passes the header on. A NetworkPolicy does not stop that. A tailnet access rule that lets only spindle
+    reach port 8446 does.
+- **Until these are closed, and as a habit:** never approve a device code you did not start yourself.
+
+### Close the loopback gap
+
+`stalwart.yaml` (branch `feat/bihar-life-stack`) has no NetworkPolicy. This one lets pods reach only port
+8080, where the rule applies. The public path should keep working, because k3s always lets a node reach its
+own pods and `tailscale serve` runs on the same node. **Not tested.** Apply it through the cluster's git
+repository, not with `kubectl apply`.
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: stalwart-no-pods-on-proxy-port
+  namespace: identity
+spec:
+  podSelector:
+    matchLabels:
+      app: stalwart
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - port: 8080
+```
+
+Then run the [check](#check) again, and this one, which sends a false header from a pod. Expect `000` (no
+connection). `201` means that the gap is open.
+
+```bash
+kubectl --context karnataka-k3s -n default run dcr-check --rm -i --restart=Never \
+  --image=docker.io/curlimages/curl:8.18.0 -- -s -m 10 -o /dev/null -w '%{http_code}\n' \
+  --haproxy-clientip 127.0.0.1 -H 'Content-Type: application/json' \
+  -d '{"client_name":"dcr-check","redirect_uris":["http://127.0.0.1/cb"]}' \
+  http://stalwart.identity.svc:8081/auth/register
+```
+
+To undo it, remove the policy from git.
 
 ## Pre-registered clients, when they are needed
 
