@@ -41,7 +41,9 @@ The passwords are in Bitwarden, never here.
 - The item `id.reilly.asia (Stalwart SSO)` is the owner's normal SSO account. It does not
   help when SSO is down.
 - If the tailnet admin path fails but Stalwart runs, forward the port and open
-  `http://localhost:18080/admin`:
+  `http://localhost:18080/admin`. Sign-in on this URL and on the tailnet URL needs
+  [step 0 of the hardening runbook](stalwart-admin-hardening.md#0-prepare-operator), so do that step
+  before an outage:
 
   ```bash
   kubectl --context karnataka-k3s -n identity port-forward svc/stalwart 18080:8080

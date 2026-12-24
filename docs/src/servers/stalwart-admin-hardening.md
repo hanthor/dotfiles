@@ -15,7 +15,12 @@ registry, not in the manifest. Tick the steps off in the issue.
 | Bitwarden | `id.reilly.asia (Stalwart admin)`, `id.reilly.asia (Stalwart SSO)` |
 
 The commands and expected codes were tried on 2026-12-24 against a local Stalwart v1.3.1 with the
-same two listeners, not against bihar. The browser steps and the Kubernetes steps were not tried.
+same two listeners, not against bihar. Web UI sign-in was tried by sending the same requests as the
+page, not in a browser. Passkeys and the Kubernetes steps were not tried.
+
+Upstream has withdrawn v1.3.1 and asks users to move to
+[v1.3.2](https://github.com/stalwartlabs/stalwart/releases/tag/v1.3.2). Upgrade before you apply this.
+The sign-in, API key, lock and undo checks gave the same results on v1.3.2.
 
 ## Read this first
 
@@ -30,15 +35,23 @@ same two listeners, not against bihar. The browser steps and the Kubernetes step
   from `/jmap`. Use `/account` on the tailnet URL. Sign-in to other services is not affected.
   Registering a passkey, for any account, needs the public page: see
   [Undo](#undo-and-rescue) to lift the rule for a moment.
+- **After step 3 the CLI cannot sign in through the browser.** Whatever `STALWART_URL` says, it opens the
+  sign-in page at the public `https://id.reilly.asia`, which then refuses the administrator. `--user`
+  with a password fails too, because it cannot send a TOTP code. The CLI needs a
+  [temporary API key](#temporary-api-key) from the web UI.
+- **The web UI signs in only on hostnames that Stalwart knows.** Step 0 registers the tailnet URL and the
+  rescue URL. Do not start step 3 before sign-in on the tailnet URL works.
 - Keep one signed-in admin session open until the last check passes.
 
 ## 0. Prepare (operator)
 
 Use a tailnet computer that has a browser, [`stalwart-cli`](https://stalw.art/docs/management/cli/)
-and `jq`. The CLI signs in through the browser; do not put the password on the command line.
+and `jq`. For this step only, the CLI signs in through the browser, at the public URL. Do not put the
+password on the command line.
 
 ```bash
 export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
+unset STALWART_TOKEN STALWART_USER STALWART_PASSWORD
 stalwart-cli query Account --fields id,name,roles
 kubectl --context karnataka-k3s -n identity get pods -o wide
 ```
@@ -51,6 +64,68 @@ This prints `0`:
 ```bash
 kubectl --context karnataka-k3s -n identity get deploy stalwart -o yaml | grep -c STALWART_RECOVERY
 ```
+
+### Let the web UI sign in on the tailnet and rescue URLs
+
+Stalwart trusts its web UI only on the public hostname. On another one, sign-in stops with
+`Unknown client id` or `Client metadata documents are disabled`, unless that URL is registered as an
+OAuth client. List the clients, then create the ones that are missing:
+
+```bash
+stalwart-cli query OAuthClient --fields id,clientId,scopes
+for base in https://bihar.manatee-basking.ts.net:8445 http://localhost:18080; do
+  for app in admin account; do
+    stalwart-cli create OAuthClient --json "{
+      \"clientId\": \"$base/$app/oauth-client.json\",
+      \"description\": \"Stalwart web UI ($base/$app)\",
+      \"redirectUris\": {\"$base/$app/oauth/callback\": true},
+      \"grantTypes\": {\"authorizationCode\": true, \"refreshToken\": true},
+      \"scopes\": {\"full\": true}}"
+  done
+done
+```
+
+The web UI must also ask for full access, or it signs in but can load nothing. Take the id of
+`Stalwart Web Interface` from the first command. If the application already lists other scopes, keep
+them in the value. The restart loads the change and stops sign-in for a short time:
+
+```bash
+stalwart-cli query Application --fields id,description,oauthScopes
+stalwart-cli update Application <application-id> --json '{"oauthScopes": {"urn:stalwart:oauth:scope:full": true}}'
+kubectl --context karnataka-k3s -n identity rollout restart deploy/stalwart
+kubectl --context karnataka-k3s -n identity rollout status deploy/stalwart
+```
+
+**Check:** in a private window, sign in as `admin@reilly.asia` at
+`https://bihar.manatee-basking.ts.net:8445/admin`. A page asks you to allow access, then the admin pages
+load. Do the same on the rescue URL, `http://localhost:18080/admin`, while this runs:
+
+```bash
+kubectl --context karnataka-k3s -n identity port-forward svc/stalwart 18080:8080
+```
+
+### Temporary API key
+
+The CLI commands in steps 1 to 5 and in [Undo](#undo-and-rescue) use this key. It works before and after
+the locks. It has all the administrator's permissions and **skips TOTP**, so keep it short-lived and do
+not store it, not even in Bitwarden. Make a new one each time.
+
+1. Open `https://bihar.manatee-basking.ts.net:8445/account` as `admin@reilly.asia`, then
+   **Account › Credentials › API Keys**, and add a key:
+   - expiry: tomorrow
+   - allowed IPs: `10.42.0.0/16`, `127.0.0.1` and `::1`
+   - permissions: inherit
+2. Give the key to the CLI. `read` keeps it out of the shell history:
+
+   ```bash
+   export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
+   stalwart-cli logout   # only the first time: ends the browser session from this step
+   read -rs STALWART_TOKEN && export STALWART_TOKEN
+   ```
+
+3. When you finish, delete the key on the same page and run `unset STALWART_TOKEN`.
+
+**Check:** `stalwart-cli query ApiKey` lists the key, with its expiry date.
 
 ## 1. Rotate the password and add TOTP (operator)
 
@@ -95,18 +170,22 @@ stalwart-cli update Account <admin-id> --json \
 
 `credentials/0` must be the entry with `"type":"Password"` in the step 1 output. The restriction
 covers password, passkey and OAuth sessions, and applies at once. App passwords and API keys have
-their own `allowedIps`: delete any that the administrator does not need, and set the same value on
-the others.
+their own `allowedIps`. The step 1 check lists them: keep the temporary API key, which already has the
+same value, and delete the others. If one must stay, set the same value on it.
 
 **Check:**
 
-1. Sign in again on the tailnet URL. It works.
+1. Sign in again on the tailnet URL. It works. `stalwart-cli query Account` works too, with the
+   temporary API key.
 2. Sign in as `admin@reilly.asia` at `https://id.reilly.asia/account`, with the correct password and
    code. It fails, and the log has the reason:
 
    ```bash
    kubectl --context karnataka-k3s -n identity logs deploy/stalwart --since=5m | grep ip-unauthorized
    ```
+
+   If it prints nothing, run `stalwart-cli query Tracer`. The pod log has these lines only when a
+   `Stdout` tracer is enabled; with a `Log` tracer they are in that tracer's directory in the pod.
 
    Try only once or twice: refused sign-ins count toward the ban of your public address. If the log
    shows `remoteIp` in `10.42.0.0/16` for this attempt, the PROXY header is missing on the public
@@ -197,7 +276,16 @@ open them.
 kubectl --context karnataka-k3s -n identity logs deploy/stalwart | grep -c 'temporary administrator account'
 ```
 
+## 7. Finish (operator)
+
+Delete the temporary API key in the web UI on the tailnet URL, then run `unset STALWART_TOKEN`.
+
+**Check:** **Account › Credentials › API Keys** no longer lists it.
+
 ## Undo and rescue
+
+The commands need a new [temporary API key](#temporary-api-key), because the CLI cannot sign in by
+itself after step 3. Delete the key afterwards.
 
 - **Lift the endpoint rule** (also for registering a passkey), then apply step 4 again:
 
@@ -207,11 +295,15 @@ kubectl --context karnataka-k3s -n identity logs deploy/stalwart | grep -c 'temp
   ```
 
 - **Lift the address restriction:**
-  `stalwart-cli update Account <admin-id> --json '{"credentials/0/allowedIps": {}}'`
+  `stalwart-cli update Account <admin-id> --json '{"credentials/0/allowedIps": {}}'`.
+  A new passkey for the administrator needs both locks lifted. Apply step 3 again afterwards.
 - **Locked out on the tailnet URL:** loopback is exempt from both locks. Run
-  `kubectl --context karnataka-k3s -n identity port-forward svc/stalwart 18080:8080`, then open
-  `http://localhost:18080/admin`, or set `STALWART_URL=http://localhost:18080` for the CLI.
-- **Lost the TOTP secret and the passkey:** Stalwart's
+  `kubectl --context karnataka-k3s -n identity port-forward svc/stalwart 18080:8080`, then sign in at
+  `http://localhost:18080/admin` with the password and TOTP code. Use port 18080: it is part of the
+  URL that step 0 registers. For the CLI, make the temporary API key at `http://localhost:18080/account`
+  and set `STALWART_URL=http://localhost:18080`. Without a key, the CLI goes to the public sign-in page
+  here too.
+- **Lost the TOTP secret, or no web UI sign-in works:** Stalwart's
   [recovery mode](https://stalw.art/docs/configuration/recovery-mode) with `STALWART_RECOVERY_ADMIN` is the last resort. Remove
   the variable afterwards: that account skips TOTP and `allowedIps`.
 
@@ -219,5 +311,7 @@ kubectl --context karnataka-k3s -n identity logs deploy/stalwart | grep -c 'temp
 
 - Stalwart: [HTTP access control](https://stalw.art/docs/http/access-control),
   [Account object](https://stalw.art/docs/ref/object/account),
+  [web UI hostnames](https://stalw.art/docs/management/webui/),
+  [API keys](https://stalw.art/docs/auth/authentication/api-key/),
   [updating objects with the CLI](https://stalw.art/docs/management/cli/update)
 - [Bihar](bihar.md), [Home k3s cluster](home-k3s.md), [Secrets with Bitwarden](../bitwarden.md)
