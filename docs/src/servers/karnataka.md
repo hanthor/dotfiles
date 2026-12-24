@@ -68,3 +68,7 @@ The [hives](hives.md) it replaced do not run here any more.
   images and new local volumes use the second NVMe, so Kubernetes does not notice when
   `/var` fills up. Host timers do (`hive-lite-headroom`, `hive-lite-trim-cargo`).
 - The second NVMe also holds etcd. Heavy writes there have restarted k3s.
+- **Tailscale DNS warning** ([#354](https://github.com/hanthor/dotfiles/issues/354)): the
+  symptoms match a false positive in Tailscale before 1.100; confirm on the host with the
+  [read-only checks](../roles/tailscale.md#cant-reach-the-configured-dns-servers) before
+  changing tailnet DNS or restarting `tailscaled`.
