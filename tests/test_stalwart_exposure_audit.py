@@ -578,3 +578,33 @@ def test_every_web_ui_sign_in_of_the_rollout_has_registered_clients():
     # The prerequisite does not depend on the locks, so it comes before their table.
     assert before.index("stalwart-admin-hardening.md#0-prepare-operator") < before.index("| Lock |")
     assert "there is nothing to change" not in " ".join(before.split())
+
+
+def caddy_global_options():
+    record = (REPO / "docs/src/servers/stalwart-client-ip.md").read_text()
+    blocks = re.findall(r"^ *```(\w*)\n(.*?)^ *```$", record, re.S | re.M)
+    block = next(body for language, body in blocks if not language and "proxy_protocol" in body)
+    return record, block.split("# in the *.home.reilly.asia site")[0]
+
+
+def test_no_tailnet_traffic_reaches_caddy_around_the_proxy_header():
+    # home-proxy runs Tailscale in userspace mode, which hands tailnet traffic to loopback. TCPForward
+    # covers only TCP 443: HTTP/3 (UDP) and Caddy's admin API (TCP 2019) would arrive as 127.0.0.1.
+    record, options = caddy_global_options()
+    server = options.split("servers :443 {")[1]
+    assert re.search(r"^\s*protocols h1 h2$", server, re.M)
+    assert re.search(r"^\s*admin off$", options.split("servers :443 {")[0], re.M)
+    step = " ".join(record.split("## Rollout")[1].split("### Before step 3")[0].split())
+    assert "alt-svc" in step and ":2019/config/" in step
+
+
+@pytest.mark.parametrize("name,start,end", [
+    ("admin-hardening", "## What the locks leave open", "## Undo and rescue"),
+    ("client-ip", "### Who can connect", "## Decision 3"),
+])
+def test_karnataka_pod_gap_names_both_tailnet_paths(name, start, end):
+    page = (REPO / f"docs/src/servers/stalwart-{name}.md").read_text()
+    section = page.split(start)[1].split(end)[0]
+    bullet = " ".join(next(b for b in re.split(r"\n(?=- |\n)", section) if "karnataka's" in b).split())
+    assert "8445" in bullet and "id.home.reilly.asia" in bullet
+    assert "left open" in bullet and "home-proxy:443" in bullet and "other `*.home.reilly.asia`" in bullet

@@ -110,11 +110,14 @@ send the address to Caddy first:
    {"TCP": {"443": {"TCPForward": "127.0.0.1:443", "ProxyProtocol": 2}}}
    ```
 
-2. In the Caddyfile, accept the header from loopback only, and send it to Stalwart:
+2. In the Caddyfile, accept the header from loopback only, turn off HTTP/3 and the admin
+   API, and send the address to Stalwart:
 
    ```
    {
+     admin off
      servers :443 {
+       protocols h1 h2
        listener_wrappers {
          proxy_protocol {
            allow 127.0.0.1/32
@@ -133,8 +136,19 @@ send the address to Caddy first:
    }
    ```
 
-   Merge this with the global `servers` block that is there now, whose
-   `trusted_proxies` the `:8448` server for `mcp.reilly.asia` still uses.
+   Merge this with the global options that are there now. Keep the `servers` block without
+   an address: the `:8448` server for `mcp.reilly.asia` still uses its `trusted_proxies`.
+
+   **Userspace mode also hands the other tailnet traffic to loopback**, and `TCPForward`
+   covers only TCP port 443:
+
+   - `protocols h1 h2`: Caddy serves HTTP/3 (UDP 443) by default and advertises it with
+     `Alt-Svc`. Those requests get no PROXY header, so Stalwart would see `127.0.0.1`: never
+     banned, and refused on `/admin` and `/jmap` by the hardening's 403 rule.
+   - `admin off`: Caddy's admin API listens on loopback, port 2019. By how userspace mode
+     works, a tailnet device that may reach that port can change the whole proxy, and that is
+     probably so today. This was not tried. Without the API, `caddy reload` does not work:
+     restart the Deployment to load a new Caddyfile.
 
 3. Replace the fallback on 8445, which goes to 8080, with one that sends the header:
 
@@ -164,7 +178,7 @@ ip -4 -o addr show cni0
 
 ### Who can connect
 
-There are two ways to 8081, and each needs its own rule.
+A client can write its own PROXY header on two ways to 8081, and each needs its own rule.
 
 **1. Directly, from a pod: a NetworkPolicy.** This is the only policy for Stalwart. Pods
 get 8081 from `home-proxy` and nothing else, so no pod reaches 8080:
@@ -212,9 +226,19 @@ node. Follow [the tailnet access rule](stalwart-dcr.md#close-the-loopback-gap), 
   which runs the pull-request builds, reach the tailnet through their node.
 - Pods on bihar never enter the tailnet when they connect to bihar's own address. Only
   bihar's firewall stops them.
-- Port 8445 also leads to `http-proxy` after the rollout, but `tailscale serve` writes the header
-  there, so a client cannot send a false one. Pods on karnataka can still use it as an ordinary
-  client, with karnataka's address. Leave karnataka out of 8445 too, unless you sign in from it.
+
+**Two more ways write the header themselves**, so a client cannot send a false one. They are
+`tailscale serve` on 8445 and the `home-proxy` pod, which serves `https://id.home.reilly.asia`
+and also answers other pods on its pod address:
+
+- A pod that connects straight to the `home-proxy` pod reaches Stalwart with its own pod
+  address. It can be banned, and after step 6 of the rollout both
+  [administrator locks](stalwart-admin-hardening.md) refuse it.
+- A pod on karnataka that uses 8445 or `https://id.home.reilly.asia` goes through its node's
+  tailnet connection, so Stalwart sees karnataka's tailnet address. Both locks allow it. Leave
+  karnataka out of 8445 in the tailnet's access rules, unless you sign in from it. That does not
+  close `id.home.reilly.asia`, which is **left open**: a rule on `home-proxy:443` would also cut
+  karnataka off from the other `*.home.reilly.asia` services.
 
 ## Decision 3: alert on each ban
 
@@ -281,6 +305,21 @@ again.**
    the output of `tailscale serve status --json` on bihar, and change the 8445 fallback there.
    Make sure that:
    - `kubectl -n identity get networkpolicy` lists only `stalwart-from-home-proxy-only`.
+   - HTTP/3 is off. From a tailnet device, this prints a `200` line and no `alt-svc` line:
+
+     ```bash
+     curl -sS -D - -o /dev/null https://id.home.reilly.asia/.well-known/openid-configuration |
+       grep -iE '^(HTTP|alt-svc)'
+     ```
+
+     A browser can remember the old `Alt-Svc` for 30 days. It should fall back to TCP, so also
+     do the sign-ins below in a browser that used the site before, and check the logged address.
+   - The admin API is off. From a tailnet device, this gives `000`:
+
+     ```bash
+     curl -s -m 10 -o /dev/null -w '%{http_code}\n' -H 'Host: localhost:2019' \
+       http://<home-proxy tailnet IP>:2019/config/
+     ```
    - The Stalwart pod stays `Ready`, and public sign-in works.
    - You can sign in at `https://id.home.reilly.asia/account` and at
      `https://bihar.manatee-basking.ts.net:8445/account`, and Stalwart logs the tailnet
@@ -343,7 +382,8 @@ Keep this order:
 2. If you did step 6, put `10.42.0.0/16` back in the `allowedIps` of the administrator and of its
    API keys. Without it, the old path on 8080 refuses them.
 3. Revert the change of step 3 as a whole: without its NetworkPolicy, the old Caddyfile works on
-   8080 again. Put the old 8445 fallback back too, with the target that you saved in step 3:
+   8080 again, but keep `admin off`. Put the old 8445 fallback back too, with the target that you
+   saved in step 3:
 
    ```bash
    sudo tailscale serve --tls-terminated-tcp=8445 off
