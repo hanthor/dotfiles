@@ -2,7 +2,8 @@
 # check-identity: synthetic check of the Stalwart identity provider.
 #
 # Fetches the public OpenID discovery document and probes /healthz/live and
-# /healthz/ready. On failure it sends one short alert and exits 1. On success
+# /healthz/ready. On failure it exits 1 and sends a short alert: at the first
+# failed run, then at most every 6 hours while the failure lasts. On success
 # it sends nothing and exits 0.
 #
 # Environment:
@@ -12,6 +13,8 @@
 #   NTFY_TOPIC, NTFY_SERVER  ntfy alert path. Without a topic, both are read
 #                        from NOTIFY_ENV (default ~/.config/notify-failure.env)
 #   DISCORD_WEBHOOK_URL  optional Discord webhook, used as well as ntfy
+#   XDG_STATE_HOME  holds check-identity/alerted, the time of the last alert
+#                        (default ~/.local/state)
 #
 # Requires curl and jq. Guide: docs/src/servers/identity-monitoring.md
 set -uo pipefail
@@ -20,6 +23,8 @@ issuer=${IDENTITY_ISSUER:-https://id.reilly.asia}
 issuer=${issuer%/}
 health=${IDENTITY_HEALTH_URL-$issuer}
 notify_env=${NOTIFY_ENV:-${HOME:-}/.config/notify-failure.env}
+state=${XDG_STATE_HOME:-${HOME:-}/.local/state}/check-identity/alerted
+repeat_after=21600
 failures=()
 
 # The retries absorb a short network fault, so that it does not cause an alert.
@@ -62,8 +67,9 @@ env_value() {
   sed -n "s/^$1=//p" "$notify_env" 2>/dev/null | head -n1
 }
 
+# Returns 0 when at least one alert path accepted the alert.
 notify() {
-  local title=$1 message=$2 topic=${NTFY_TOPIC:-} server=${NTFY_SERVER:-}
+  local title=$1 message=$2 topic=${NTFY_TOPIC:-} server=${NTFY_SERVER:-} sent=1
   if [ -z "$topic" ]; then
     topic=$(env_value NTFY_TOPIC)
     server=${server:-$(env_value NTFY_SERVER)}
@@ -71,18 +77,34 @@ notify() {
   server=${server:-https://ntfy.sh}
   if [ -z "$topic" ] && [ -z "${DISCORD_WEBHOOK_URL:-}" ]; then
     echo "check-identity: no alert path (NTFY_TOPIC or DISCORD_WEBHOOK_URL)" >&2
-    return
+    return 1
   fi
   if [ -n "$topic" ]; then
-    post "${server%/}/$topic" -H "Title: $title" -H "Tags: warning" -d "$message" ||
+    if post "${server%/}/$topic" -H "Title: $title" -H "Tags: warning" -d "$message"; then
+      sent=0
+    else
       echo "check-identity: could not send the ntfy alert" >&2
+    fi
   fi
   if [ -n "${DISCORD_WEBHOOK_URL:-}" ]; then
-    post "$DISCORD_WEBHOOK_URL" -H "Content-Type: application/json" \
+    if post "$DISCORD_WEBHOOK_URL" -H "Content-Type: application/json" \
       -d "$(jq -nc --arg text "$title"$'\n'"$message" \
-        '{content: $text, allowed_mentions: {parse: []}}')" ||
+        '{content: $text, allowed_mentions: {parse: []}}')"; then
+      sent=0
+    else
       echo "check-identity: could not send the Discord alert" >&2
+    fi
   fi
+  return "$sent"
+}
+
+alerted_recently() {
+  local last now
+  last=$(cat "$state" 2>/dev/null) || return 1
+  [[ "$last" =~ ^[0-9]+$ ]] || return 1
+  now=$(date +%s)
+  # A time in the future (the clock moved back) does not suppress the alert.
+  ((now >= last && now - last < repeat_after))
 }
 
 check_discovery
@@ -92,11 +114,15 @@ if [ -n "$health" ]; then
 fi
 
 if [ ${#failures[@]} -eq 0 ]; then
+  rm -f "$state"
   echo "check-identity: $issuer OK"
   exit 0
 fi
 
 message=$(printf '%s\n' "${failures[@]}")
 printf 'check-identity: %s\n' "${failures[@]}" >&2
-notify "$(hostname 2>/dev/null || uname -n): identity check failed" "$message"
+if ! alerted_recently &&
+  notify "$(hostname 2>/dev/null || uname -n): identity check failed" "$message"; then
+  mkdir -p "${state%/*}" && date +%s >"$state"
+fi
 exit 1

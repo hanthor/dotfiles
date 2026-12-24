@@ -42,7 +42,7 @@ def check(stub_env, tmp_path):
     write_stub(bindir, "hostname", "echo testhost\n")
     alerts, probes = tmp_path / "alerts", tmp_path / "probes"
     for name in ("NTFY_TOPIC", "NTFY_SERVER", "DISCORD_WEBHOOK_URL",
-                 "IDENTITY_ISSUER", "IDENTITY_HEALTH_URL", "NOTIFY_ENV"):
+                 "IDENTITY_ISSUER", "IDENTITY_HEALTH_URL", "NOTIFY_ENV", "XDG_STATE_HOME"):
         env.pop(name, None)
     env.update(PROBE_LOG=str(probes), ALERT_LOG=str(alerts), ALERT_RC="0",
                DISCOVERY=json.dumps(GOOD), DISCOVERY_RC="0",
@@ -136,3 +136,36 @@ def test_no_alert_path_or_failed_alert_still_reports_failure(check):
     r, _, _ = check(READY="503", ALERT_RC="22")
     assert r.returncode == 1
     assert "could not send" in r.stderr
+
+
+def alert_count(alerts):
+    return alerts.count("https://ntfy.sh/t0pic")
+
+
+def test_long_outage_repeats_the_alert_only_every_six_hours(check, stub_env, tmp_path):
+    bindir, _ = stub_env
+    write_stub(bindir, "date", 'echo "$NOW"\n')
+    state = str(tmp_path / "state")
+
+    def at(now, ready="503"):
+        r, alerts, _ = check(NOW=str(now), READY=ready, XDG_STATE_HOME=state)
+        assert r.returncode == (0 if ready == "200" else 1), r.stderr
+        return alert_count(alerts)
+
+    assert at(100000) == 1
+    assert at(100900) == 1
+    assert at(100000 + 21599) == 1
+    assert at(100000 + 21600) == 2
+    assert at(100000 + 22500) == 2
+    assert at(123000, ready="200") == 2  # recovery sends nothing
+    assert at(123900) == 3  # and a new failure alerts at once
+
+
+@pytest.mark.parametrize("undelivered", [{"ALERT_RC": "22"}, {"NTFY_TOPIC": ""}])
+def test_undelivered_alert_is_retried_by_the_next_run(check, undelivered):
+    check(READY="503", **undelivered)
+    _, before, _ = check(READY="200")
+    check(READY="503", **undelivered)
+    r, alerts, _ = check(READY="503")
+    assert r.returncode == 1
+    assert alert_count(alerts) == alert_count(before) + 1 + (1 if "ALERT_RC" in undelivered else 0)
