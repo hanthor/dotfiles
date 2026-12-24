@@ -41,6 +41,7 @@
   - [Stalwart: open client registration](servers/stalwart-dcr.md)
   - [Stalwart: mail for reilly.asia](servers/stalwart-mail.md)
   - [Stalwart: calendars and contacts](servers/stalwart-dav.md)
+  - [Identity monitoring (Stalwart)](servers/identity-monitoring.md)
   - [Identity break-glass](servers/identity-break-glass.md)
   - [Hives hosting & failover (off)](servers/hives.md)
   - [Spindle VPS (matrix.reilly.asia)](servers/spindle-vps/README.md)

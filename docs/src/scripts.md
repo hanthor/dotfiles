@@ -33,3 +33,4 @@ The shared unit library skips retired `matrix` and `telengana` before unit work.
 - `scripts/ess-render-values.py` reads sensitive ESS Helm values on stdin and writes transformed values to stdout for the former AWS cluster. It does not retrieve the vault item itself or configure the standalone OCI deployment. Do not write secret-bearing output to a tracked file.
 - `scripts/stalwart-exposure-audit.sh [--only host|cluster] [--context NAME]` checks, read-only, that Stalwart's ports are not exposed outside the tailnet. Exit status 3 means that it could not check. See [Stalwart client IPs and auto-ban](servers/stalwart-client-ip.md).
 - `scripts/osquery-fleet.py` collects private fleet monitoring reports; see [fleet facts and osquery](roles/fleet_facts.md).
+- `scripts/check-identity.sh` checks the public identity provider and sends an alert on failure; see [identity monitoring](servers/identity-monitoring.md).
