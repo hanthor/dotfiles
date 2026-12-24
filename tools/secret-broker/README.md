@@ -55,9 +55,13 @@ anything the caller asserts. Then:
 
 `-source=bw` reads from the **regular Bitwarden vault** via the `bw` CLI (Secrets
 Manager is a paid add-on and is intentionally not used). The broker holds a
-`BW_SESSION`; if a `bw get` fails while `BW_PASSWORD` is set, it re-unlocks once
-and retries, so an expired session self-heals unattended. Each `policy.json` ref
-names a `bw` item + which part to read (`notes`/`password`/…).
+`BW_SESSION`; if a `bw` command fails while `BW_PASSWORD` is set, it re-unlocks
+once and retries, so an expired session self-heals unattended. `bw get` reads a
+local cache, so the broker runs `bw sync` before serving each request: items
+added to the collection and rotated values are picked up with no manual step. If
+the sync fails (Bitwarden unreachable), it logs `bw sync failed` and serves the
+cached values, which may be old. Each `policy.json` ref names a `bw` item + which
+part to read (`notes`/`password`/…).
 
 **Blast radius — stated plainly:** unattended `bw` means a **standing master
 password lives on the broker host**, and the broker can read everything its `bw`
@@ -128,17 +132,29 @@ session — they mint credentials and touch your Tailscale/BW tenancy):
    Store its email and master password in your own vault as `secret-broker-bw`.
 2. **Broker's own tailnet node (owner approves).** Delete any old offline
    `secret-broker` node in the Tailscale admin first, or the new one gets a
-   suffixed name and the default `BROKER_URL` misses it. Then either mint an auth
-   key (tagged e.g. `tag:secret-broker`) and set `TS_AUTHKEY`, **or** start the
-   unit with no key and approve the login URL from its journal on your phone.
-   tsnet saves the identity in the state directory and reuses it.
+   suffixed name and the default `BROKER_URL` misses it. Add
+   `tag:secret-broker` to `tagOwners` in the tailnet ACL. The node must end up
+   with that tag (step 6 depends on it); the broker does not request it itself.
+   Do one of these:
+   - mint an auth key tagged `tag:secret-broker` (not ephemeral) and set it as
+     `TS_AUTHKEY`; **or**
+   - start the unit with no key, approve the login URL from its journal
+     (`journalctl -u secret-broker`) on your phone, then add the tag to the node
+     in the admin console. The broker waits 90 seconds for the approval, then
+     exits and is restarted, so use the latest URL.
+
+   tsnet saves the identity in the state directory and reuses it. Check in the
+   admin console that key expiry is disabled for the node.
 3. **Admin identity.** The admin is your phone (`pixel-9a`). Copy its node ID from
-   the Tailscale admin console (or run `just broker-myid` on an admin machine) and
-   set it as `BROKER_ADMINS` (comma-separated for more than one).
+   its machine page in the Tailscale admin console and set it as `BROKER_ADMINS`
+   (comma-separated for more than one). To make another machine an admin **as
+   well**, add the ID that `just broker-myid` prints **on that machine**.
 4. **Policy.** Copy `policy.example.json` → `policy.json` and map each node's
    StableID → the `bw` items it may receive (`{name, item, get}`; `just broker-myid`
    on a node prints its StableID). Least-privilege. The file names *which* secrets
    a node gets — no secret material — so it is safe to commit. Parsing is strict.
+   The broker reads it only at startup: after an edit, install it again and
+   restart the service (step 7 explains what a restart forgets).
 5. **Run** on karnataka as a systemd unit:
    ```bash
    cd tools/secret-broker && CGO_ENABLED=0 go build -o secret-broker .
@@ -161,20 +177,35 @@ session — they mint credentials and touch your Tailscale/BW tenancy):
    Write `/etc/secret-broker.env` (root-owned, mode `0600`) with `BW_SESSION`,
    `BW_PASSWORD` (so the broker can re-unlock an expired session),
    `BROKER_ADMINS`, `BROKER_CONFIG=/etc/secret-broker/policy.json` and, if you use
-   one, `TS_AUTHKEY`. Then:
+   one, `TS_AUTHKEY`. Put the password in single quotes, so systemd takes it
+   literally. Then:
    ```bash
    sudo systemctl daemon-reload && sudo systemctl enable --now secret-broker
    ```
 6. **ACL defense-in-depth** (optional but recommended): restrict who can reach the
-   broker port so the WhoIs tag check is the second layer:
+   broker port so the WhoIs tag check is the second layer. Both the new nodes and
+   the admin need access. The phone is normally a user device with no tag, so
+   name its user's login (if it is tagged, name that tag):
    ```jsonc
    // tailnet ACL
-   {"action":"accept","src":["tag:fleet"],"dst":["tag:secret-broker:8080"]}
+   {"action":"accept","src":["tag:fleet","you@example.com"],"dst":["tag:secret-broker:8080"]}
    ```
+   ACL rules only allow. This restricts nothing while another rule, such as the
+   default allow-all, also covers `tag:secret-broker`; narrow that rule too.
 7. **First enrollment.** On the new node: `just broker-request` → note the
-   fingerprint + `202 pending`. On your admin node: `just broker-pending`, confirm
-   the fingerprint matches, `just broker-approve <stableID>`. Re-run
-   `just broker-request` on the node → `200` with its secrets.
+   fingerprint + `202 pending`. Then approve it from an admin. On the phone, with
+   Tailscale connected, open `http://secret-broker:8080/v1/admin/pending` in the
+   browser, confirm the fingerprint matches, and approve from a terminal such as
+   Termux:
+   ```bash
+   curl -X POST 'http://secret-broker:8080/v1/admin/approve?id=<stableID>'
+   ```
+   On an admin machine with this repo, use `just broker-pending` and
+   `just broker-approve <stableID>` instead. Re-run `just broker-request` on the
+   node → `200` with its secrets.
+
+   Approvals are held in memory: after a restart of the broker, a node has to be
+   approved again before it can request secrets.
 
 ## Not done here (deliberately)
 

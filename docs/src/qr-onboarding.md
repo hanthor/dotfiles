@@ -50,7 +50,7 @@ sequenceDiagram
     P->>B: just broker-pending (see stableID + fingerprint)
     P->>B: just broker-approve <stableID> (match fingerprint)
     N->>B: GET /v1/secrets (retry)
-    B->>BW: bw get (only this node's policy refs)
+    B->>BW: bw sync, then bw get (only this node's policy refs)
     BW-->>B: secret values
     B-->>N: 200 + least-privilege secrets
 ```
