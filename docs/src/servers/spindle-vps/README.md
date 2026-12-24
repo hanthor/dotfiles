@@ -1,10 +1,10 @@
 # Spindle VPS (Matrix and the public front door)
 
 The Oracle Cloud VPS in Frankfurt runs the Matrix homeserver that was on the AWS Talos cluster,
-terminated 2026-10-25. **Spindle**, **Postgres**, standalone **LiveKit** and **lk-jwt-service**
+terminated 2026-10-25. **Spindle**, standalone **LiveKit** and **lk-jwt-service**
 (MatrixRTC; no ESS chart/runtime), **synctap** and **Caddy** run as Docker Compose services under
-`/srv/spindle` (state on 2026-11-18). On 2026-11-16, Spindle's built-in OIDC replaced **MAS**
-(`auth.reilly.asia` now goes to Spindle). The MAS sections below are history.
+`/srv/spindle` (state on 2026-11-18). Spindle signs users in itself with its built-in OIDC, which
+replaced MAS and its Postgres on 2026-11-16. The issuer is still `https://auth.reilly.asia/`.
 
 **The hives are off since December 2026** ([page](../hives.md)); their routes in Caddy answer 502. History:
 they moved off this host on 2026-11-18. School, Reef, Hub and the hub
@@ -39,8 +39,8 @@ memory budget from this host.
 | Host | Oracle Cloud Always Free, `VM.Standard.A1.Flex`, Ubuntu 24.04 aarch64, `eu-frankfurt-1` AD-1; public IPv4 `92.5.82.232`, Tailscale `100.113.75.88` |
 | Spindle | `ghcr.io/tuna-os/spindle:v0.1.7` in [`compose.yaml`](compose.yaml) (v0.1.6 was running on 2026-11-18; v0.1.1 deployed 2026-11-07; arm64 release images). The upgrade from the `outbox-hotfix-arm64` build and its rehearsal are in [upgrade-to-main.md](upgrade-to-main.md) |
 | MatrixRTC | `livekit-server:v1.13.11` + `lk-jwt-service:0.10.0` as standalone containers (versions from `compose.yaml`) |
-| Data | `ess_ess-spindle-data.tar.gz` (the store, taken 15:33 UTC) and `postgres/2026-10-25/mas.dump` (15:22 UTC), from `~/backups/tunaos-aws-2026-10-25` on himachal-1 |
-| Config | production runtime + delegated-auth block, MAS under/overrides and LiveKit template; deploy.sh renders credentials from cluster-state |
+| Data | the store in `/srv/spindle/data`. Its 2026-10-25 source is in `~/backups/tunaos-aws-2026-10-25` on himachal-1 (see the recovery note below) |
+| Config | [`spindle.base.toml`](spindle.base.toml), [`Caddyfile`](Caddyfile) and the LiveKit template; deploy.sh renders the LiveKit secret from cluster-state |
 
 MatrixRTC is enabled by the standalone services above. `element-admin` (`matrixadmin.reilly.asia`)
 remains unmigrated.
@@ -68,58 +68,33 @@ cd ~/.local/share/dotfiles/docs/src/servers/spindle-vps   # a checkout of this b
 ./deploy.sh --render-only /tmp/r   # just render the configs (contains secrets; delete after)
 ```
 
-It renders the secrets from `cluster-state.himachal.tar.gz.age`, copies the kit to `/srv/spindle`,
-streams the store (excluding `store.pre723`), restores `mas.dump`, runs `mas database migrate` and
-starts the stack. Restore markers prevent re-importing the original snapshots on a normal rerun;
-do not remove those markers or restore old data over live data. The script restarts Spindle and
-Caddy, causing an interruption. Nothing secret is printed or committed.
+It renders the LiveKit secret from `cluster-state.himachal.tar.gz.age`, backs up the host's
+`compose.yaml`, `Caddyfile` and `spindle.toml` as `<name>.bak-<UTC time>`, copies the kit to
+`/srv/spindle` and starts the stack. It stops before changing anything on a host without
+`/srv/spindle/data/.restored`. It restarts Spindle and Caddy, causing an interruption. Nothing secret
+is printed or committed.
 
-The supplied Caddyfile includes the Hive routes. Do not deploy a Matrix-only Caddyfile over the
-shared live configuration: doing so removes Hive TLS sites and causes Cloudflare 525 errors.
+**Compare before a full deploy.** The live `Caddyfile` and `spindle.toml` may hold settings that the
+kit lacks, and the deploy replaces both. Render with `--render-only`, compare with the files on the
+host, and add to the kit what must stay. The supplied Caddyfile includes the Hive routes. Do not
+deploy a Matrix-only Caddyfile over the shared live configuration: doing so removes Hive TLS sites
+and causes Cloudflare 525 errors.
 
-### Render without MAS (prototype)
+Any old `mas` and `postgres` containers, their data (`mas/`, `pg/`, `pg_superuser.secret`) and the
+dumps (`import/`) are left in place. The script does not remove them.
 
-```bash
-./deploy.sh --render-only /tmp/r-oidc --builtin-oidc
-```
+### Recovery from the pre-switch snapshot
 
-This renders the kit with Spindle's built-in OIDC and without MAS and Postgres. Without the flag, the
-script still renders and deploys MAS. The flag works only with `--render-only`: the script cannot
-deploy this form. Do not copy the rendered Caddyfile over the live one, which has more sites.
+The 2026-10-25 snapshot (`ess_ess-spindle-data.tar.gz`) predates the switch, so its accounts need
+`spindle import-mas`. That needs `postgres/2026-10-25/mas.dump`, restored into a scratch Postgres,
+and the MAS configuration from cluster-state. Use `import-mas`, not `set-password-hash`: it also
+reads the password schemes and peppers from that configuration. Follow the upstream guide,
+[Moving from MAS to the built-in provider](https://github.com/tuna-os/spindle/blob/v0.1.7/docs/delegated-auth.md#moving-from-mas-to-the-built-in-provider-797).
+Commit `aacffe6` is the last one whose `deploy.sh` renders the MAS configuration. Use its
+`--render-only` only; its full deploy brings MAS back.
 
-- The issuer stays `https://auth.reilly.asia/`, because clients remember it. **Keep the
-  `auth.reilly.asia` DNS record.** Caddy sends that host, and login, logout and refresh, to Spindle.
-- Import accounts with `spindle import-mas`, not with `set-password-hash`: the importer also reads the
-  password schemes and peppers from the MAS configuration.
-
-Rehearse on a private copy of the store, with `mas.dump` restored into a scratch Postgres 16 on a
-private Docker network. A default `--render-only` render in a second directory (`/tmp/r-mas` here)
-supplies the MAS configuration:
-
-```bash
-# SPINDLE_MAS_DB_PASSWORD is the password of the scratch database.
-docker run --rm --network <scratch-network> -e SPINDLE_MAS_DB_PASSWORD \
-  -v <store-copy>:/var/lib/spindle-data \
-  -v /tmp/r-oidc/spindle.toml:/etc/spindle/spindle.toml:ro \
-  -v /tmp/r-mas/mas:/config:ro \
-  ghcr.io/tuna-os/spindle:v0.1.7 import-mas /etc/spindle/spindle.toml \
-  --mas-database "host=<scratch-postgres> user=mas_user dbname=mas" \
-  --mas-config /config/config.yaml --dry-run
-```
-
-`<store-copy>` is the directory that contains `store/`, and uid 1000 must own it. The renders contain
-secrets and are private to your user; for the rehearsal, make the mounted files readable to the
-container's uid inside a directory that only you can open. Use the image tag that the server runs.
-
-1. Read `refused` in the JSON report. It lists each account, address or upstream link that the import
-   cannot take. An account that signs in through a MAS upstream provider needs that provider as
-   `[[auth.upstream_oidc]]`, with the ULID from MAS as `id`.
-2. Run it again without `--dry-run`, on the copy. Start Spindle on the copy with federation and push
-   disabled, and sign in with a real account in Element Web and Element X.
-3. Sessions do not move: everyone signs in again, so announce the cutover. Keep the MAS dump and the
-   old configuration for rollback.
-
-Upstream guide: [Moving from MAS to the built-in provider](https://github.com/tuna-os/spindle/blob/v0.1.7/docs/delegated-auth.md#moving-from-mas-to-the-built-in-provider-797).
+After the store is restored to `/srv/spindle/data`, owned by uid 1000, and the accounts are imported,
+create `/srv/spindle/data/.restored` and run `deploy.sh`. Do not restore old data over live data.
 
 ## 2b. Join the tailnet and lock down
 
@@ -137,6 +112,8 @@ ports; keep the OCI ingress list in sync with all public ports in `compose.yaml`
 Cloudflare DNS-only A records for `matrix.reilly.asia`, `auth.reilly.asia`, and
 `call.reilly.asia` point to the VPS at `92.5.82.232` with a 60-second TTL. `call` must remain
 DNS-only: its UDP media ports do not pass through Cloudflare's HTTP proxy.
+
+Keep the `auth.reilly.asia` record: it is Spindle's OIDC issuer, which clients remember.
 
 Verify the public endpoints:
 

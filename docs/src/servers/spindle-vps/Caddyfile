@@ -9,11 +9,6 @@ matrix.reilly.asia {
 	# serves only /v1/media. Remove once the deployed release includes tuna-os/spindle#940.
 	@msc3916 path_regexp msc3916 ^/_matrix/client/unstable/org\.matrix\.msc3916/media/(.*)$
 	rewrite @msc3916 /_matrix/client/v1/media/{re.msc3916.1}
-	# Login, logout and refresh belong to MAS; the rest of the client API is Spindle.
-	@mas path_regexp mas ^/_matrix/client/(api/v1|r0|unstable|v3)/(login|logout|refresh)$
-	handle @mas {
-		reverse_proxy mas:8080
-	}
 	handle /_matrix/* {
 		reverse_proxy spindle:8008
 	}
@@ -26,7 +21,7 @@ matrix.reilly.asia {
 }
 
 auth.reilly.asia {
-	reverse_proxy mas:8080
+	reverse_proxy spindle:8008
 }
 
 call.reilly.asia {
