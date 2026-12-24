@@ -29,6 +29,7 @@
   - [Kerala](desktop/kerala/README.md)
 - [Servers]()
   - [Bihar](servers/bihar.md)
+    - [Upgrade Stalwart](servers/stalwart-upgrade.md)
   - [Karnataka](servers/karnataka.md)
   - [Home k3s cluster](servers/home-k3s.md)
   - [Hives hosting & failover (off)](servers/hives.md)
