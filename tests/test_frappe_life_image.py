@@ -2,14 +2,29 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
+import textwrap
 
 import pytest
-
+import yaml
 from conftest import REPO, write_stub
 
 KIT = REPO / "home-k3s/bihar/frappe-life-image"
+EXACT_TAG = re.compile(r"v\d+\.\d+\.\d+")
+
+
+def pin(name):
+    """The value build.sh declares for a pin; the pins are bumped by hand, so tests must not repeat them."""
+    values = re.findall(rf"^{name}=(.*)$", (KIT / "build.sh").read_text(), re.MULTILINE)
+    assert len(values) == 1, f"{name} must be pinned once at the top of build.sh"
+    return values[0]
+
+
+def next_patch(tag):
+    head, patch = tag.rsplit(".", 1)
+    return f"{head}.{int(patch) + 1}"
 
 
 def git(cwd, *args, env=None):
@@ -80,11 +95,13 @@ echo "$*" >> "$PODMAN_LOG"
 def test_builds_from_exact_versions(kit):
     work, _, _, build = kit
     _, args = build()
-    assert args["FRAPPE_BRANCH"] == "v16.68.0"
     apps = json.loads((work / "src/apps.json").read_text())
     refs = {app["url"].rsplit("/", 1)[1]: app["branch"] for app in apps}
-    assert refs["erpnext"] == "v16.64.0"
-    assert not [ref for ref in refs.values() if ref.startswith("version-")]
+    assert args["FRAPPE_BRANCH"] == pin("FRAPPE_BRANCH")
+    assert refs["erpnext"] == pin("ERPNEXT_TAG")
+    for ref in (args["FRAPPE_BRANCH"], *refs.values()):
+        assert EXACT_TAG.fullmatch(ref), f"{ref} is not an exact version tag"
+    assert re.fullmatch(r"[0-9a-f]{40}", pin("FRAPPE_DOCKER_COMMIT"))
 
 
 @pytest.mark.parametrize("existing", [False, True])
@@ -107,7 +124,40 @@ def test_base_image_is_rebuilt_when_a_pin_changes(kit):
     _, _, commits, build = kit
     first = build()
     assert build() == first
-    for pins in ({"FRAPPE_BRANCH": "v16.69.0"}, {"FRAPPE_DOCKER_COMMIT": commits[1]}):
-        tag, args = build(**{"FRAPPE_BRANCH": "v16.68.0", **pins})
+    # build() keeps earlier edits to the script, so each case states both pins.
+    current = {"FRAPPE_BRANCH": pin("FRAPPE_BRANCH"), "FRAPPE_DOCKER_COMMIT": commits[0]}
+    for change in ({"FRAPPE_BRANCH": next_patch(current["FRAPPE_BRANCH"])}, {"FRAPPE_DOCKER_COMMIT": commits[1]}):
+        tag, args = build(**{**current, **change})
         assert tag != first[0]
         assert args["CACHE_BUST"] != first[1]["CACHE_BUST"]
+
+
+def manifests():
+    """The bihar manifests that run the life image, by file name."""
+    return {p.name: p.read_text() for p in KIT.parent.glob("*.yaml") if "localhost/frappe-life:" in p.read_text()}
+
+
+def readme_section(title):
+    return (KIT / "README.md").read_text().split(f"\n## {title}\n", 1)[1].split("\n## ", 1)[0]
+
+
+@pytest.mark.parametrize("section", ["Upgrade", "Rollback"])
+def test_readme_applies_every_manifest_that_runs_the_image(section):
+    commands = [line for line in readme_section(section).splitlines() if " apply -f " in line]
+    for name in manifests():
+        assert any(f"../{name}" in line for line in commands), f"{section} never applies {name}"
+
+
+def test_rollback_restores_before_the_old_deployment_can_migrate():
+    text = readme_section("Rollback")
+    order = [text.index(s) for s in ("--replicas=0", "kind: Pod", "bench --site life restore", " apply -f ")]
+    assert order == sorted(order)
+
+    heredoc = re.search(r"<<EOF\n(.*?)^ *EOF$", text, re.DOTALL | re.MULTILINE).group(1)
+    pod = yaml.safe_load(textwrap.dedent(heredoc))["spec"]
+    assert "initContainers" not in pod
+    [container] = pod["containers"]
+    assert "command" not in container  # the image ENTRYPOINT links the old assets into the sites volume
+    assert "migrate" not in " ".join(container["args"])
+    claims = {v["persistentVolumeClaim"]["claimName"] for v in pod["volumes"]}
+    assert claims == {"life-sites"}
