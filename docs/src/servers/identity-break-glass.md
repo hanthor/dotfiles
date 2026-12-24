@@ -33,7 +33,7 @@ The passwords are in Bitwarden, never here.
 |---|---|---|---|
 | Frappe | `https://life.home.reilly.asia/login`, or `https://bihar.manatee-basking.ts.net:8444/login` if `home-proxy` is down (tailnet) | `Administrator` | Secret `life/life-secrets`, key `admin-password`. [Copy it to Bitwarden](#copy-the-frappe-password-to-bitwarden) |
 | Matrix | Any Matrix client, homeserver `reilly.asia`. The Fern client runs on bihar, so use another one when bihar is down | The owner's Matrix account | Its Matrix password, not the SSO password |
-| Stalwart | `https://bihar.manatee-basking.ts.net:8445/admin` (tailnet; spindle answers 404 for `/admin`) | Bitwarden item `id.reilly.asia (Stalwart admin)` | The same item |
+| Stalwart | `https://bihar.manatee-basking.ts.net:8445/admin` (tailnet; spindle answers 404 for `/admin`) | Bitwarden item `id.reilly.asia (Stalwart admin)` | The same item, with a TOTP code after the [hardening](stalwart-admin-hardening.md) |
 
 - **Keep Matrix password login on**, also after Matrix gets SSO
   ([#501](https://github.com/hanthor/dotfiles/issues/501)). It is the only way in when
@@ -41,7 +41,9 @@ The passwords are in Bitwarden, never here.
 - The item `id.reilly.asia (Stalwart SSO)` is the owner's normal SSO account. It does not
   help when SSO is down.
 - If the tailnet admin path fails but Stalwart runs, forward the port and open
-  `http://localhost:18080/admin`:
+  `http://localhost:18080/admin`. Sign-in on this URL and on the tailnet URL needs
+  [step 0 of the hardening runbook](stalwart-admin-hardening.md#0-prepare-operator), so do that step
+  before an outage:
 
   ```bash
   kubectl --context karnataka-k3s -n identity port-forward svc/stalwart 18080:8080
@@ -117,4 +119,6 @@ every account, passkey and OAuth client.** In outline (not tested):
    (`100.103.44.48:8446`) to karnataka (`100.66.158.127:8446`). Keep `proxy_protocol v2`.
    Reload Caddy. DNS does not change.
 5. Sign in at `https://id.reilly.asia/account`. Check for access that was revoked after the
-   backup, and revoke it again.
+   backup, and revoke it again. If step 4 of the [hardening](stalwart-admin-hardening.md) was in the
+   backup, that page does not work, and bihar's tailnet URL is gone. Forward the port as in
+   [Logins](#logins) and use `http://localhost:18080/account`, which step 0 of the hardening registers.

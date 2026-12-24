@@ -21,7 +21,9 @@ is archived.
    only if it tolerates it. See [Home k3s cluster](home-k3s.md).
 2. **Services** (2026-12-22): the Life Hub (`life`), `identity` (Stalwart, see
    [Upgrade Stalwart](stalwart-upgrade.md)), `home-proxy`, the
-   image cache (`registry-cache`) and the build cache (`build-cache`).
+   image cache (`registry-cache`) and the build cache (`build-cache`). `identity` is
+   Stalwart; the runbook to lock down its administrator, not applied yet, is
+   [Stalwart administrator hardening](stalwart-admin-hardening.md).
 3. **Builds:** most Konflux builds for utah-packages, and pull-request checks.
 4. **ERPNext** under rootful podman compose (`erpnext-*`), and `systemd-caddy`.
 
