@@ -29,6 +29,8 @@ Provider). Values are in milliseconds.
   be retried for 60 seconds, for lost responses.
 - **There is no absolute limit.** A grant that is refreshed at least every 14 days does not end.
   Examine the connected apps on `https://id.reilly.asia/account` every three months.
+- **Each sign-in makes its own grant**, so one app can have many entries there. Stalwart removes
+  the idle ones only at a later sign-in. To disconnect an app, remove **every** entry with its name.
 - **Keep `signatureAlgorithm` asymmetric.** The live server signs with `ES256`. The Stalwart
   default is `hs256`, which Spindle refuses.
 - **Side effect:** the OAuth profile for public clients expects at least 1 h and 30 d. If a
@@ -46,7 +48,7 @@ the passkey or password again. Thus these are separate things, and none of them 
 | Action | Ends | Does not end |
 |---|---|---|
 | `end_session_endpoint` (`/auth/logout`) | Nothing. It shows "You have been signed out" or redirects | Grants, tokens, app sessions |
-| `revocation_endpoint` (`/auth/revoke`), or removal of the app on the account page | The grant, with its access and refresh tokens, immediately | The session in Frappe or Spindle |
+| `revocation_endpoint` (`/auth/revoke`), or removal of one entry on the account page | That one grant, with its access and refresh tokens, immediately | The app's other grants, the session in Frappe or Spindle |
 | Password change in Stalwart | All grants of the account | The session in Frappe or Spindle |
 | Sign-out in Frappe | That Frappe session | The Stalwart grant, other Frappe sessions |
 | Sign-out in Spindle | That browser session or Matrix device | The Stalwart grant, other devices |
@@ -80,7 +82,12 @@ Frappe's *OAuth Bearer Token* list.
 
 - **There is no "first-party" label.** The signs of our own client are the name, the redirect host
   and the *absence* of "Unverified application". An app that registers itself has that label, and
-  can choose any name. **Deny a known name that has the label.**
+  can choose any name. **Deny a known name that has the label**, with one exception:
+- **Exception: `Stalwart CLI`.** `stalwart-cli` registers itself, so its page always shows
+  "Unverified application", and it asks for full access. Approve it only if you started the command
+  yourself a moment ago, the page is the link that the command opened, and "You will be sent back
+  to" shows `127.0.0.1` with a port. Deny it in all other cases, also when no host is shown (a
+  device code).
 - Leave `OAuthClient.scopes` empty for both clients. `openid` is always allowed, and an empty list
   refuses mail, calendar, settings and full access.
 - Stalwart asks for consent at the first sign-in, and again when no grant of the last 14 days
@@ -115,16 +122,18 @@ A refused request gets HTTP 429 and logs `limit.too-many-requests`.
 
 ## Apply
 
-From a tailnet machine with `stalwart-cli`. It opens a browser sign-in; use the item
-`id.reilly.asia (Stalwart admin)`. Do not put the password on the command line.
+From a tailnet machine with `stalwart-cli` 2.0.2 or later (older versions sign in with a device
+code). It opens a browser sign-in; use the item `id.reilly.asia (Stalwart admin)`. Do not put the
+password on the command line. The consent page shows "Unverified application" here: approve it only
+under the conditions of the `Stalwart CLI` exception in [Consent screen](#consent-screen).
 
 ```bash
 export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
 
-# 1. Record the current values, for the rollback.
-stalwart-cli get OidcProvider
-stalwart-cli get Http
-stalwart-cli query OAuthClient --json
+# 1. Record the current values, for the rollback. Without --fields, query omits most of them.
+stalwart-cli get OidcProvider --json --fields accessTokenExpiry,refreshTokenExpiry,idTokenExpiry,userCodeExpiry,authCodeExpiry,clientMetadataDocuments
+stalwart-cli get Http --json --fields rateLimitAnonymous,rateLimitAuthenticated
+stalwart-cli query OAuthClient --json --fields id,clientId,description,logo,scopes,grantTypes,redirectUris,postLogoutRedirectUris
 
 # 2. Set the policy.
 stalwart-cli update OidcProvider --json '{
@@ -144,13 +153,27 @@ stalwart-cli update Http --json '{
 stalwart-cli create Action/ReloadSettings
 ```
 
-Then correct the `OAuthClient` fields from [Consent screen](#consent-screen) in the admin UI, and
-set the Frappe session expiry.
+Keep the output of step 1 until the checks are done. Then, by hand:
+
+1. In the admin UI, correct the `OAuthClient` fields of `frappe-life` and `spindle`. Check 2 lists
+   the values.
+2. In Frappe, record *Session Expiry (idle timeout)* from System Settings, then set it to `24:00`.
+3. End the Frappe sessions that are open. Each session keeps the limit it got at sign-in, so an old
+   one can continue with the old limit. This signs out all Frappe users:
+
+   ```bash
+   kubectl --context karnataka-k3s -n life exec deploy/frappe -c backend -- \
+     bench --site life execute frappe.sessions.clear_all_sessions
+   ```
+
+When the checks are done too, run `stalwart-cli logout`. Its grant has full access.
 
 **Do not change `encryptionKey` or `signatureKey` in this procedure.** A new encryption key signs
 out all apps.
 
-**Rollback:** set the recorded values again and reload. The defaults are in the tables above.
+**Rollback:** set the recorded values again, without `id`: `stalwart-cli update OidcProvider --json
+'…'`, the same for `Http`, and `stalwart-cli update OAuthClient <id> --json '…'` for each client.
+Then reload. Set the recorded session expiry again in Frappe.
 
 ## Checks
 
@@ -160,29 +183,49 @@ Write the date and the result in the last column.
 
 | # | Do | Expect | Result |
 |---|---|---|---|
-| 1 | `stalwart-cli get OidcProvider`, `stalwart-cli get Http` | The policy values | |
-| 2 | `curl -s https://id.reilly.asia/.well-known/openid-configuration` | `id_token_signing_alg_values_supported` is `["ES256"]` | ES256 on 2026-12-24 |
-| 3 | From a public address (a phone hotspot, tailnet off), send 130 requests in one minute: `for i in $(seq 130); do curl -s -o /dev/null -w '%{http_code}\n' https://id.reilly.asia/auth/jwks.json; done \| sort \| uniq -c` | `200`, then `429` | |
-| 4 | During check 3, sign in from a different public address | Works. The counters are separate. | |
+| 1 | The two `stalwart-cli get` commands from [Apply](#apply), step 1 | The policy values | |
+| 2 | The `stalwart-cli query OAuthClient` command from Apply, step 1 | See [the client values](#client-values) | |
+| 3 | `curl -s https://id.reilly.asia/.well-known/openid-configuration` | `id_token_signing_alg_values_supported` is `["ES256"]` | ES256 on 2026-12-24 |
+| 4 | From a public address (a phone hotspot, tailnet off), send 130 requests in one minute: `for i in $(seq 130); do curl -s -o /dev/null -w '%{http_code}\n' https://id.reilly.asia/auth/jwks.json; done \| sort \| uniq -c` | `200`, then `429` | |
+| 5 | During check 4, sign in from a different public address | Works. The counters are separate. | |
+
+#### Client values
+
+| Field | `frappe-life` | `spindle` |
+|---|---|---|
+| `description` | `Frappe life hub (bihar)` | `Matrix (reilly.asia)` |
+| `grantTypes` | Only `authorizationCode` and `refreshToken` | The same |
+| `scopes` | Empty | Empty |
+| `redirectUris` | Only host `life.home.reilly.asia` | Only host `auth.reilly.asia` |
+| `postLogoutRedirectUris` | Empty | Empty |
+| `logo` | Empty, or a `data:image/` URI | The same |
+
+If `spindle` is not registered yet, do its column with the [Spindle](#spindle) checks.
 
 ### Frappe
 
+Use the owner's SSO account here. Check 7 runs as the admin, who sees the grants of all accounts:
+compare `accountId`.
+
 | # | Do | Expect | Result |
 |---|---|---|---|
-| 5 | In a private window, sign in to `https://life.home.reilly.asia` with Stalwart | The consent screen agrees with the table, if it shows | |
-| 6 | `stalwart-cli query OAuthGrant --json` | A grant with `clientId` `frappe-life` | |
-| 7 | Remove the app on `https://id.reilly.asia/account`, then do 6 again | The grant is gone. Frappe is **still signed in**. | |
-| 8 | Sign out in Frappe, then open `/app` | The Frappe sign-in page | |
-| 9 | Sign in with Stalwart again | Stalwart asks for the passkey or password, **and** for consent (7 removed the grant) | |
-| 10 | Open `https://id.reilly.asia/auth/logout` | "You have been signed out". Frappe is still signed in. | |
+| 6 | In a private window, sign in to `https://life.home.reilly.asia` with Stalwart | The consent screen agrees with the table, if it shows | |
+| 7 | `stalwart-cli query OAuthGrant --json --fields id,accountId,clientId,clientName,createdAt,lastUsedAt` | One or more grants with `clientId` `frappe-life`. The newest `createdAt` is the time of check 6. | |
+| 8 | On `https://id.reilly.asia/account`, remove **every** `Frappe life hub (bihar)` entry, then do 7 again | No `frappe-life` grant of this account is left. Frappe is **still signed in**. | |
+| 9 | Sign out in Frappe, then open `/app` | The Frappe sign-in page | |
+| 10 | Sign in with Stalwart again | Stalwart asks for the passkey or password, **and** for consent (8 removed all the grants) | |
+| 11 | Open `https://id.reilly.asia/auth/logout` | "You have been signed out". Frappe is still signed in. | |
+| 12 | `kubectl --context karnataka-k3s -n life exec deploy/frappe -c backend -- bench --site life execute frappe.sessions.get_expiry_period` | `24:00:00`. `240:00:00` means that the setting is empty. | |
+| 13 | With a sign-in made **after** the change (check 10), close all Frappe tabs but keep the private window open. After more than 24 hours, open `/app`. | The Frappe sign-in page | |
 
 ### Revocation of a live token
 
-Frappe keeps no Stalwart token, so use the CLI, which does.
+Frappe keeps no Stalwart token, so use the CLI, which does. Its grant belongs to the admin account,
+so it is not on the owner's account page.
 
 | # | Do | Expect | Result |
 |---|---|---|---|
-| 11 | Sign in with `stalwart-cli`, then remove its grant on the account page | The next command fails or asks for a new sign-in. It does not work until the access token expires. | |
+| 14 | Sign in with `stalwart-cli`. Then sign in to `https://id.reilly.asia/account` as the admin and remove **every** `Stalwart CLI` entry | The next command fails or asks for a new sign-in. It does not work until the access token expires. | |
 
 ### Spindle
 
@@ -191,12 +234,12 @@ Do these after the Stalwart sign-in is on in Spindle
 
 | # | Do | Expect | Result |
 |---|---|---|---|
-| 12 | Sign in to a Matrix client with Stalwart | Name, permissions and host agree with the table; no "Unverified application" | |
-| 13 | Remove the `spindle` grant on the Stalwart account page | The Matrix client stays signed in | |
-| 14 | End that device on the Spindle account page | The Matrix client is signed out | |
-| 15 | Sign in again | Stalwart asks for the passkey or password | |
+| 15 | Sign in to a Matrix client with Stalwart | Name, permissions and host agree with the table; no "Unverified application" | |
+| 16 | On the Stalwart account page, remove **every** `Matrix (reilly.asia)` entry | The Matrix client stays signed in | |
+| 17 | End that device on the Spindle account page | The Matrix client is signed out | |
+| 18 | Sign in again | Stalwart asks for the passkey or password, **and** for consent (16 removed all the grants) | |
 
-If a check in 7, 10 or 13 shows that the app *was* signed out, the app has a new logout function:
+If check 8, 11 or 16 shows that the app *was* signed out, the app has a new logout function:
 correct [Sessions and sign-out](#sessions-and-sign-out).
 
 **Before `password_login = false` in Spindle:** Spindle then needs `auth_time` in the ID token to
