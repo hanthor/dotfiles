@@ -167,7 +167,8 @@ stalwart-cli query Account --fields name,credentials --json | jq -c 'select(.nam
 
 ## 2. Register the passkey (operator)
 
-Do this before steps 3 and 4, which close the public path it needs.
+Do this before steps 3 and 4, which close the public path it needs. Register the
+[passkeys of the owner's normal account](stalwart-passkeys.md) before step 4 too.
 
 1. Open `https://id.reilly.asia/account` as `admin@reilly.asia`, then
    **Account › Credentials › Passkeys**, and add one. It asks for the password and a TOTP code.

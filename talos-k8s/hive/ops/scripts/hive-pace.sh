@@ -489,7 +489,7 @@ set_model() {
 publish() {
   local json="$1"
   k8s_put_cm hive hive-pace "$(jq -cn --arg j "$json" --arg u "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      --arg c "$(printf '%s' "$FLEET" | grep -c . || echo 0) agents in: $NAMESPACES" \
+      --arg c "$(printf '%s' "$FLEET" | grep -c .) agents in: $NAMESPACES" \
       --arg kb "${KB:-}" --arg src "${USAGE_SRC:-}" \
       '{"pace.json":$j, updated_at:$u, controls:$c, source:$src}
        + (if $kb != "" then {"kiro-budget.json":$kb} else {} end)')" \
@@ -750,7 +750,7 @@ for p in $PACED_POOLS; do
 done
 
 echo
-echo "controls $(printf '%s' "$FLEET" | grep -c . || echo 0) agents across: $NAMESPACES"
+echo "controls $(printf '%s' "$FLEET" | grep -c .) agents across: $NAMESPACES"
 echo "NOTE: contributor CLIs draw on the same pools and are NOT actuated here."
 echo "readings: ${USAGE_SRC:-?}"
 
