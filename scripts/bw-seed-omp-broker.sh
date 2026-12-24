@@ -23,7 +23,7 @@ if [ -z "$token" ]; then
   exit 1
 fi
 
-# type 1 = login; the role reads it with `bw get password`.
+# type 1 = login; units/omp.sh reads it with `bw get password`.
 payload=$(bw get template item \
   | jq --arg name "$NAME" --arg tok "$token" '
       . + {

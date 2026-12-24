@@ -5,8 +5,8 @@ Ansible left this repository on 2026-12-10 in
 [#343](https://github.com/hanthor/dotfiles/issues/343). To read the old code, use
 `git show 750f6eb^:site.yml` or `git show 750f6eb^:roles/<role>/tasks/main.yml`.
 
-`tests/test_ansible_exit.py` fails when a new Ansible file, dependency or variable
-comes back.
+`tests/test_ansible_exit.py` fails when an Ansible file, dependency or variable
+comes back, or when a Renovate manager matches no file.
 
 ## Entrypoints, inventory and scheduling
 
@@ -24,7 +24,13 @@ comes back.
 | `bootstrap.sh` installed uv, Ansible and collections, then ran two plays | `bootstrap.sh` checks the reviewed registration, then runs the units twice: `--no-secrets`, then `--tags omp,secrets` |
 | `bootstrap.sh` wrote the new host to the local inventory | `just onboard` / `just add-machine` open an inventory pull request. See [Onboarding](onboarding.md) |
 | Daily timer or laptop login service from the `systemd` role | The same user units, from `units/system-services.sh` and `units/laptop-services.sh` |
+| Renovate bumped the pins in the `omp`, `shell_fonts` and `bluefin_common` role tasks | It bumps the same pins in `units/omp.sh` (`ccleft` commit), `units/fonts.sh` (Nerd Font) and `units/bluefin.sh` (Inter, JetBrains Mono). See the note below |
 | Phone push timer on himachal | `units/laptop-services.sh`; off now (`phone_apply_enabled: false` in `host_vars/himachal.yml`) |
+
+From #348 until #343 was cleaned up, Renovate still looked in the deleted role files, so it
+bumped none of these pins, and `ccleft` and two fonts were fetched from `latest`. A new pin
+reaches new installs only: like the roles, `units/omp.sh` and `units/fonts.sh` skip an
+installed copy.
 
 ## Roles
 

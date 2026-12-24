@@ -3,6 +3,7 @@
 docs/src/ansible-migration.md lists what replaced it and the historical names
 that stay on purpose; ALLOWED below is that same list.
 """
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -21,6 +22,7 @@ ALLOWED = re.compile(
     r"|ansible_facts\['(?:env'\]\['HOME|user_id|user_gid)'\]"
     r"|ansible_env_path\b"
 )
+ROLE_PATH = r"roles/[^/\s]+/(?:tasks|handlers|meta|defaults|vars|templates)/"
 COMMENT = re.compile(r'^\s*(?:#|"""|--|//).*$|\s# .*$')
 
 
@@ -42,10 +44,57 @@ def test_no_live_ansible_reference():
     assert not found, "\n".join(found)
 
 
+def test_no_live_file_points_at_a_deleted_role_or_playbook():
+    """Unlike the check above, comments count: they end up in installed files."""
+    stale = re.compile(rf"{ROLE_PATH}|\bplaybook\b|--skip-tags|^\*\.retry$", re.I)
+    found = []
+    for name in tracked():
+        # The handbook is live too, apart from the archive and the migration page.
+        if name.startswith("docs/src/roles/"):
+            pass
+        elif name.startswith(HISTORY) or name.endswith(".md"):
+            continue
+        text = (REPO / name).read_text(encoding="utf-8", errors="ignore")
+        for number, line in enumerate(text.splitlines(), 1):
+            if stale.search(line):
+                found.append(f"{name}:{number}: {line.strip()}")
+    assert not found, "\n".join(found)
+
+
+def test_every_renovate_manager_matches_a_tracked_file():
+    config = json.loads((REPO / "renovate.json").read_text(encoding="utf-8"))
+    names = tracked()
+
+    def files(pattern):
+        assert pattern.startswith("/") and pattern.endswith("/"), f"not a regex: {pattern}"
+        return [name for name in names if re.search(pattern[1:-1], name)]
+
+    dead = [p for p in config["kubernetes"]["managerFilePatterns"] if not files(p)]
+    for manager in config["customManagers"]:
+        for pattern in manager["managerFilePatterns"]:
+            matched = files(pattern)
+            if not matched:
+                dead.append(pattern)
+            # JavaScript spells named groups (?<name>...), Python (?P<name>...).
+            for string in manager["matchStrings"]:
+                regex = re.compile(re.sub(r"\(\?<(?=\w)", "(?P<", string))
+                dead += [f"{name}: {string}" for name in matched
+                         if not regex.search((REPO / name).read_text(encoding="utf-8"))]
+    assert not dead, "\n".join(dead)
+
+
+def test_units_download_pinned_releases():
+    """The roles pinned these and Renovate bumped the pins; `latest` loses both."""
+    floating = re.compile(r"releases/latest/download|\bgo install \S+@latest")
+    found = [name for name in tracked() if name.startswith("units/")
+             and floating.search((REPO / name).read_text(encoding="utf-8", errors="ignore"))]
+    assert found == []
+
+
 def test_no_ansible_entrypoint_or_role():
     entrypoint = re.compile(
         r"(?:ansible\.cfg|\.ansible-lint|site\.yml|requirements\.yml|playbook[^/]*\.ya?ml"
-        r"|roles/[^/]+/(?:tasks|handlers|meta|defaults|vars|templates)/.*)")
+        rf"|{ROLE_PATH}.*)")
     assert [name for name in tracked() if entrypoint.fullmatch(name)] == []
 
 

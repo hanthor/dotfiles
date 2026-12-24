@@ -6,7 +6,7 @@ extra_brews:
   - awscli
   - session-manager-plugin
   - opentofu
-# Retain stricter sshd policy on the replacement (sshd role).
+# Retain stricter sshd policy on the replacement (units/sshd.sh).
 sshd_harden: true
 # Always-on fleet observer; reuse this account's existing Tailscale/SSH access.
 osquery_poller_enabled: true

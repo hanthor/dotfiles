@@ -47,9 +47,9 @@ Common items consumed by units and scripts (the unit sources and their configura
 | `bw-api-key` | Login | `scripts/bw-resolve.sh` — `bw login --apikey` on a remote |
 | `James Bitwarden` | Login | `scripts/bw-resolve.sh` — non-interactive unlock on a remote |
 
-### Recovery items (not read by any role)
+### Recovery items (not read by any unit)
 
-These items are kept so that you can rebuild a lost host by hand. No role reads them.
+These items are kept so that you can rebuild a lost host by hand. No unit reads them.
 
 | Bitwarden Item | Type | Holds |
 |---------------|------|-------|
