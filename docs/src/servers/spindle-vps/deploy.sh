@@ -2,11 +2,15 @@
 # Deploy the standalone Matrix stack (Spindle + MAS + Postgres + LiveKit + lk-jwt-service + Caddy).
 # Run on himachal-1: it holds the 2026-10-25 backup and the key that decrypts cluster-state.
 #
-#   ./deploy.sh <vps-tailnet-ip-or-host> [ssh-user]  full deploy (idempotent)
+#   ./deploy.sh <vps-tailnet-ip-or-host> [ssh-user]  full deploy (idempotent); refused
+#                                                 unless ALLOW_MAS_DEPLOY=1, see below
 #   ./deploy.sh --render-only <dir>               write the rendered configs to <dir> and stop
 #   ./deploy.sh --render-only <dir> --builtin-oidc
 #                                                 the same without MAS and Postgres: Spindle signs
 #                                                 users in itself. A prototype; it cannot deploy.
+#
+# The full deploy still deploys MAS. The live host has used Spindle's built-in OIDC since
+# 2026-11-16, so a deploy would put MAS back in the sign-in path.
 #
 # Secrets are read from the age-encrypted cluster-state into a private temp directory, then copied
 # into /srv/spindle (0700); they are never printed or committed. No ESS chart or workload runs here.
@@ -29,11 +33,17 @@ set -- "${args[@]}"
 render_only=""
 if [ "${1:-}" = "--render-only" ]; then render_only="${2:?usage: --render-only <dir>}"; fi
 vps="${1:-}"; user="${2:-ubuntu}"
-[ -n "$render_only" ] || [ -n "$vps" ] || { sed -n '2,13p' "$0"; exit 2; }
+[ -n "$render_only" ] || [ -n "$vps" ] || { sed -n '2,17p' "$0"; exit 2; }
 
 if [ -n "$builtin_oidc" ]; then
   [ -n "$render_only" ] || { echo "--builtin-oidc only works with --render-only <dir>" >&2; exit 2; }
   [ ! -e "$render_only/mas" ] || { echo "$render_only holds a MAS render; use another directory" >&2; exit 1; }
+fi
+
+if [ -z "$render_only" ] && [ "${ALLOW_MAS_DEPLOY:-}" != 1 ]; then
+  echo "refusing to deploy: this kit still deploys MAS, but the live host has used Spindle's built-in OIDC since 2026-11-16," >&2
+  echo "so deploying would put MAS back in the sign-in path. To deploy anyway, set ALLOW_MAS_DEPLOY=1." >&2
+  exit 1
 fi
 
 needed=("$STATE")

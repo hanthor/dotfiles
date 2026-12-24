@@ -71,7 +71,7 @@ def write_state(backup, mas):
             (backup / name).touch()
 
 
-def deploy(tmp_path, *args, mas=False):
+def deploy(tmp_path, *args, mas=False, env_extra=None):
     backup = tmp_path / "backup"
     if not backup.exists():
         write_state(backup, mas)
@@ -79,7 +79,8 @@ def deploy(tmp_path, *args, mas=False):
         "HOME": str(tmp_path),
         "BACKUP_DIR": str(backup),
         "BASH_FUNC_age%%": '() { cat "${@: -1}"; }',
-    }
+        "ALLOW_MAS_DEPLOY": "",
+    } | (env_extra or {})
     return subprocess.run(
         ["bash", str(KIT / "deploy.sh"), *map(str, args)], env=env, capture_output=True, text=True, timeout=60
     )
@@ -154,3 +155,23 @@ def test_refuses_a_directory_with_a_mas_render(tmp_path):
     result = deploy(tmp_path, "--render-only", tmp_path / "out", "--builtin-oidc")
     assert result.returncode == 1
     assert "MAS render" in result.stderr
+
+
+def test_full_deploy_refuses_without_the_override(tmp_path):
+    called = tmp_path / "called"
+    stubs = {
+        f"BASH_FUNC_{tool}%%": f'() {{ echo {tool} >> "{called}"; return 1; }}'
+        for tool in ("age", "ssh", "rsync", "mktemp")
+    }
+    result = deploy(tmp_path, "vps.invalid", mas=True, env_extra=stubs)
+    assert result.returncode == 1
+    assert "ALLOW_MAS_DEPLOY=1" in result.stderr
+    assert "built-in OIDC since 2026-11-16" in result.stderr
+    assert not called.exists()
+
+
+def test_override_lets_a_full_deploy_past_the_guard(tmp_path):
+    # No MAS dump in the backup, so the deploy stops at the file check, before ssh.
+    result = deploy(tmp_path, "vps.invalid", env_extra={"ALLOW_MAS_DEPLOY": "1"})
+    assert result.returncode == 1
+    assert "missing" in result.stderr

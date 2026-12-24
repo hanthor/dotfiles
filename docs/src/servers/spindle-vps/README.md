@@ -62,9 +62,16 @@ A1 capacity is often "out of host capacity"; retry another availability domain o
 
 ## 2. Deploy (on himachal-1)
 
+> **Warning:** this kit still deploys MAS. The live host has used Spindle's built-in OIDC since
+> 2026-11-16, so deploying would put MAS back in the sign-in path. `deploy.sh` refuses a full deploy
+> unless `ALLOW_MAS_DEPLOY=1` is set. The kit has not been compared with the live files. Making the
+> built-in OIDC form the default is still tracked in
+> [#339](https://github.com/hanthor/dotfiles/issues/339).
+
 ```bash
 cd ~/.local/share/dotfiles/docs/src/servers/spindle-vps   # a checkout of this branch
-./deploy.sh <vps-tailnet-ip-or-host>  # SSH destination; use the tailnet address after lockdown
+# Overrides the refusal above; <vps-tailnet-ip-or-host> is the SSH destination (tailnet after lockdown)
+ALLOW_MAS_DEPLOY=1 ./deploy.sh <vps-tailnet-ip-or-host>
 ./deploy.sh --render-only /tmp/r   # just render the configs (contains secrets; delete after)
 ```
 
@@ -83,14 +90,27 @@ shared live configuration: doing so removes Hive TLS sites and causes Cloudflare
 ./deploy.sh --render-only /tmp/r-oidc --builtin-oidc
 ```
 
+> **Warning:** without `--builtin-oidc` this kit still deploys MAS, while the live host has used
+> Spindle's built-in OIDC since 2026-11-16, so a full deploy would put MAS back in the sign-in path.
+> `deploy.sh` refuses it unless `ALLOW_MAS_DEPLOY=1` is set.
+
 This renders the kit with Spindle's built-in OIDC and without MAS and Postgres. Without the flag, the
-script still renders and deploys MAS. The flag works only with `--render-only`: the script cannot
+script still renders MAS, and deploys it only with `ALLOW_MAS_DEPLOY=1`. The flag works only with `--render-only`: the script cannot
 deploy this form. Do not copy the rendered Caddyfile over the live one, which has more sites.
 
 - The issuer stays `https://auth.reilly.asia/`, because clients remember it. **Keep the
   `auth.reilly.asia` DNS record.** Caddy sends that host, and login, logout and refresh, to Spindle.
-- Import accounts with `spindle import-mas`, not with `set-password-hash`: the importer also reads the
-  password schemes and peppers from the MAS configuration.
+- Keep any existing MAS dump.
+- The kit has not been compared with the live files. Making this form the default is still tracked in
+  [#339](https://github.com/hanthor/dotfiles/issues/339).
+
+#### History: the `import-mas` rehearsal and cutover
+
+**Do not run this against the live host.** It was written before the switch to built-in OIDC on
+2026-11-16 and is kept for reference only.
+
+Accounts are imported with `spindle import-mas`, not with `set-password-hash`: the importer also reads
+the password schemes and peppers from the MAS configuration.
 
 Rehearse on a private copy of the store, with `mas.dump` restored into a scratch Postgres 16 on a
 private Docker network. A default `--render-only` render in a second directory (`/tmp/r-mas` here)
