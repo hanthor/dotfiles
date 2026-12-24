@@ -56,7 +56,10 @@ anything the caller asserts. Then:
 `-source=bw` reads from the **regular Bitwarden vault** via the `bw` CLI (Secrets
 Manager is a paid add-on and is intentionally not used). The broker holds a
 `BW_SESSION`; if a `bw` command fails while `BW_PASSWORD` is set, it re-unlocks
-once and retries, so an expired session self-heals unattended. `bw get` reads a
+once and retries, so an expired session self-heals unattended. It runs `bw` with
+`BW_NOINTERACTION=true`, so a locked vault fails instead of prompting, and it
+never issues an empty value: if it cannot read a secret, the request gets a `502`.
+`bw get` reads a
 local cache, so the broker runs `bw sync` before serving each request: items
 added to the collection and rotated values are picked up with no manual step. If
 the sync fails (Bitwarden unreachable), it logs `bw sync failed` and serves the

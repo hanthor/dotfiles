@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"os"
 	"os/exec"
@@ -68,7 +69,9 @@ func (s stubSource) SecretsFor(id identity) (map[string]string, error) {
 // Auth: the broker process holds a BW_SESSION (from the env). For unattended
 // operation, if a `bw sync` or `bw get` fails while BW_PASSWORD is set, the
 // source re-unlocks (`bw unlock --passwordenv BW_PASSWORD --raw`) once and
-// retries — so an expired session self-heals. This means a standing master password lives on the broker
+// retries — so an expired session self-heals. Every call is non-interactive, so
+// a locked vault fails, and an empty value is an error rather than a secret.
+// This means a standing master password lives on the broker
 // host; scope the blast radius by pointing the broker's `bw` account at a
 // dedicated read-only collection (see the README runbook). Compile-verified here;
 // needs a logged-in `bw` to run.
@@ -134,14 +137,26 @@ func (s *bwSource) bw(args ...string) (string, error) {
 	s.mu.Lock()
 	session := s.session
 	s.mu.Unlock()
+	val, err := s.exec(session, args...)
+	if err == nil && val == "" && args[0] == "get" {
+		return "", errors.New("bw returned an empty value")
+	}
+	return val, err
+}
+
+// exec runs `bw` once. BW_NOINTERACTION makes a locked vault fail: without it
+// `bw get` prompts for the master password and, with no terminal, exits 0 with
+// no output.
+func (s *bwSource) exec(session string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, s.bwBin, args...)
+	// When the same key appears twice, exec keeps the last value.
+	cmd.Env = append(os.Environ(), "BW_NOINTERACTION=true")
 	if session != "" {
 		// Pass the session in the environment, not argv: argv is readable by
 		// other local users via /proc/<pid>/cmdline and ps while bw runs.
-		// When the same key appears twice, exec keeps the last value.
-		cmd.Env = append(os.Environ(), "BW_SESSION="+session)
+		cmd.Env = append(cmd.Env, "BW_SESSION="+session)
 	}
 	out, err := cmd.Output()
 	if err != nil {
@@ -151,16 +166,17 @@ func (s *bwSource) bw(args ...string) (string, error) {
 }
 
 func (s *bwSource) refresh() error {
-	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
-	defer cancel()
 	// Reads the master password from BW_PASSWORD; requires the account to be
 	// logged in already (`bw login` / `bw login --apikey` done once on the host).
-	out, err := exec.CommandContext(ctx, s.bwBin, "unlock", "--passwordenv", "BW_PASSWORD", "--raw").Output()
+	session, err := s.exec("", "unlock", "--passwordenv", "BW_PASSWORD", "--raw")
 	if err != nil {
 		return err
 	}
+	if session == "" {
+		return errors.New("bw unlock returned no session")
+	}
 	s.mu.Lock()
-	s.session = strings.TrimRight(string(out), "\r\n")
+	s.session = session
 	s.mu.Unlock()
 	return nil
 }
