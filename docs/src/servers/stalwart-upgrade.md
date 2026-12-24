@@ -12,10 +12,9 @@ there starts the upgrade. Do steps 1 and 2 **before** you merge. Sign-in is down
 step 2 to the end of step 3.
 
 Pin the image as `docker.io/stalwartlabs/stalwart:vX.Y.Z@sha256:…`, never `latest` or `v1`.
-`renovate.json` in this repository proposes the pin and later bumps for manifests in
-`home-k3s/`, each in its own PR, and never merges them. That directory has no Stalwart
-manifest on the default branch, so the rule matches nothing today, and it does not cover
-`hanthor/home-cluster`.
+No Renovate rule in this repository covers Stalwart yet. The deployed manifest is in
+`hanthor/home-cluster`, so the digest pin and the bump proposals belong there. A bump must
+not be auto-merged, and it needs the backup (step 2) first.
 
 ## 1. Read the release notes
 

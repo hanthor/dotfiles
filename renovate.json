@@ -61,16 +61,6 @@
       "groupName": "home-k3s images and binaries"
     },
     {
-      "description": "Stalwart (identity provider) keeps its config in a registry that upgrades migrate, so a bump needs a PVC backup first. Pin the digest, keep it out of the grouped home-k3s PR, never auto-merge. Must stay after the home-k3s rule.",
-      "matchPackageNames": ["docker.io/stalwartlabs/stalwart"],
-      "pinDigests": true,
-      "automerge": false,
-      "groupName": null,
-      "prBodyNotes": [
-        "Before merging, follow the [Stalwart upgrade runbook](https://github.com/hanthor/dotfiles/blob/master/docs/src/servers/stalwart-upgrade.md): read the release notes for registry/schema changes and back up the PVCs. Rolling back means restoring them."
-      ]
-    },
-    {
       "description": "Locally built images (podman build + k3s ctr import) have no registry to look up.",
       "matchPackageNames": ["localhost/**"],
       "enabled": false
