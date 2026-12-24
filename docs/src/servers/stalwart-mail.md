@@ -2,6 +2,7 @@
 
 Decision record for [#503](https://github.com/hanthor/dotfiles/issues/503), 2026-12-24.
 Status: **recommended, not applied**. A merge of this page changes no DNS record, listener or host.
+The issue stays open until the steps in [Order of work](#order-of-work) are done.
 
 **Recommendation:**
 
