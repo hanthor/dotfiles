@@ -64,6 +64,7 @@ enabledModels:
   - local/*
   - lemonade/*
   - web/*
+  - workers-ai/* # provider and `free` chain: workers-ai.yml
 disabledProviders:
   - amazon-bedrock
   - bedrock-mantle
