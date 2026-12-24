@@ -25,15 +25,16 @@ metadata:
   namespace: hive-lite
 spec:
   hard:
-    # ~50% of karnataka's 32 cores; leaves Konflux/CI the other half.
-    requests.cpu: "12"
-    limits.cpu: "16"
-    requests.memory: 32Gi
-    limits.memory: 64Gi
-    # Daemon + at most 6 concurrent sessions (2 spokes x max_parallel=2,
-    # plus reviewer/decider overlap). Pods beyond this stay Pending,
-    # which is the point: admission control instead of host load 100+.
-    pods: "8"
+    # reef on karnataka: max_parallel = 8 sessions x (2 CPU / 8Gi limits),
+    # plus the daemon. Limits stay at half the node's 32 cores so
+    # Konflux/CI keep the rest; requests are what sessions really use.
+    requests.cpu: "8"
+    limits.cpu: "20"
+    requests.memory: 16Gi
+    limits.memory: 80Gi
+    # Pods beyond this stay Pending, which is the point: admission
+    # control instead of host load 100+ (2026-12-18).
+    pods: "12"
     persistentvolumeclaims: "4"
 ---
 apiVersion: v1

@@ -1,0 +1,100 @@
+# Pull-through image cache on bihar's big disk (James, 2026-12-19: "Bihar has
+# a lot of storage let's make use of it"). zot syncs on demand from Docker Hub,
+# ghcr.io, quay.io and mirror.gcr.io and keeps what it pulled, so the cluster
+# stops hitting Docker Hub's anonymous rate limit. Each node's containerd
+# reaches it on its own NodePort (127.0.0.1:30500, see registries.yaml);
+# containerd falls back to the upstream registry if the cache is down.
+apiVersion: v1
+kind: Namespace
+metadata: {name: registry-cache}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: bihar-registry-cache}
+spec:
+  capacity: {storage: 800Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: registry-cache, name: zot-data}
+  local: {path: /var/lib/bihar-volumes/registry-cache}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions: [{key: kubernetes.io/hostname, operator: In, values: [bihar]}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: zot-data, namespace: registry-cache}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: bihar-registry-cache
+  resources: {requests: {storage: 800Gi}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: zot-config, namespace: registry-cache}
+data:
+  config.json: |
+    {
+      "distSpecVersion": "1.1.1",
+      "storage": {"rootDirectory": "/var/lib/registry", "dedupe": true, "gc": true, "gcDelay": "2h",
+                  "retention": {"policies": [{"repositories": ["**"], "deleteUntagged": true,
+                     "keepTags": [{"patterns": [".*"], "pulledWithin": "720h"}]}]}},
+      "http": {"address": "0.0.0.0", "port": "5000", "compat": ["docker2s2"]},
+      "log": {"level": "info"},
+      "extensions": {
+        "sync": {
+          "enable": true,
+          "registries": [
+            {"urls": ["https://registry-1.docker.io"], "onDemand": true, "tlsVerify": true, "maxRetries": 2, "retryDelay": "5s",
+             "content": [{"prefix": "**", "destination": "/docker.io", "stripPrefix": true}]},
+            {"urls": ["https://ghcr.io"], "onDemand": true, "tlsVerify": true, "maxRetries": 2, "retryDelay": "5s",
+             "content": [{"prefix": "**", "destination": "/ghcr.io", "stripPrefix": true}]},
+            {"urls": ["https://quay.io"], "onDemand": true, "tlsVerify": true, "maxRetries": 2, "retryDelay": "5s",
+             "content": [{"prefix": "**", "destination": "/quay.io", "stripPrefix": true}]},
+            {"urls": ["https://mirror.gcr.io"], "onDemand": true, "tlsVerify": true, "maxRetries": 2, "retryDelay": "5s",
+             "content": [{"prefix": "**", "destination": "/mirror.gcr.io", "stripPrefix": true}]}
+          ]
+        }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: zot, namespace: registry-cache}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: zot}}
+  template:
+    metadata: {labels: {app: zot}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: bihar}
+      securityContext: {runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000}
+      containers:
+        - name: zot
+          image: ghcr.io/project-zot/zot-linux-amd64:v2.1.24
+          args: ["serve", "/etc/zot/config.json"]
+          ports: [{containerPort: 5000}]
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "4", memory: 4Gi}
+          readinessProbe: {httpGet: {path: /v2/, port: 5000}, periodSeconds: 10}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/registry}
+            - {name: config, mountPath: /etc/zot}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: zot-data}
+        - name: config
+          configMap: {name: zot-config}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: zot, namespace: registry-cache}
+spec:
+  type: NodePort
+  selector: {app: zot}
+  ports: [{port: 5000, targetPort: 5000, nodePort: 30500}]

@@ -1,0 +1,64 @@
+# Pipelines-as-Code for tuna-os/tunaOS: the required PR checks (.tekton/ in
+# that repo: tunaos-lint, tunaos-unit-tests, tunaos-gnome-setup) and the
+# Primary config job run here instead of on GitHub-hosted runners.
+# No concurrency_limit: it disables cancel-in-progress.
+apiVersion: pipelinesascode.tekton.dev/v1alpha1
+kind: Repository
+metadata: {name: tunaos, namespace: pac-tuna-os}
+spec:
+  url: https://github.com/tuna-os/tunaOS
+  settings:
+    # PR and queue checks use main's .tekton, so branches created before a
+    # pipeline landed still get it (and a PR cannot rewrite its own CI).
+    pipelinerun_provenance: default_branch
+
+---
+# Download caches shared by the tunaOS pipelines (pip, apt, dnf, npm, cargo
+# registry, pinned lint binaries). Disposable: deleting it costs one cold run.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tunaos-ci-cache
+  namespace: pac-tuna-os
+  # local-path: provision on bihar (big disk, idle IO). A cache PVC pins
+  # every pod that mounts it to its node; on karnataka, dpkg unpacking in
+  # the unit-test pod sat in IO wait for minutes.
+  annotations: {volume.kubernetes.io/selected-node: bihar}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 20Gi}}
+
+---
+# Container storage for the tunaOS PR image builds (.tekton/pr-images.yaml in
+# tuna-os/tunaOS): one podman store per image cell under store/<cell>, kept
+# between runs as the layer cache, plus the Go cache for corral. The pipeline
+# prunes it (a store over its size cap is wiped). Disposable: deleting it costs
+# one cold build per cell. On bihar: big disk; karnataka's QLC scratch disk
+# thrashes under sustained writes.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tunaos-image-cache
+  namespace: pac-tuna-os
+  annotations: {volume.kubernetes.io/selected-node: bihar}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 600Gi}}
+
+---
+# /nix for the Icefish pull-request pipeline (.tekton/icefish.yaml in
+# tuna-os/tunaOS), shared by every run so an earlier run's builds are reused.
+# The pipeline seeds it from the pinned nixos/nix image and garbage-collects it
+# when it outgrows its cap. Disposable: deleting it costs one cold run.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tunaos-nix-store
+  namespace: pac-tuna-os
+  annotations: {volume.kubernetes.io/selected-node: bihar}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 400Gi}}

@@ -1,0 +1,97 @@
+# Beeper Server (headless Beeper) exposing the Desktop API / MCP on 23373.
+# Built and imported locally: see README.md. Runs on karnataka, where the
+# `tailscale serve` that publishes it on the tailnet also runs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: beeper-mcp
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: beeper-data
+  namespace: beeper-mcp
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: beeper-mcp
+  namespace: beeper-mcp
+  labels: {app: beeper-mcp}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: beeper-mcp}
+  template:
+    metadata:
+      labels: {app: beeper-mcp}
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: karnataka
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: beeper-server
+          image: localhost/beeper-mcp:4.3.446-cli0.6.6
+          imagePullPolicy: Never
+          ports:
+            - {name: api, containerPort: 23373}
+          readinessProbe:
+            httpGet: {path: /v1/info, port: api}
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: {path: /v1/info, port: api}
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 1536Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: beeper-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: beeper-mcp
+  namespace: beeper-mcp
+spec:
+  type: ClusterIP
+  selector: {app: beeper-mcp}
+  ports:
+    - {name: api, port: 23373, targetPort: api}
+---
+# Only karnataka's host network (where `tailscale serve` proxies from) may
+# reach the API. The sign-in endpoints accept Beeper's public placeholder
+# token, so nothing else in the cluster should be able to talk to them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: beeper-mcp-host-only
+  namespace: beeper-mcp
+spec:
+  podSelector: {matchLabels: {app: beeper-mcp}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: {cidr: 10.42.0.1/32}       # karnataka cni0 (host -> ClusterIP)
+        - ipBlock: {cidr: 100.66.158.127/32}  # karnataka tailnet/node IP
+      ports:
+        - {port: 23373, protocol: TCP}

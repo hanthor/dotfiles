@@ -1,0 +1,53 @@
+# Pipelines-as-Code for tuna-os/installer: the unprivileged PR checks
+# (.tekton/ in that repo: installer-go, installer-python, installer-recipe,
+# installer-cosmic, installer-lint, installer-screenshots, ...) run here
+# instead of on GitHub-hosted runners, and so do the privileged ones
+# (installer-flatpak, installer-flatpak-frontends, installer-e2e: privileged
+# pods, /dev/kvm through devices.kubevirt.io/kvm). aarch64 builds and
+# secret jobs stay on GitHub.
+# No concurrency_limit: it disables cancel-in-progress.
+apiVersion: pipelinesascode.tekton.dev/v1alpha1
+kind: Repository
+metadata: {name: installer, namespace: pac-tuna-os}
+spec:
+  url: https://github.com/tuna-os/installer
+  settings:
+    # PR checks use the default branch's (dev) .tekton, so branches created
+    # before a pipeline landed still get it (and a PR cannot rewrite its own CI).
+    pipelinerun_provenance: default_branch
+
+---
+# Download and build caches for the installer pipelines (apt, dnf, pip, Go
+# module and build cache, cargo registry, pinned tool binaries). Disposable:
+# deleting it costs one cold run. Rust compilation goes to sccache instead.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: installer-ci-cache
+  namespace: pac-tuna-os
+  # local-path: provision on bihar (big disk, idle IO); karnataka's scratch
+  # disk is a QLC SSD that thrashes under heavy writes. A cache PVC pins
+  # every pod that mounts it to its node.
+  annotations: {volume.kubernetes.io/selected-node: bihar}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 40Gi}}
+
+---
+# Flatpak runtimes and SDKs (one system installation shared by the
+# installer-flatpak and installer-flatpak-frontends pipelines: GNOME 51,
+# KDE 6.11, freedesktop 25.08 and their extensions) and flatpak-builder's
+# source downloads and ccache. Disposable: deleting it costs one cold run
+# (the runtimes are seeded from the builder image, the rest is downloaded
+# from flathub over bihar's slow link).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: installer-flatpak-cache
+  namespace: pac-tuna-os
+  annotations: {volume.kubernetes.io/selected-node: bihar}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 60Gi}}

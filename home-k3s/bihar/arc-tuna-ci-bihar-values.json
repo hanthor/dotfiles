@@ -1,0 +1,139 @@
+{
+ "controllerServiceAccount": {
+  "name": "arc-gha-rs-controller",
+  "namespace": "arc-systems"
+ },
+ "githubConfigSecret": "tuna-ci-github",
+ "githubConfigUrl": "https://github.com/tuna-os",
+ "maxRunners": 4,
+ "minRunners": 0,
+ "runnerGroup": "tuna-ci-bihar",
+ "runnerScaleSetName": "tuna-ci-bihar",
+ "template": {
+  "spec": {
+   "automountServiceAccountToken": false,
+   "containers": [
+    {
+     "command": [
+      "/home/runner/run.sh"
+     ],
+     "image": "ghcr.io/tuna-os/ci-runner-bihar@sha256:663932f5a8b2242feefba6dab2227ac5dae8e0efaf010d15e10756139fa4553d",
+     "imagePullPolicy": "IfNotPresent",
+     "name": "runner",
+     "resources": {
+      "limits": {
+       "cpu": "6",
+       "ephemeral-storage": "120Gi",
+       "memory": "14Gi"
+      },
+      "requests": {
+       "cpu": "2",
+       "ephemeral-storage": "40Gi",
+       "memory": "8Gi"
+      }
+     },
+     "securityContext": {
+      "capabilities": {
+       "add": [
+        "SYS_ADMIN"
+       ]
+      },
+      "procMount": "Unmasked"
+     },
+     "volumeMounts": [
+      {
+       "mountPath": "/dev/shm",
+       "name": "dshm"
+      },
+      {
+       "mountPath": "/home/runner/work",
+       "name": "work"
+      },
+      {
+       "mountPath": "/var/lib/containers",
+       "name": "containers-root"
+      },
+      {
+       "mountPath": "/home/runner/.local/share/containers",
+       "name": "containers-runner"
+      }
+     ],
+     "workingDir": "/home/runner/work"
+    }
+   ],
+   "enableServiceLinks": false,
+   "hostUsers": false,
+   "restartPolicy": "Never",
+   "volumes": [
+    {
+     "emptyDir": {
+      "medium": "Memory",
+      "sizeLimit": "2Gi"
+     },
+     "name": "dshm"
+    },
+    {
+     "ephemeral": {
+      "volumeClaimTemplate": {
+       "spec": {
+        "accessModes": [
+         "ReadWriteOnce"
+        ],
+        "resources": {
+         "requests": {
+          "storage": "40Gi"
+         }
+        }
+       }
+      }
+     },
+     "name": "work"
+    },
+    {
+     "ephemeral": {
+      "volumeClaimTemplate": {
+       "spec": {
+        "accessModes": [
+         "ReadWriteOnce"
+        ],
+        "resources": {
+         "requests": {
+          "storage": "120Gi"
+         }
+        }
+       }
+      }
+     },
+     "name": "containers-root"
+    },
+    {
+     "ephemeral": {
+      "volumeClaimTemplate": {
+       "spec": {
+        "accessModes": [
+         "ReadWriteOnce"
+        ],
+        "resources": {
+         "requests": {
+          "storage": "20Gi"
+         }
+        }
+       }
+      }
+     },
+     "name": "containers-runner"
+    }
+   ],
+   "nodeSelector": {
+    "kubernetes.io/hostname": "bihar"
+   },
+   "tolerations": [
+    {
+     "key": "tuna-os/slow-link",
+     "operator": "Exists",
+     "effect": "NoSchedule"
+    }
+   ]
+  }
+ }
+}

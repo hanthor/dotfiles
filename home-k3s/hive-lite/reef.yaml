@@ -1,0 +1,192 @@
+# hive-lite reef spoke on karnataka, sessions as Jobs (tuna-os/hive#378).
+#
+# Apply after namespace.yaml. Secrets are created out of band on karnataka
+# (see README.md "Cutover"), never committed:
+#   hive-lite-reef-env    env file (API keys, tokens) -> envFrom
+#   hive-lite-reef-files  hive.toml (kube engine), gh-app-key.pem, agy token
+#
+# The daemon uses the host network: its status port (127.0.0.1:3109) and
+# contribute listener (tailnet IP :3112, behind spindle's Caddy) stay where
+# they were, and the credential proxy listens on the pod bridge (10.42.0.1),
+# reachable from session pods and not from the tailnet.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hive-lite
+  namespace: hive-lite
+---
+# The daemon launches each session as a Job (crux/kubejob) and reads its
+# pod's status and log: nothing beyond this namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hive-lite-sessions
+  namespace: hive-lite
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "delete", "patch"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    verbs: ["get"] # kubejob reads the session account's imagePullSecrets
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["create", "get", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hive-lite-sessions
+  namespace: hive-lite
+subjects:
+  - kind: ServiceAccount
+    name: hive-lite
+    namespace: hive-lite
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hive-lite-sessions
+---
+# Session pods get no API token.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hive-lite-session
+  namespace: hive-lite
+automountServiceAccountToken: false
+---
+# data_dir: hive.db, mirrors, worktrees, run homes. Node-local (karnataka).
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: karnataka-fast-hive-lite-reef-data}
+spec:
+  capacity: {storage: 40Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: hive-lite, name: reef-data}
+  local: {path: /var/lib/k3s-fast/hive-lite-reef-data}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions: [{key: kubernetes.io/hostname, operator: In, values: [karnataka]}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: reef-data
+  namespace: hive-lite
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ""
+  volumeName: karnataka-fast-hive-lite-reef-data
+  resources:
+    requests:
+      storage: 40Gi
+---
+# Shared build cache (rustup, cargo, per-repo target dirs).
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: karnataka-fast-hive-lite-hive-lite-cache}
+spec:
+  capacity: {storage: 80Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: hive-lite, name: hive-lite-cache}
+  local: {path: /var/lib/k3s-fast/hive-lite-cache}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions: [{key: kubernetes.io/hostname, operator: In, values: [karnataka]}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hive-lite-cache
+  namespace: hive-lite
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ""
+  volumeName: karnataka-fast-hive-lite-hive-lite-cache
+  resources:
+    requests:
+      storage: 80Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hive-lite-reef
+  namespace: hive-lite
+  labels:
+    app.kubernetes.io/name: hive-lite
+    app.kubernetes.io/part-of: hive-lite
+    hive-lite/spoke: reef
+spec:
+  # No replicas field: cutover-reef.sh owns the count (0 or 1), and
+  # re-applying this file must not change it (it once scaled reef to 0).
+  # Never two daemons on one hive.db.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hive-lite
+      hive-lite/spoke: reef
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hive-lite
+        app.kubernetes.io/part-of: hive-lite
+        app.kubernetes.io/component: daemon
+        hive-lite/spoke: reef
+    spec:
+      serviceAccountName: hive-lite
+      priorityClassName: hive-lite-daemon
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeSelector:
+        kubernetes.io/hostname: karnataka
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: hive-lite
+          image: localhost/hive-lite:97bff62
+          imagePullPolicy: Never # imported into k3s containerd; no registry
+          command: ["/bin/sh", "-c", "exec /usr/local/bin/hive-lite run >>/logs/reef.log 2>&1"]
+          env:
+            - {name: HIVE_LITE_CONFIG, value: /etc/hive-lite/hive.toml}
+            - {name: HOME, value: /var/home/james}
+          envFrom:
+            - secretRef: {name: hive-lite-reef-env}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "2", memory: 4Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: home, mountPath: /var/home/james}
+            - {name: data, mountPath: /var/home/james/.local/share/hive-lite/reef}
+            - {name: cache, mountPath: /home/james/.cache/hive-lite/build}
+            - {name: logs, mountPath: /logs}
+            - {name: files, mountPath: /etc/hive-lite/hive.toml, subPath: hive.toml, readOnly: true}
+            - {name: files, mountPath: /var/home/james/.config/hive-lite/reef/gh-app-key.pem, subPath: gh-app-key.pem, readOnly: true}
+            - {name: files, mountPath: /var/home/james/.gemini/antigravity-cli/antigravity-oauth-token, subPath: antigravity-oauth-token, readOnly: true}
+      volumes:
+        - {name: home, emptyDir: {}}
+        - {name: data, persistentVolumeClaim: {claimName: reef-data}}
+        - {name: cache, persistentVolumeClaim: {claimName: hive-lite-cache}}
+        # host-visible log, symlinked from ~/.local/state/hive-lite/reef.log
+        # (a home directory is not mountable under SELinux; this path is
+        # labelled container_file_t)
+        - {name: logs, hostPath: {path: /var/lib/hive-lite/logs, type: Directory}}
+        - {name: files, secret: {secretName: hive-lite-reef-files, defaultMode: 0400}}
