@@ -31,6 +31,7 @@
   - [Bihar](servers/bihar.md)
   - [Karnataka](servers/karnataka.md)
   - [Home k3s cluster](servers/home-k3s.md)
+  - [Stalwart: open client registration](servers/stalwart-dcr.md)
   - [Hives hosting & failover (off)](servers/hives.md)
   - [Spindle VPS (matrix.reilly.asia)](servers/spindle-vps/README.md)
     - [Upgrade to main (draft)](servers/spindle-vps/upgrade-to-main.md)
