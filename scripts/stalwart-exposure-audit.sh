@@ -12,15 +12,18 @@ tailnet. It is read-only and changes nothing.
 
   --only host     only firewalld, listening sockets and Tailscale Funnel.
                   Run on bihar, as root.
-  --only cluster  only the k3s objects in namespace identity. Run anywhere
-                  with a kubeconfig for the cluster.
+  --only cluster  only the Services, Pods and Ingresses in namespaces identity
+                  and home-proxy, whose Caddy forwards to Stalwart. Run
+                  anywhere with a kubeconfig for the cluster.
   --context NAME  kubectl context (default: the current context)
 
 Without --only it runs both. Exit status: 0 no exposure found, 1 exposure
 found, 2 usage error, 3 cannot check (never a pass).
 
-It does not read firewalld policies or raw nftables rules, so also probe the
-LAN address of bihar from a machine that is off the tailnet.'
+A port that a zone allows is reported even if a reject rule closes it again.
+The audit does not read firewalld policies, raw nftables rules, or custom routes
+such as Gateway API, so also probe the LAN address of bihar from a machine that
+is off the tailnet.'
 }
 
 only=''
@@ -50,31 +53,40 @@ need() {
 }
 
 check_cluster() {
-  local json found line
   need kubectl 'the cluster' && need jq 'the cluster' || return 0
-  if ! json=$("${kubectl[@]}" --request-timeout=15s -n identity get services,pods,ingresses -o json 2>&1); then
-    cannot "the cluster (no access with this kubeconfig?): $json"
+  check_namespace identity stalwart
+  check_namespace home-proxy
+}
+
+# check_namespace NAMESPACE [SERVICE]: does anything there publish a workload?
+check_namespace() {
+  local ns=$1 service=${2:-} json found line
+  if ! json=$("${kubectl[@]}" --request-timeout=15s -n "$ns" get services,pods,ingresses -o json 2>&1); then
+    cannot "namespace $ns (no access with this kubeconfig?): $json"
     return 0
   fi
-  # A namespace without the Service means the wrong cluster, not a safe one.
-  if ! jq -e 'any(.items[]; .kind == "Service" and .metadata.name == "stalwart")' <<<"$json" >/dev/null 2>&1; then
-    cannot 'the cluster: Service identity/stalwart not found (wrong context?)'
+  # kubectl lists a missing namespace as empty. That means the wrong cluster or
+  # a moved workload, not a safe one.
+  if ! jq -e --arg service "$service" 'any(.items[]; .kind == "Pod") and
+      ($service == "" or any(.items[]; .kind == "Service" and .metadata.name == $service))' <<<"$json" >/dev/null 2>&1; then
+    cannot "namespace $ns: no Pod${service:+ or no Service $service} found (wrong context?)"
     return 0
   fi
-  if ! found=$(jq -r '.items[] | "\(.kind) identity/\(.metadata.name)" as $n |
+  if ! found=$(jq -r --arg ns "$ns" '.items[] | "\(.kind) \($ns)/\(.metadata.name)" as $n |
       if .kind == "Service" then
         (select(.spec.type == "NodePort" or .spec.type == "LoadBalancer")
           | "\($n) is type \(.spec.type), node ports \([.spec.ports[]?.nodePort // empty])"),
         (select((.spec.externalIPs // []) != []) | "\($n) has externalIPs \(.spec.externalIPs)")
       elif .kind == "Pod" then
         (select(.spec.hostNetwork == true) | "\($n) uses hostNetwork"),
-        (.spec.containers[].ports[]? | select(.hostPort) | "\($n) has hostPort \(.hostPort)")
+        ((.spec.containers[], .spec.initContainers[]?).ports[]?
+          | select(.hostPort) | "\($n) has hostPort \(.hostPort)")
       else "\($n) publishes a route" end' <<<"$json"); then
-    cannot 'the cluster: unexpected kubectl output'
+    cannot "namespace $ns: unexpected kubectl output"
     return 0
   fi
   if [ -z "$found" ]; then
-    echo 'ok    cluster: no NodePort, LoadBalancer, externalIPs, hostPort, hostNetwork or Ingress in identity'
+    echo "ok    cluster: no NodePort, LoadBalancer, externalIPs, hostPort, hostNetwork or Ingress in $ns"
     return 0
   fi
   while IFS= read -r line; do fail "$line"; done <<<"$found"
@@ -93,15 +105,125 @@ flatten_zones() {
     NF && key != "" { sub(/^[ \t]+/, ""); print zone "\t" key "\t" $0 }'
 }
 
-# covers PORT "443/tcp 1025-65535/tcp ...": is PORT/tcp in the list?
+# covers PORT "443 1025-65535 ...": is PORT in the list?
 covers() {
-  local entry range
-  for entry in $2; do
-    [ "${entry#*/}" = tcp ] || continue
-    range=${entry%/*}
+  local range
+  for range in $2; do
     if [ "$1" -ge "${range%-*}" ] && [ "$1" -le "${range#*-}" ]; then return 0; fi
   done
   return 1
+}
+
+# Is this address or CIDR completely inside the tailnet?
+in_tailnet() {
+  [[ $1 =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9.]+(/(1[0-9]|2[0-9]|3[0-2]))?$ ||
+     $1 =~ ^fd7a:115c:a1e0:[0-9a-f:]*(/(4[89]|[5-9][0-9]|1[01][0-9]|12[0-8]))?$ ]]
+}
+
+# Is it completely inside the k3s pod (10.42) or Service (10.43) range?
+in_cluster() { [[ $1 =~ ^10\.4[23]\.[0-9.]+(/(1[6-9]|2[0-9]|3[0-2]))?$ ]]; }
+
+# The next functions read one zone for check_zone. They add the TCP ports that
+# the zone opens to its variable "ports", and use its "where" in messages.
+add_port() {
+  if [[ $1 =~ ^[0-9]+(-[0-9]+)?$ ]]; then ports+=" $1"; else cannot "$where: port '$1' in: $2"; fi
+}
+
+# add_ports "8080/tcp 53/udp"
+add_ports() {
+  local entry
+  for entry in $1; do [ "${entry#*/}" != tcp ] || add_port "${entry%/*}" "$1"; done
+}
+
+# A client selects its own source port, so an open source port opens every port.
+add_source_ports() { [[ " $1 " != *'/tcp '* ]] || ports+=' 1-65535'; }
+
+add_protocols() { [[ ! " $1 " =~ \ (tcp|6)\  ]] || ports+=' 1-65535'; }
+
+add_service() {
+  local info key value include
+  [[ $services_seen != *" $1 "* ]] || return 0
+  services_seen+=" $1 "
+  info=$(firewall-cmd "${scope_args[@]}" --info-service="$1" 2>&1) || { cannot "service $1 in $where: $info"; return 0; }
+  while IFS=: read -r key value; do
+    case "$key" in
+      '  ports') add_ports "$value" ;;
+      '  protocols') add_protocols "$value" ;;
+      '  source-ports') add_source_ports "$value" ;;
+      '  includes') for include in $value; do add_service "$include"; done ;;
+    esac
+  done <<<"$info"
+}
+
+# check_forward PORT PROTOCOL TO_PORT TO_ADDRESS
+check_forward() {
+  local target=${3:-$1} address=$4 text="port $1 to ${4:-this host} port ${3:-$1}" port stalwart_ports own
+  [ "$2" = tcp ] || return 0
+  if [ -z "$address" ]; then add_port "$target" "forward of $text"; return 0; fi
+  [[ $target =~ ^[0-9]+(-[0-9]+)?$ ]] || { cannot "$where: forward of $text"; return 0; }
+  if in_cluster "$address"; then
+    stalwart_ports='8080 8081 443' # 443 is home-proxy
+  else
+    stalwart_ports='8080 8081 8445 8446' # 8445 and 8446 are tailscale serve
+  fi
+  for port in $stalwart_ports; do
+    covers "$port" "$target" || continue
+    if ! in_cluster "$address" && [[ $address != 127.* ]]; then
+      need ip "$where: forward of $text" || return 0
+      own=$(ip -o addr show to "$address" 2>&1) || { cannot "$where: forward of $text: $own"; return 0; }
+      if [ -z "$own" ]; then echo "NOTE  $where forwards $text, which is another host"; return 0; fi
+    fi
+    fail "$where forwards $text, which can reach Stalwart"
+    return 0
+  done
+}
+
+# attribute NAME RULE: print the value of NAME="value".
+attribute() {
+  local pattern=" $1=\"([^\"]*)\""
+  [[ ! $2 =~ $pattern ]] || printf '%s' "${BASH_REMATCH[1]}"
+}
+
+check_rich_rule() {
+  local rule=$1 word element='' action='' address
+  local source='source address="([^"]*)"' destination='destination address="([^"]*)"'
+  local -a words
+  # Without its attributes, a rule is only its keywords.
+  read -ra words <<<"$(sed -E 's/ [a-z-]+=("[^"]*"|[^ "]*)/ /g' <<<"$rule")"
+  [ "${words[0]:-}" = rule ] || { cannot "$where: rich rule: $rule"; return 0; }
+  for word in "${words[@]:1}"; do
+    case "$word" in
+      source|destination|NOT|log|nflog|audit|limit) ;;
+      accept|reject|drop|mark) action=$word ;;
+      *) element+=$word ;;
+    esac
+  done
+  case "$action" in reject|drop|mark) return 0 ;; esac
+  # "source NOT address" does not match, so it counts as open to everyone. So
+  # does a MAC address or an ipset, which can hold more than tailnet addresses.
+  if [[ $rule != *' invert='* ]]; then
+    if [[ $rule =~ $source ]]; then
+      address=${BASH_REMATCH[1]}
+      if in_tailnet "$address" || in_cluster "$address"; then return 0; fi
+    fi
+    if [[ $rule =~ $destination ]] && in_tailnet "${BASH_REMATCH[1]}"; then return 0; fi
+  fi
+  case "$element" in
+    forward-port)
+      check_forward "$(attribute port "$rule")" "$(attribute protocol "$rule")" \
+        "$(attribute to-port "$rule")" "$(attribute to-addr "$rule")"
+      return 0 ;;
+    icmp-block|icmp-type|masquerade|tcp-mss-clamp) return 0 ;;
+    ''|service|port|source-port|protocol) [ "$action" = accept ] || return 0 ;;
+    *) cannot "$where: rich rule: $rule"; return 0 ;;
+  esac
+  case "$element" in
+    '') ports+=' 1-65535' ;;
+    service) add_service "$(attribute name "$rule")" ;;
+    port) add_ports "$(attribute port "$rule")/$(attribute protocol "$rule")" ;;
+    source-port) add_source_ports "$(attribute port "$rule")/$(attribute protocol "$rule")" ;;
+    protocol) add_protocols "$(attribute value "$rule")" ;;
+  esac
 }
 
 # Is PORT listening on an address other than loopback or the tailnet?
@@ -114,24 +236,29 @@ listening() {
 
 # Check one zone in one firewalld configuration (runtime or permanent).
 check_zone() {
-  local scope=$1 zone=$2 where="$1 zone $2" z key value ports='' service info port
+  local scope=$1 zone=$2 where="$1 zone $2" z key value ports='' services_seen='' item port
+  local forward='^port=([^:]*):proto=([^:]*):toport=([^:]*):toaddr=(.*)$'
   while IFS=$'\t' read -r z key value; do
     [ "$z" = "$zone" ] || continue
     case "$key" in
-      target) [ "$value" != ACCEPT ] || ports+=' 1-65535/tcp' ;;
-      ports) ports+=" $value" ;;
+      target) [ "$value" != ACCEPT ] || ports+=' 1-65535' ;;
+      ports) add_ports "$value" ;;
+      protocols) add_protocols "$value" ;;
+      source-ports) add_source_ports "$value" ;;
       interfaces)
-        [[ " $value " != *' cni0 '* ]] || fail "$where: the pod bridge cni0 shares a zone with an uplink" ;;
-      services)
-        for service in $value; do
-          if info=$(firewall-cmd "${scope_args[@]}" --info-service="$service" 2>&1); then
-            ports+=" $(sed -n 's/^  ports: *//p' <<<"$info")"
+        if [[ " $value " == *' cni0 '* && $'\n'$uplinks$'\n' == *$'\n'$zone$'\n'* ]]; then
+          fail "$where: the pod bridge cni0 shares a zone with an uplink"
+        fi ;;
+      services) for item in $value; do add_service "$item"; done ;;
+      forward-ports)
+        for item in $value; do
+          if [[ $item =~ $forward ]]; then
+            check_forward "${BASH_REMATCH[@]:1:4}"
           else
-            cannot "service $service in $where: $info"
+            cannot "$where: forward-ports: $item"
           fi
         done ;;
-      forward-ports|'rich rules')
-        if [[ $value =~ (^|[^0-9])808[01]([^0-9]|$) ]]; then fail "$where: $key: $value"; fi ;;
+      'rich rules') check_rich_rule "$value" ;;
     esac
   done <<<"$zones"
   for port in 8080 8081; do
@@ -144,8 +271,23 @@ check_zone() {
   done
 }
 
+# Zones that hold an interface or a source outside the tailnet and the cluster.
+uplink_zones() {
+  local zone key value item
+  while IFS=$'\t' read -r zone key value; do
+    case "$key" in
+      interfaces)
+        for item in $value; do
+          case "$item" in lo|cni0|flannel*|tailscale0) ;; *) echo "$zone" ;; esac
+        done ;;
+      sources)
+        for item in $value; do in_tailnet "$item" || in_cluster "$item" || echo "$zone"; done ;;
+    esac
+  done <<<"$zones" | sort -u
+}
+
 check_host() {
-  local sockets zones outside scope zone funnel
+  local sockets zones default uplinks outside scope zone funnel
   local -a scope_args
   if need tailscale 'Tailscale Funnel' && need jq 'Tailscale Funnel'; then
     if funnel=$(tailscale serve status --json 2>&1) &&
@@ -161,19 +303,20 @@ check_host() {
   zones=$(firewall-cmd --state 2>&1) || { cannot "firewalld (run as root on bihar): $zones"; return 0; }
   zones=$(firewall-cmd --list-all-zones 2>&1) || { cannot "firewalld (run as root on bihar): $zones"; return 0; }
   zones=$(flatten_zones <<<"$zones")
-  # Zones that hold a non-tailnet, non-pod interface or a source binding.
-  # NetworkManager assigns uplinks at runtime, so only runtime names them.
-  outside=$(awk -F'\t' '
-    $2 == "interfaces" { n = split($3, i, " "); for (k = 1; k <= n; k++) if (i[k] !~ /^(lo|cni0|flannel.*|tailscale0)$/) print $1 }
-    $2 == "sources" { print $1 }' <<<"$zones" | sort -u)
-  [ -n "$outside" ] || { cannot 'firewalld: no zone holds an uplink interface'; return 0; }
+  uplinks=$(uplink_zones)
+  [ -n "$uplinks" ] || { cannot 'firewalld: no zone holds an uplink interface'; return 0; }
+  # An interface that no zone names is in the default zone.
+  default=$(firewall-cmd --get-default-zone 2>&1) || { cannot "the default firewalld zone: $default"; return 0; }
   for scope in runtime permanent; do
     scope_args=()
     if [ "$scope" = permanent ]; then
       scope_args=(--permanent)
       zones=$(firewall-cmd --permanent --list-all-zones 2>&1) || { cannot "permanent firewalld: $zones"; return 0; }
       zones=$(flatten_zones <<<"$zones")
+      # NetworkManager assigns uplinks at runtime, so keep the runtime zones too.
+      uplinks=$(printf '%s\n' "$uplinks" "$(uplink_zones)" | sed '/^$/d' | sort -u)
     fi
+    outside=$(printf '%s\n' "$uplinks" "$default" | sort -u)
     for zone in $outside; do check_zone "$scope" "$zone"; done
   done
   echo "ok    host: read firewalld zones: ${outside//$'\n'/ }"

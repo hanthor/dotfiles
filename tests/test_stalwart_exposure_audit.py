@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import subprocess
 
@@ -13,13 +14,16 @@ ZONES = """public (default, active)
   interfaces: {uplinks}
   services: ssh
   ports: {ports}
+  protocols: {protocols}
   forward: yes
+  source-ports: {source_ports}
   forward-ports: {forwards}
   rich rules: {rich}
 
 internal (active)
   target: default
   interfaces: {pods}
+  sources: {sources}
   services: ssh
   ports: {internal}
   forward: yes
@@ -41,22 +45,28 @@ def audit(stub_env, tmp_path):
     """Run the audit against stubbed host and cluster state; safe by default."""
     bindir, env = stub_env
 
-    def run(*args, items=None, listen="", serve=None, services_ports="22/tcp", **zone):
-        fields = {"ports": "", "forwards": "", "rich": "", "internal": "",
-                  "uplinks": "tailscale0 wlp3s0", "pods": "cni0", **zone}
+    def run(*args, items=None, proxy=None, listen="", serve=None, services_ports="22/tcp",
+            services=None, default="public", own="192.168.0.7", **zone):
+        fields = {"ports": "", "forwards": "", "rich": "", "internal": "", "protocols": "",
+                  "source_ports": "", "sources": "", "uplinks": "tailscale0 wlp3s0", "pods": "cni0", **zone}
         (tmp_path / "zones").write_text(ZONES.format(**fields))
         (tmp_path / "items").write_text(json.dumps({"items": [service(), pod()] if items is None else items}))
+        (tmp_path / "proxy").write_text(json.dumps({"items": [pod()] if proxy is None else proxy}))
         (tmp_path / "ss").write_text(listen)
         (tmp_path / "serve").write_text(json.dumps(serve or {}))
         log = tmp_path / "calls"
-        write_stub(bindir, "kubectl", f'echo "kubectl $*" >>"{log}"; cat "{tmp_path}/items"\n')
+        write_stub(bindir, "kubectl", f'echo "kubectl $*" >>"{log}"; '
+                   f'case "$*" in *"-n home-proxy "*) cat "{tmp_path}/proxy" ;; *) cat "{tmp_path}/items" ;; esac\n')
+        write_stub(bindir, "ip", f'[ "$*" != "-o addr show to {own}" ] || echo "2: wlp3s0 inet {own}/24"\n')
         write_stub(bindir, "ss", f'cat "{tmp_path}/ss"\n')
         write_stub(bindir, "tailscale", f'echo "tailscale $*" >>"{log}"; cat "{tmp_path}/serve"\n')
+        named = "".join(f"  *--info-service={name}) printf 'x\\n{info}\\n' ;;\n" for name, info in (services or {}).items())
         write_stub(bindir, "firewall-cmd", f'''echo "firewall-cmd $*" >>"{log}"
 case "$*" in
   --state) echo running ;;
   *--list-all-zones) cat "{tmp_path}/zones" ;;
-  *--info-service=*) printf 'x\\n  ports: {services_ports}\\n' ;;
+  --get-default-zone) echo {default} ;;
+{named}  *--info-service=*) printf 'x\\n  ports: {services_ports}\\n' ;;
   *) echo "unexpected: $*" >&2; exit 99 ;;
 esac
 ''')
@@ -87,7 +97,7 @@ def test_safe_state_passes_and_only_reads(audit):
     assert "FAIL" not in r.stdout
     for call in audit.log.read_text().splitlines():
         assert (" get " in call or call == "tailscale serve status --json"
-                or call.startswith("firewall-cmd --state")
+                or call in ("firewall-cmd --state", "firewall-cmd --get-default-zone")
                 or "--list-all-zones" in call or "--info-service=" in call), call
 
 
@@ -103,6 +113,23 @@ def test_missing_stalwart_is_not_a_pass(audit):
     r = audit(items=[])
     assert r.returncode == 3
     assert "cannot check" in r.stderr
+
+
+@pytest.mark.parametrize("state", [{"proxy": []}, {"items": [service()]}])
+def test_namespace_without_pods_is_not_a_pass(audit, state):
+    r = audit("--only", "cluster", **state)
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert "no Pod" in r.stderr
+
+
+def test_unreadable_home_proxy_cannot_check(audit):
+    audit()
+    write_stub(audit.bindir, "kubectl", f'''case "$*" in *"-n home-proxy "*) echo forbidden >&2; exit 1 ;; esac
+cat "{audit.log.parent}/items"
+''')
+    r = invoke(audit.env, "--only", "cluster")
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert "home-proxy" in r.stderr and "forbidden" in r.stderr
 
 
 def test_unreadable_firewall_cannot_check(audit):
@@ -125,12 +152,15 @@ def test_exposure_wins_over_cannot_check(audit):
     service(externalIPs=["192.168.0.9"]),
     pod(hostNetwork=True),
     pod(ports=[{"containerPort": 8080, "hostPort": 8080}]),
+    pod(initContainers=[{"name": "i", "restartPolicy": "Always", "ports": [{"containerPort": 8080, "hostPort": 8080}]}]),
     {"kind": "Ingress", "metadata": {"name": "i"}, "spec": {}},
 ])
-def test_cluster_exposure_fails(audit, item):
-    r = audit("--only", "cluster", items=[service(), pod(), item])
+@pytest.mark.parametrize("namespace", ["identity", "home-proxy"])
+def test_cluster_exposure_fails(audit, item, namespace):
+    state = {"items": [service(), pod(), item]} if namespace == "identity" else {"proxy": [pod(), item]}
+    r = audit("--only", "cluster", **state)
     assert r.returncode == 1, r.stdout + r.stderr
-    assert "FAIL" in r.stdout
+    assert "FAIL" in r.stdout and f" {namespace}/" in r.stdout
 
 
 OPEN = "LISTEN 0 128 {} 0.0.0.0:*\n"
@@ -156,14 +186,120 @@ def test_open_port_without_reachable_listener_passes_with_note(audit):
     assert "NOTE" in r.stdout
 
 
+LISTENING = OPEN.format("0.0.0.0:8080")
+RULE = '\n\trule family="ipv4" '
+FORWARD = "\n\tport={}:proto={}:toport={}:toaddr={}"
+
+
 @pytest.mark.parametrize("zone", [
-    {"forwards": "port=80:proto=tcp:toport=8081:toaddr=10.42.1.7"},
-    {"forwards": "\n\tport=80:proto=tcp:toport=8081:toaddr=10.42.1.7"},
-    {"rich": '\n\trule family="ipv4" port port="8080" protocol="tcp" accept'},
+    {"protocols": "tcp"},
+    {"protocols": "gre 6"},
+    {"source_ports": "53/udp 1234/tcp"},
+    {"services": {"ssh": "  protocols: tcp"}},
+    {"services": {"ssh": "  source-ports: 1234/tcp"}},
+    {"services": {"ssh": "  includes: web", "web": "  ports: 8080/tcp\\n  includes: ssh"}},
+    {"rich": RULE + 'port port="8080" protocol="tcp" accept'},
+    {"rich": RULE + 'port port="8000-9000" protocol="tcp" accept'},
+    {"rich": RULE + 'source address="192.168.0.0/16" accept'},
+    {"rich": RULE + 'source mac="00:11:22:33:44:55" accept'},
+    {"rich": RULE + 'source ipset="friends" port port="8080" protocol="tcp" accept'},
+    {"rich": RULE + 'source NOT address="100.64.0.0/10" port port="8080" protocol="tcp" accept'},
+    {"rich": RULE + 'source address="100.0.0.0/8" port port="8080" protocol="tcp" accept'},
+    {"rich": RULE + 'source address="100.128.0.1" port port="8080" protocol="tcp" accept'},
+    {"rich": "\n\trule accept"},
+    {"rich": '\n\trule priority="-5" service name="http-alt" log prefix="drop it" level="info" limit value="1/m" accept limit value="9/s" burst=5',
+     "services": {"http-alt": "  ports: 8080/tcp"}},
+    {"rich": '\n\trule protocol value="tcp" accept'},
+    {"rich": '\n\trule source-port port="1234" protocol="tcp" accept'},
+    {"forwards": FORWARD.format(80, "tcp", 8080, "")},
 ])
-def test_forward_or_rich_rule_to_stalwart_fails(audit, zone):
+def test_other_ways_to_open_a_port(audit, zone):
+    r = audit("--only", "host", listen=LISTENING, **zone)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "allows 8080/tcp" in r.stdout
+    quiet = audit("--only", "host", **zone)
+    assert quiet.returncode == 0 and "NOTE" in quiet.stdout, quiet.stdout + quiet.stderr
+
+
+@pytest.mark.parametrize("zone", [
+    {"protocols": "gre udp"},
+    {"source_ports": "1234/udp"},
+    {"rich": RULE + 'port port="8080" protocol="tcp" reject'},
+    {"rich": RULE + 'port port="8080" protocol="tcp" log prefix="accept " drop'},
+    {"rich": RULE + 'port port="8080" protocol="tcp" log prefix="accept "'},
+    {"rich": RULE + 'port port="8080" protocol="udp" accept'},
+    {"rich": RULE + 'port port="9000-9100" protocol="tcp" accept'},
+    {"rich": RULE + 'protocol value="gre" accept'},
+    {"rich": RULE + "masquerade"},
+    {"rich": RULE + "mark set=0x1"},
+    {"rich": RULE + 'source address="100.64.0.0/10" port port="8080" protocol="tcp" accept'},
+    {"rich": '\n\trule family="ipv6" source address="fd7a:115c:a1e0::/48" port port="8080" protocol="tcp" accept'},
+    {"rich": RULE + 'destination address="100.103.44.48/32" port port="8080" protocol="tcp" accept'},
+    {"rich": RULE + 'source address="10.42.0.0/16" accept'},
+    {"rich": RULE + 'source address="100.64.0.0/10" forward-port port="80" protocol="tcp" to-port="8080" to-addr="10.42.1.7"'},
+    {"forwards": FORWARD.format(80, "udp", 8080, "10.42.1.7")},
+    {"forwards": FORWARD.format(8080, "tcp", 22, "10.42.1.7")},
+])
+def test_rules_that_do_not_expose_stalwart(audit, zone):
+    r = audit("--only", "host", listen=LISTENING, **zone)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "FAIL" not in r.stdout and "NOTE" not in r.stdout
+
+
+@pytest.mark.parametrize("zone", [
+    {"forwards": FORWARD.format(80, "tcp", 8081, "10.42.1.7").strip()},
+    {"forwards": FORWARD.format(80, "tcp", 8081, "10.42.1.7")},
+    {"forwards": FORWARD.format(22, "tcp", 2222, "192.168.1.5") + FORWARD.format("8000-8100", "tcp", "", "10.42.1.7")},
+    {"forwards": FORWARD.format(80, "tcp", "8000-8100", "10.43.0.9")},
+    {"forwards": FORWARD.format(443, "tcp", "", "10.42.1.8")},
+    {"forwards": FORWARD.format(80, "tcp", 8080, "127.0.0.1")},
+    {"forwards": FORWARD.format(80, "tcp", 8080, "192.168.0.7")},
+    {"forwards": FORWARD.format(80, "tcp", 8446, "100.103.44.48"), "own": "100.103.44.48"},
+    {"rich": RULE + 'forward-port port="80" protocol="tcp" to-port="8080" to-addr="10.42.1.7"'},
+    {"rich": RULE + 'forward-port port="8000-8100" protocol="tcp" to-addr="10.42.1.7"'},
+])
+def test_forward_to_stalwart_fails(audit, zone):
     r = audit("--only", "host", **zone)
     assert r.returncode == 1, r.stdout + r.stderr
+    assert "can reach Stalwart" in r.stdout
+
+
+@pytest.mark.parametrize("zone", [
+    {"forwards": FORWARD.format(80, "tcp", 8080, "192.168.1.5")},
+    {"rich": RULE + 'forward-port port="80" protocol="tcp" to-port="8080" to-addr="192.168.1.5"'},
+])
+def test_forward_to_another_host_is_a_note(audit, zone):
+    r = audit("--only", "host", listen=LISTENING, **zone)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "NOTE" in r.stdout and "another host" in r.stdout
+
+
+@pytest.mark.parametrize("zone", [
+    {"ports": "http-alt/tcp"},
+    {"forwards": "port=80"},
+    {"forwards": FORWARD.format(80, "tcp", "http-alt", "10.42.1.7")},
+    {"rich": RULE + 'port port="http-alt" protocol="tcp" accept'},
+    {"rich": RULE + 'gadget name="x" accept'},
+    {"rich": "\n\tgarbage accept"},
+])
+def test_rule_that_cannot_be_read_is_not_a_pass(audit, zone):
+    r = audit("--only", "host", listen=LISTENING, **zone)
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert "cannot check" in r.stderr
+
+
+def test_default_zone_is_checked(audit):
+    # An interface that no zone names is in the default zone.
+    r = audit("--only", "host", default="internal", internal="8080/tcp", listen=LISTENING)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "cni0" not in r.stdout
+
+
+@pytest.mark.parametrize("sources,code", [
+    ("10.42.0.0/16 100.64.0.0/10", 0), ("10.42.0.0/16 192.168.0.0/24", 1), ("10.0.0.0/8", 1), ("ipset:x", 1)])
+def test_source_zone_is_outside_only_with_outside_sources(audit, sources, code):
+    r = audit("--only", "host", pods="", sources=sources, internal="8080/tcp", listen=LISTENING)
+    assert r.returncode == code, r.stdout + r.stderr
 
 
 def test_pod_zone_rules_are_not_outside_exposure(audit):
@@ -185,3 +321,15 @@ def test_pod_bridge_in_uplink_zone_fails(audit):
 
 def test_no_uplink_zone_cannot_check(audit):
     assert audit("--only", "host", uplinks="tailscale0").returncode == 3
+
+
+@pytest.mark.parametrize("ip,internal", [
+    ("10.42.0.1", True), ("100.64.0.1", True), ("100.103.44.48", True), ("100.127.255.254", True),
+    ("fd7a:115c:a1e0::1", True), ("100.20.0.1", False), ("100.63.0.1", False), ("100.128.0.1", False),
+    ("10.43.0.1", False), ("110.42.0.1", False), ("203.0.113.9", False), ("2001:db8::1", False),
+])
+def test_alert_priority_pattern_matches_only_internal_addresses(ip, internal):
+    record = (REPO / "docs/src/servers/stalwart-client-ip.md").read_text()
+    webhook = next(block for block in re.findall(r"```json\n(.*?)```", record, re.S) if "X-Priority" in block)
+    priority = json.loads(webhook)["httpHeaders"]["X-Priority"]
+    assert bool(re.search(re.search(r'regexMatch "([^"]+)"', priority)[1], ip)) == internal

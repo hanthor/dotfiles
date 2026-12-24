@@ -1,8 +1,8 @@
 # Stalwart client IPs and auto-ban
 
 Decision record for [#511](https://github.com/hanthor/dotfiles/issues/511), written
-2026-12-24. **Nothing here is applied yet**: the steps are in
-[Rollout](#rollout). Statements about Stalwart are from its v1.3.1 source and
+2026-12-24. **Nothing here is applied yet**, so #511 stays open until the steps in
+[Rollout](#rollout) are done. Statements about Stalwart are from its v1.3.1 source and
 [auto-ban documentation](https://stalw.art/docs/server/auto-ban/).
 
 Stalwart is the identity provider at `https://id.reilly.asia`. It runs on bihar in
@@ -36,8 +36,13 @@ What is wrong with this:
 ## Decision 1: check exposure with a script
 
 [`scripts/stalwart-exposure-audit.sh`](https://github.com/hanthor/dotfiles/blob/master/scripts/stalwart-exposure-audit.sh)
-is read-only. It looks for NodePorts and other published objects in `identity`, open
-firewalld ports with a listener behind them, and Tailscale Funnel.
+is read-only. It looks for:
+
+- NodePorts, host ports and other published objects in `identity`, and also in
+  `home-proxy`, because its Caddy forwards to listener 8080.
+- Firewalld zones that open 8080 or 8081 to a listener, or forward a port to
+  Stalwart. It reads ports, services, protocols, source ports and rich rules.
+- Tailscale Funnel.
 
 ```bash
 # on bihar
@@ -48,7 +53,9 @@ scripts/stalwart-exposure-audit.sh --only cluster --context karnataka-k3s
 nc -zvw3 <bihar LAN IP> 8080; nc -zvw3 <bihar LAN IP> 8081
 ```
 
-Exit status 0 is a pass, 1 is an exposure, and 3 means that it could not check.
+Exit status 0 is a pass, 1 is an exposure, and 3 means that it could not check. Read
+each `NOTE` line also: it shows an open port with no listener, or a forward to another
+host.
 Do not use firewalld alone as proof: kube-proxy handles a NodePort before the
 firewalld input rules.
 
@@ -135,7 +142,7 @@ Stalwart's own `Alert` object needs an Enterprise license, so use a `WebHook`.
 |---|---|
 | Trigger | `security.scan-ban`, `security.authentication-ban`, `security.abuse-ban`, `security.loiter-ban` |
 | Threshold | One event. The default limits (for example 100 failed sign-ins per day) are already the threshold. |
-| Priority | 5 (urgent) if the address is internal: `10.42.`, `100.` or `fd7a:115c:a1e0:`. Otherwise 2 (low), because public scanners are banned routinely. |
+| Priority | 5 (urgent) if the address is internal: `10.42.0.0/16`, or the tailnet ranges `100.64.0.0/10` and `fd7a:115c:a1e0::/48`. Otherwise 2 (low), because public scanners are banned routinely. |
 | Destination | The fleet's ntfy topic: Bitwarden item `ntfy-topic`, as for [`notify-failure`](../roles/systemd.md) |
 | Delay | Seconds: `throttle` is 1 s. |
 
@@ -159,7 +166,7 @@ no relay is necessary:
     "X-Template": "yes",
     "X-Title": "Stalwart auto-ban",
     "X-Message": "{{range .events}}{{.type}} {{end}}- see BlockedIp in Stalwart",
-    "X-Priority": "{{$p := 2}}{{range .events}}{{$ip := toString .data.remoteIp}}{{if or (hasPrefix \"10.42.\" $ip) (hasPrefix \"100.\" $ip) (hasPrefix \"fd7a:115c:a1e0:\" $ip)}}{{$p = 5}}{{end}}{{end}}{{$p}}"
+    "X-Priority": "{{$p := 2}}{{range .events}}{{$ip := toString .data.remoteIp}}{{if regexMatch \"^(10[.]42[.]|100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])[.]|fd7a:115c:a1e0:)\" $ip}}{{$p = 5}}{{end}}{{end}}{{$p}}"
   }
 }
 ```
@@ -179,7 +186,8 @@ again.**
 
 1. Run the audit (decision 1).
 2. Create the webhook, then test it. Post a sample event to the topic with the same
-   headers, once with `10.42.0.1` and once with `203.0.113.9`, and compare the priority.
+   headers for each address. `10.42.0.1` and `100.103.44.48` must give priority 5.
+   `203.0.113.9` and `100.20.0.1` (public, although it starts with `100.`) must give 2.
 3. Change `home-proxy` and the 8445 fallback. Sign in through
    `id.home.reilly.asia`, and make sure that Stalwart logs the `100.x` address of your
    device on listener `http-proxy`.
