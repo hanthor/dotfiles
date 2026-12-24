@@ -88,6 +88,63 @@ just server-images          # Builds all three variants to localhost/home-k8s-*:
 just server-installer bihar ghcr.io/hanthor/home-k8s-bihar:testing artifacts/bihar.iso
 ```
 
+### Tacklebox installer media (prototype)
+
+[Tacklebox](https://github.com/tuna-os/tacklebox) is meant to replace the
+custom media scripts ([issue #318](https://github.com/hanthor/dotfiles/issues/318)).
+**No Tacklebox ISO has booted or installed anything yet.** The released ISOs
+still come from `just server-installer`; use Tacklebox media only in a
+disposable VM.
+
+```bash
+just server-images                                  # the payloads, in your rootless store
+just server-tacklebox-installer --dry-run all       # list the choices and the recipe
+just server-tacklebox-installer bihar artifacts/tacklebox/bihar-installer.iso
+just server-tacklebox-installer all artifacts/tacklebox/home-k8s.iso
+```
+
+The dry run needs no root. It exports each image as an OCI layout, checks every
+blob, refuses a payload of another profile or architecture, and lists the
+tracking reference and manifest digest of `starter`, `bihar` and `karnataka`.
+`--payloads DIR` uses the layouts `DIR/<profile>` instead of exporting them. A
+build copies them first, following symlinks, and verifies and embeds that copy.
+
+**What is on the media.** Each profile has its own live root, made from its node
+image, with the pinned Fisherman backend and `bootc-installer-tui`. It also
+embeds that same image unmodified at `/usr/share/home-k8s/payload`, bound by
+digest in `/etc/bootc-installer/media-input.json`. The installer steps are the
+ones [below](#from-installer-iso). The payload does not use Tacklebox's
+`offline_payloads`: the pinned Fisherman binds only an OCI layout to a digest,
+not an image store. The build adds no desktop or Flatpaks and turns off the
+desktop session Tacklebox sets up. The node images still contain Utah's
+GNOME packages, with GDM masked.
+
+**Multi-boot.** `all` makes one ISO with a boot menu entry per profile. The
+installed images stay separate; the ISO stores files they share once. The menu
+starts `starter` after five seconds, which installs nothing by itself. Use the
+ISO for a USB stick too: Tacklebox's writable-disk mode ignores the live
+customization, so it would carry no installer.
+
+**Build requirements.**
+
+- Linux x86_64 with `podman`, `skopeo`, `go`, `git`, `python3` 3.11 or later, and `sudo`.
+- A clean Fisherman checkout in `FISHERMAN_SRC` at the revision pinned in
+  `server-images/build-tacklebox-installer.sh`.
+- Root. The digest-pinned Tacklebox container runs `--privileged` with the
+  host's `/dev` and root's container storage, so use a build host you trust it
+  with. No physical disk is a build target.
+- Free space in `/var/tmp` and `/var/lib/containers` for several copies of each
+  image. Tacklebox leaves its live images in root's storage: list them with
+  `sudo podman images localhost/tbox-live-custom` and remove them there.
+
+**Boot requirements.** UEFI only, with Secure Boot disabled: Tacklebox writes an
+unsigned systemd-boot chain. Live media runs with SELinux permissive, as the
+current ISOs do; the payload keeps enforcing mode.
+
+Each ISO gets a `.provenance.json` file with its SHA-256, the source pins and the
+payload digests. Still to do: VM installation and cluster acceptance, noVNC
+acceptance, the 2 GiB release asset limit, then removal of the old scripts.
+
 ### Container Registry
 
 - **Tracking tags (mutable):** `ghcr.io/hanthor/home-k8s-{bihar,karnataka,starter}:testing`
