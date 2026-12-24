@@ -19,7 +19,8 @@ is archived.
 1. **k3s agent.** Since 2026-12-19 this host runs `k3s-agent.service`, not its own
    k3s server. It has the taint `tuna-os/slow-link=true:NoSchedule`: a pod runs here
    only if it tolerates it. See [Home k3s cluster](home-k3s.md).
-2. **Services** (2026-12-22): the Life Hub (`life`), `identity`, `home-proxy`, the
+2. **Services** (2026-12-22): the Life Hub (`life`), `identity` (Stalwart, see
+   [Upgrade Stalwart](stalwart-upgrade.md)), `home-proxy`, the
    image cache (`registry-cache`) and the build cache (`build-cache`). `identity` is
    Stalwart; the runbook to lock down its administrator, not applied yet, is
    [Stalwart administrator hardening](stalwart-admin-hardening.md).
