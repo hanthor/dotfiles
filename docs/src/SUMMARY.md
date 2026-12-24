@@ -34,6 +34,7 @@
   - [Karnataka](servers/karnataka.md)
   - [Home k3s cluster](servers/home-k3s.md)
   - [Stalwart: open client registration](servers/stalwart-dcr.md)
+  - [Stalwart: calendars and contacts](servers/stalwart-dav.md)
   - [Identity break-glass](servers/identity-break-glass.md)
   - [Hives hosting & failover (off)](servers/hives.md)
   - [Spindle VPS (matrix.reilly.asia)](servers/spindle-vps/README.md)
