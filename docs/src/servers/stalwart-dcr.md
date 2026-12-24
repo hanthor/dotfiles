@@ -35,7 +35,7 @@ that token could use the admin API. The device page has no redirect host to show
 | Agents using the life hub's MCP server | No | They register with Frappe, not with Stalwart |
 | tuna-auth, one client per machine | No | Its broker reads a fixed `client_id` from its configuration. Its registration request is not wired in, and v1.3.1 refuses it anyway (no `redirect_uris`: 400). |
 | GOA OAuth mail provider | By design, yes; [not built yet](https://github.com/tuna-os/tuna-desktop/blob/main/docs/design/accounts-sso.md) | One shared public client, `tuna-accounts`. The provider needs a way to be given a client ID. |
-| `stalwart-cli` | Only for its default sign-in, with no user, token or client ID given. It registers a client named "Stalwart CLI". | `STALWART_USER` and the password, as [below](#apply) |
+| `stalwart-cli` | Only for its default sign-in, with no user, token or client ID given. It registers a client named "Stalwart CLI". | `STALWART_USER` and the password, as [below](#apply), or an API key once the administrator has TOTP |
 
 So no service in use today should break, but **`stalwart-cli` commands without a user stop working**: they
 end with `client registration refused: HTTP 403`. The interactive console (`stalwart-cli` with no arguments,
@@ -67,25 +67,30 @@ Stalwart servers are not affected.
 ## Apply
 
 Needs [`stalwart-cli`](https://github.com/stalwartlabs/cli) (tested with v2.0.2), a tailnet machine, and the
-Bitwarden item `id.reilly.asia (Stalwart admin)`. The CLI asks for the password.
+Bitwarden item `id.reilly.asia (Stalwart admin)`. The CLI asks for the password. It also needs `jq`.
+
+**After step 1 of the [administrator hardening](stalwart-admin-hardening.md)** the password alone no longer
+works in the CLI, because TOTP is on. For every command on this page, run `unset STALWART_USER` and use the
+[temporary API key](stalwart-admin-hardening.md#temporary-api-key).
+
+Do check 14 of the [token policy](stalwart-token-policy.md#revocation-of-a-live-token) before this block:
+it needs the CLI's browser sign-in, which the block stops.
 
 ```bash
 export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
 export STALWART_USER=<admin user name>
 
-# 1. Look first. The commands below assume: "Allowed endpoints" is a plain 200, and
-#    "Client ID Metadata Documents" is Disabled.
+# 1. Look first. "Client ID Metadata Documents" should be Disabled.
 stalwart-cli get Http
 stalwart-cli get OidcProvider
 
-# 2. Refuse registration on every listener.
-cat > /tmp/dcr-block.json <<'JSON'
-{"allowedEndpoints": {
-  "match": {"0": {
-    "if": "starts_with(path, '/auth/register')",
-    "then": "403"}},
-  "else": "200"}}
-JSON
+# 2. Refuse registration on every listener. This adds the rule to those already there.
+RULE="starts_with(path, '/auth/register')"
+stalwart-cli get Http --fields allowedEndpoints --json |
+  jq --arg rule "$RULE" '.allowedEndpoints
+    | .match |= with_entries(select(.value.if != $rule))
+    | .match += {(([.match | keys[] | tonumber] | max // -1) + 1 | tostring): {if: $rule, then: "403"}}
+    | {allowedEndpoints: .}' | tee /tmp/dcr-block.json
 stalwart-cli update Http --file /tmp/dcr-block.json
 
 # 3. Only if step 1 did not show Disabled.
@@ -95,7 +100,10 @@ stalwart-cli update OidcProvider --json '{"clientMetadataDocuments":"disabled"}'
 stalwart-cli create Action --json '{"@type":"ReloadSettings"}'
 ```
 
-- If "Allowed endpoints" already has rules, add this one to them; the update replaces the whole value.
+- The update replaces the whole "Allowed endpoints" value, so look at what step 2 prints: it must still hold
+  the rules that were there, such as the one from the
+  [administrator hardening](stalwart-admin-hardening.md#4-close-the-admin-paths-on-the-public-listener-operator).
+  The first rule that matches wins, so no rule before this one may allow `/auth/register`.
 - Keep `starts_with`. `/auth/register/` and `/auth/register/x` also register a client, so an exact match
   can be bypassed.
 - The rule does not apply to loopback clients (Stalwart's lockout protection), so do not test it through
@@ -117,12 +125,20 @@ for u in https://id.reilly.asia https://bihar.manatee-basking.ts.net:8445; do
 done
 ```
 
-Then sign in to Frappe once, and to Stalwart's `/admin` page.
+Then sign in to Frappe once, and to Stalwart's `/admin` page on the tailnet URL. That page needs
+[step 0 of the administrator hardening](stalwart-admin-hardening.md#0-prepare-operator).
 
 ## Undo
 
+This removes only the registration rule. Do not reset the whole value: that also removes the
+administrator hardening's rule.
+
 ```bash
-stalwart-cli update Http --json '{"allowedEndpoints":{"match":{},"else":"200"}}'
+RULE="starts_with(path, '/auth/register')"
+stalwart-cli get Http --fields allowedEndpoints --json |
+  jq --arg rule "$RULE" '{allowedEndpoints: (.allowedEndpoints
+    | .match |= with_entries(select(.value.if != $rule)))}' | tee /tmp/dcr-block.json
+stalwart-cli update Http --file /tmp/dcr-block.json
 stalwart-cli create Action --json '{"@type":"ReloadSettings"}'
 ```
 

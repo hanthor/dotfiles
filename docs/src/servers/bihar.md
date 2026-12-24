@@ -20,7 +20,10 @@ is archived.
    k3s server. It has the taint `tuna-os/slow-link=true:NoSchedule`: a pod runs here
    only if it tolerates it. See [Home k3s cluster](home-k3s.md).
 2. **Services** (2026-12-22): the Life Hub (`life`), `identity`, `home-proxy`, the
-   image cache (`registry-cache`) and the build cache (`build-cache`).
+   image cache (`registry-cache`) and the build cache (`build-cache`). `identity` is
+   Stalwart; the runbook to lock down its administrator, not applied yet, is
+   [Stalwart administrator hardening](stalwart-admin-hardening.md).
+   Which service signs in how: [Single sign-on](bihar-sso.md).
 3. **Builds:** most Konflux builds for utah-packages, and pull-request checks.
 4. **ERPNext** under rootful podman compose (`erpnext-*`), and `systemd-caddy`.
 
