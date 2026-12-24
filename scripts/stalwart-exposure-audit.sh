@@ -131,6 +131,14 @@ in_tailnet() {
 # Is it completely inside the k3s pod (10.42) or Service (10.43) range?
 in_cluster() { [[ $1 =~ ^10\.4[23]\.[0-9.]+(/(1[6-9]|2[0-9]|3[0-2]))?$ ]]; }
 
+# Does this source contain, or is it in, the k3s pod range 10.42.0.0/16?
+holds_pods() {
+  local shift=0
+  [[ $1 =~ ^10\.([0-9]+)\.[0-9.]+(/([0-9]+))?$ ]] || return 1
+  if [ "${BASH_REMATCH[3]:-32}" -lt 16 ]; then shift=$((16 - BASH_REMATCH[3])); fi
+  [ $((BASH_REMATCH[1] >> shift)) -eq $((42 >> shift)) ]
+}
+
 # The next functions read one zone for check_zone. They add the TCP ports that
 # the zone opens to its variable "ports", and use its "where" in messages.
 add_port() {
@@ -247,14 +255,21 @@ check_zone() {
   while IFS=$'\t' read -r z key value; do
     [ "$z" = "$zone" ] || continue
     case "$key" in
-      target) [ "$value" != ACCEPT ] || ports+=' 1-65535' ;;
+      target)
+        if [ "$value" = ACCEPT ]; then
+          ports+=' 1-65535'
+          # firewalld applies this target to forwarded packets also.
+          ! is_uplink_zone "$zone" || fail "$where has target ACCEPT, so it also forwards the LAN to the pods"
+        fi ;;
       ports) add_ports "$value" ;;
       protocols) add_protocols "$value" ;;
       source-ports) add_source_ports "$value" ;;
-      interfaces)
-        if [[ " $value " == *' cni0 '* && $'\n'$uplinks$'\n' == *$'\n'$zone$'\n'* ]]; then
-          fail "$where: the pod bridge cni0 shares a zone with an uplink"
-        fi ;;
+      sources)
+        for item in $value; do
+          if is_uplink_zone "$zone" && holds_pods "$item"; then
+            fail "$where: the pod range (source $item) shares a zone with an uplink"
+          fi
+        done ;;
       services) for item in $value; do add_service "$item"; done ;;
       forward-ports)
         for item in $value; do
@@ -277,23 +292,46 @@ check_zone() {
   done
 }
 
+# Is this interface something other than loopback, the pod network or Tailscale?
+is_uplink() { case "$1" in lo|cni0|flannel*|tailscale0) return 1 ;; esac; }
+
+is_uplink_zone() { [[ $'\n'$uplinks$'\n' == *$'\n'$1$'\n'* ]]; }
+
+# zone_of INTERFACE: print the zone that names it. Zones can name "wlp+".
+zone_of() {
+  local zone key value item
+  while IFS=$'\t' read -r zone key value; do
+    [ "$key" = interfaces ] || continue
+    for item in $value; do
+      if [ "$item" = "$1" ] || [[ $item == *+ && $1 == "${item%+}"* ]]; then echo "$zone"; return 0; fi
+    done
+  done <<<"$zones"
+}
+
 # Zones that hold an interface or a source outside the tailnet and the cluster.
 uplink_zones() {
   local zone key value item
   while IFS=$'\t' read -r zone key value; do
     case "$key" in
       interfaces)
-        for item in $value; do
-          case "$item" in lo|cni0|flannel*|tailscale0) ;; *) echo "$zone" ;; esac
-        done ;;
+        for item in $value; do ! is_uplink "$item" || echo "$zone"; done ;;
       sources)
         for item in $value; do in_tailnet "$item" || in_cluster "$item" || echo "$zone"; done ;;
     esac
   done <<<"$zones" | sort -u
 }
 
+# The pod bridge must not share a zone with an uplink. An interface that no zone
+# names is in the default zone.
+check_pod_bridge() {
+  local zone note=''
+  zone=$(zone_of cni0)
+  if [ -z "$zone" ]; then zone=$default; note=' (no zone names cni0, so it is in the default zone)'; fi
+  ! is_uplink_zone "$zone" || fail "$1 zone $zone: the pod bridge cni0 shares a zone with an uplink$note"
+}
+
 check_host() {
-  local sockets zones default uplinks outside scope zone funnel
+  local sockets zones default interfaces interface uplinks outside scope zone funnel
   local -a scope_args
   if need tailscale 'Tailscale Funnel' && need jq 'Tailscale Funnel'; then
     if funnel=$(tailscale serve status --json 2>&1) &&
@@ -304,15 +342,21 @@ check_host() {
     fi
   fi
 
-  need firewall-cmd firewalld && need ss 'listening sockets' || return 0
+  need firewall-cmd firewalld && need ss 'listening sockets' && need ip 'network interfaces' || return 0
   sockets=$(ss -Hltn 2>&1) || { cannot "listening sockets: $sockets"; return 0; }
   zones=$(firewall-cmd --state 2>&1) || { cannot "firewalld (run as root on bihar): $zones"; return 0; }
   zones=$(firewall-cmd --list-all-zones 2>&1) || { cannot "firewalld (run as root on bihar): $zones"; return 0; }
   zones=$(flatten_zones <<<"$zones")
-  uplinks=$(uplink_zones)
-  [ -n "$uplinks" ] || { cannot 'firewalld: no zone holds an uplink interface'; return 0; }
-  # An interface that no zone names is in the default zone.
   default=$(firewall-cmd --get-default-zone 2>&1) || { cannot "the default firewalld zone: $default"; return 0; }
+  interfaces=$(ip -o addr show scope global 2>&1) || { cannot "network interfaces: $interfaces"; return 0; }
+  uplinks=$(uplink_zones)
+  # An uplink that no zone names is in the default zone. Only the runtime zones
+  # show this: NetworkManager's uplinks are normally not in the permanent ones.
+  while read -r _ interface _; do
+    if [ -n "$interface" ] && is_uplink "$interface" && [ -z "$(zone_of "$interface")" ]; then uplinks+=$'\n'$default; fi
+  done <<<"$interfaces"
+  uplinks=$(sed '/^$/d' <<<"$uplinks" | sort -u)
+  [ -n "$uplinks" ] || { cannot 'firewalld: no uplink interface found'; return 0; }
   for scope in runtime permanent; do
     scope_args=()
     if [ "$scope" = permanent ]; then
@@ -323,6 +367,7 @@ check_host() {
       uplinks=$(printf '%s\n' "$uplinks" "$(uplink_zones)" | sed '/^$/d' | sort -u)
     fi
     outside=$(printf '%s\n' "$uplinks" "$default" | sort -u)
+    check_pod_bridge "$scope"
     for zone in $outside; do check_zone "$scope" "$zone"; done
   done
   echo "ok    host: read firewalld zones: ${outside//$'\n'/ }"

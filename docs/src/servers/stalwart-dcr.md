@@ -112,8 +112,10 @@ stalwart-cli create Action --json '{"@type":"ReloadSettings"}'
 ## Check
 
 Run it from a tailnet machine. For each address, expect `403` three times, then `200`. Before the change,
-the first three give `201`. The first address is the public listener, the second is the one that the tailnet
-and the pods use.
+the first three give `201`. The first address is the public path, on listener `http-proxy`. The second is the
+tailnet path. It leads to listener `http`, which the pods can also reach, until the
+[client-IP rollout](stalwart-client-ip.md#rollout). After that, it leads to `http-proxy` too, and no pod except
+`home-proxy` may connect to Stalwart directly: the [pod check](#close-the-loopback-gap) tests that.
 
 ```bash
 for u in https://id.reilly.asia https://bihar.manatee-basking.ts.net:8445; do
@@ -240,7 +242,7 @@ public check shows.
 Any HTTP code from these three ports means that a path is open; `201` means that it also registers clients.
 Do not replace the encryption key until every result is as expected.
 
-To undo these steps, follow the [rollback](stalwart-client-ip.md#rollout) of that page for the policy, and
+To undo these steps, follow the [rollback](stalwart-client-ip.md#rollback) of that page for the policy, and
 restore the old access rule.
 
 ## Pre-registered clients, when they are needed

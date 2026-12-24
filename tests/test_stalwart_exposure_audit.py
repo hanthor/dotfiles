@@ -10,8 +10,9 @@ from conftest import REPO, write_stub
 SCRIPT = REPO / "scripts" / "stalwart-exposure-audit.sh"
 
 ZONES = """public (default, active)
-  target: default
+  target: {target}
   interfaces: {uplinks}
+  sources: {lan_sources}
   services: ssh
   ports: {ports}
   protocols: {protocols}
@@ -26,6 +27,11 @@ internal (active)
   sources: {sources}
   services: ssh
   ports: {internal}
+  forward: yes
+
+pods (active)
+  target: default
+  interfaces: {bridge}
   forward: yes
 """
 
@@ -46,10 +52,13 @@ def audit(stub_env, tmp_path):
     bindir, env = stub_env
 
     def run(*args, items=None, proxy=None, listen="", serve=None, services_ports="22/tcp",
-            services=None, default="public", own="192.168.0.7", **zone):
+            services=None, default="public", own="192.168.0.7",
+            links="wlp3s0 cni0 flannel.1 tailscale0", permanent=None, **zone):
         fields = {"ports": "", "forwards": "", "rich": "", "internal": "", "protocols": "",
-                  "source_ports": "", "sources": "", "uplinks": "tailscale0 wlp3s0", "pods": "cni0", **zone}
+                  "source_ports": "", "sources": "", "uplinks": "tailscale0 wlp3s0", "pods": "cni0", "bridge": "",
+                  "target": "default", "lan_sources": "", **zone}
         (tmp_path / "zones").write_text(ZONES.format(**fields))
+        (tmp_path / "permanent").write_text(ZONES.format(**{**fields, **(permanent or {})}))
         (tmp_path / "items").write_text(json.dumps({"items": [service(), pod()] if items is None else items}))
         (tmp_path / "proxy").write_text(json.dumps({"items": [pod()] if proxy is None else proxy}))
         (tmp_path / "ss").write_text(listen)
@@ -57,13 +66,20 @@ def audit(stub_env, tmp_path):
         log = tmp_path / "calls"
         write_stub(bindir, "kubectl", f'echo "kubectl $*" >>"{log}"; '
                    f'case "$*" in *"-n home-proxy "*) cat "{tmp_path}/proxy" ;; *) cat "{tmp_path}/items" ;; esac\n')
-        write_stub(bindir, "ip", f'[ "$*" != "-o addr show to {own}" ] || echo "2: wlp3s0 inet {own}/24"\n')
+        addresses = "".join(f"2: {link}    inet 192.0.2.1/24 scope global {link}\n" for link in links.split())
+        (tmp_path / "addresses").write_text(addresses)
+        write_stub(bindir, "ip", f'''case "$*" in
+  "-o addr show to {own}") echo "2: wlp3s0 inet {own}/24" ;;
+  "-o addr show scope global") cat "{tmp_path}/addresses" ;;
+esac
+''')
         write_stub(bindir, "ss", f'cat "{tmp_path}/ss"\n')
         write_stub(bindir, "tailscale", f'echo "tailscale $*" >>"{log}"; cat "{tmp_path}/serve"\n')
         named = "".join(f"  *--info-service={name}) printf 'x\\n{info}\\n' ;;\n" for name, info in (services or {}).items())
         write_stub(bindir, "firewall-cmd", f'''echo "firewall-cmd $*" >>"{log}"
 case "$*" in
   --state) echo running ;;
+  --permanent*--list-all-zones) cat "{tmp_path}/permanent" ;;
   *--list-all-zones) cat "{tmp_path}/zones" ;;
   --get-default-zone) echo {default} ;;
 {named}  *--info-service=*) printf 'x\\n  ports: {services_ports}\\n' ;;
@@ -336,7 +352,7 @@ def test_default_zone_is_checked(audit):
 @pytest.mark.parametrize("sources,code", [
     ("10.42.0.0/16 100.64.0.0/10", 0), ("10.42.0.0/16 192.168.0.0/24", 1), ("10.0.0.0/8", 1), ("ipset:x", 1)])
 def test_source_zone_is_outside_only_with_outside_sources(audit, sources, code):
-    r = audit("--only", "host", pods="", sources=sources, internal="8080/tcp", listen=LISTENING)
+    r = audit("--only", "host", pods="", bridge="cni0", sources=sources, internal="8080/tcp", listen=LISTENING)
     assert r.returncode == code, r.stdout + r.stderr
 
 
@@ -357,8 +373,70 @@ def test_pod_bridge_in_uplink_zone_fails(audit):
     assert "cni0" in r.stdout
 
 
-def test_no_uplink_zone_cannot_check(audit):
-    assert audit("--only", "host", uplinks="tailscale0").returncode == 3
+@pytest.mark.parametrize("zone,scopes", [
+    # cni0 in no zone, and the default zone holds the uplink by name.
+    ({"pods": ""}, ["runtime", "permanent"]),
+    # cni0 named in the default zone, and the uplink in no zone.
+    ({"pods": "", "uplinks": "tailscale0 cni0"}, ["runtime", "permanent"]),
+    ({"default": "internal", "uplinks": "tailscale0"}, ["runtime", "permanent"]),
+    # Neither is in a zone.
+    ({"pods": "", "uplinks": "tailscale0"}, ["runtime", "permanent"]),
+    # Only one of the two configurations lost the cni0 rule.
+    ({"permanent": {"pods": ""}}, ["permanent"]),
+    ({"pods": "", "permanent": {"pods": "cni0"}}, ["runtime"]),
+    # Interface names with a wildcard.
+    ({"pods": "", "uplinks": "cni+ wlp3s0"}, ["runtime", "permanent"]),
+    # A second uplink that no zone names.
+    ({"default": "internal", "links": "wlp3s0 enp0s31f6 cni0"}, ["runtime", "permanent"]),
+])
+def test_pod_bridge_in_the_effective_zone_of_an_uplink_fails(audit, zone, scopes):
+    r = audit("--only", "host", **zone)
+    assert r.returncode == 1, r.stdout + r.stderr
+    shared = re.findall(r"^FAIL  (\w+) zone \w+: the pod bridge cni0 shares", r.stdout, re.M)
+    assert shared == scopes
+
+
+@pytest.mark.parametrize("zone", [
+    {"pods": "", "bridge": "cni0"},
+    {"pods": "", "default": "internal"},  # the default zone holds only cni0
+    {"uplinks": "tailscale0"},  # the uplink is in the default zone, cni0 is not
+    {"uplinks": "wlp+", "default": "internal"},
+    # NetworkManager names its uplink in the runtime configuration only.
+    {"default": "internal", "permanent": {"uplinks": ""}},
+])
+def test_pod_bridge_in_a_zone_without_uplink_passes(audit, zone):
+    r = audit("--only", "host", **zone)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("sources,code", [
+    ("10.42.0.0/16", 1), ("10.42.1.0/24", 1), ("10.0.0.0/8", 1), ("10.40.0.0/14", 1),
+    ("10.43.0.0/16", 0), ("10.44.0.0/14", 0), ("100.64.0.0/10", 0), ("192.168.0.0/24", 0)])
+def test_pod_range_as_a_source_of_the_uplink_zone(audit, sources, code):
+    r = audit("--only", "host", lan_sources=sources)
+    assert r.returncode == code, r.stdout + r.stderr
+    assert ("the pod range" in r.stdout) == bool(code)
+
+
+def test_uplink_zone_that_accepts_everything_fails_without_a_listener(audit):
+    # firewalld applies the target to forwarded packets too, so the LAN reaches the pods.
+    r = audit("--only", "host", target="ACCEPT")
+    assert r.returncode == 1 and "forwards the LAN to the pods" in r.stdout, r.stdout + r.stderr
+    # The same target on a zone without an uplink forwards nothing from the LAN.
+    r = audit("--only", "host", target="ACCEPT", uplinks="tailscale0", bridge="wlp3s0")
+    assert "forwards the LAN to the pods" not in r.stdout, r.stdout + r.stderr
+
+
+def test_no_uplink_cannot_check(audit):
+    r = audit("--only", "host", uplinks="tailscale0", links="tailscale0 cni0")
+    assert r.returncode == 3 and "no uplink" in r.stderr, r.stdout + r.stderr
+
+
+def test_unreadable_interfaces_cannot_check(audit):
+    audit()
+    write_stub(audit.bindir, "ip", "echo 'no netlink' >&2; exit 1\n")
+    r = invoke(audit.env, "--only", "host")
+    assert r.returncode == 3 and "no netlink" in r.stderr, r.stdout + r.stderr
 
 
 @pytest.mark.parametrize("ip,internal", [
@@ -386,3 +464,20 @@ def test_one_network_policy_lets_only_home_proxy_reach_the_proxy_listener():
     assert rule["ports"] == [{"port": 8081}]
     assert rule["from"] == [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "home-proxy"}},
                              "podSelector": {"matchLabels": {"app": "home-proxy"}}}]
+
+
+def test_administrator_locks_allow_the_tailnet_after_the_rollout():
+    # The rollout moves the tailnet path to http-proxy, with the device's own address. A lock
+    # without these ranges then locks the administrator out.
+    page = (REPO / "docs/src/servers/stalwart-admin-hardening.md").read_text()
+    ranges = {"100.64.0.0/10", "fd7a:115c:a1e0::/48"}
+    values = [json.loads(value) for value in re.findall(r'allowedIps": (\{[^}]+\})', page)]
+    assert len(values) == 2  # the password, and an API key that stays
+    for value in values:
+        assert ranges | {"10.42.0.0/16", "127.0.0.1", "::1"} == set(value)
+    [rule] = re.findall(r'^    "1": \{"if": "(.*)", "then": "403"\}$', page, re.M)
+    assert rule.startswith("listener == 'http-proxy' && !(")
+    assert set(re.findall(r"is_ip_in_cidr\(remote_ip, '([^']+)'\)", rule)) == ranges
+    # The commands must build the rule that the page shows.
+    tailnet, paths, build = (re.search(rf'^{name}="(.*)"$', page, re.M)[1] for name in ("TAILNET", "PATHS", "RULE"))
+    assert build.replace("$TAILNET", tailnet).replace("$PATHS", paths) == rule

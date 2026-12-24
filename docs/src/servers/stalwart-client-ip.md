@@ -45,6 +45,9 @@ is read-only. It looks for:
   to Stalwart. `tailscale serve` passes 8445 to 8080 and 8446 to 8081, so an open 8446
   lets the LAN send a false PROXY header. The script reads ports, services, protocols,
   source ports and rich rules.
+- A firewalld zone that the pod network shares with an uplink, or an uplink zone with
+  target `ACCEPT`. Both can forward LAN traffic directly to the pods. An interface that no
+  zone names counts as in the default zone, in the runtime and in the permanent settings.
 - Tailscale Funnel.
 
 ```bash
@@ -206,6 +209,9 @@ node. Follow [the tailnet access rule](stalwart-dcr.md#close-the-loopback-gap), 
   which runs the pull-request builds, reach the tailnet through their node.
 - Pods on bihar never enter the tailnet when they connect to bihar's own address. Only
   bihar's firewall stops them.
+- Port 8445 also leads to `http-proxy` after the rollout, but `tailscale serve` writes the header
+  there, so a client cannot send a false one. Pods on karnataka can still use it as an ordinary
+  client, with karnataka's address. Leave karnataka out of 8445 too, unless you sign in from it.
 
 ## Decision 3: alert on each ban
 
@@ -265,14 +271,19 @@ again.**
 2. Create the webhook, then test it. Post a sample event to the topic with the same
    headers for each address. `10.42.0.1` and `100.103.44.48` must give priority 5.
    `203.0.113.9` and `100.20.0.1` (public, although it starts with `100.`) must give 2.
-3. In **one change**, move `home-proxy` to 8081, apply the
+3. First do [Before step 3](#before-step-3-keep-the-administrator-in), or this step can lock
+   the administrator out. In **one change**, move `home-proxy` to 8081, apply the
    [NetworkPolicy](#who-can-connect), and remove `stalwart-no-pods-on-proxy-port` if it is
-   there. `id.home.reilly.asia` can fail for a moment while this rolls out. Then change the
-   8445 fallback on bihar. Make sure that:
+   there. `id.home.reilly.asia` can fail for a moment while this rolls out. Then save
+   the output of `tailscale serve status --json` on bihar, and change the 8445 fallback there.
+   Make sure that:
    - `kubectl -n identity get networkpolicy` lists only `stalwart-from-home-proxy-only`.
    - The Stalwart pod stays `Ready`, and public sign-in works.
    - You can sign in through `id.home.reilly.asia` and through port 8445, and Stalwart logs
-     the `100.x` address of your device on listener `http-proxy` for both.
+     the tailnet address of your device on listener `http-proxy` for both.
+   - `admin@reilly.asia` can sign in at `https://bihar.manatee-basking.ts.net:8445/admin` in a
+     private window and the pages load data, and `stalwart-cli query Account` works on that
+     address. Do not start step 4 before this works: step 4 needs it.
 4. Add the kubelet `/32` to `AllowedIp`. Then remove `10.42.0.0/16`, and run the
    `ReloadSettings` action.
 5. Limit port 8446 to spindle in the tailnet policy. Make sure that the pod stays `Ready`
@@ -282,8 +293,52 @@ again.**
    - 8446, from a tailnet device that is not spindle.
    - 8446, from a pod on karnataka and from a pod on bihar.
    - 8081 and 8080, from a pod outside `home-proxy`, on both nodes.
+6. If the administrator hardening is applied, remove `10.42.0.0/16` from the `allowedIps` of the
+   administrator and of its API keys. Nothing uses it now. Keep the other four entries, and sign
+   in on 8445 again.
 
-To roll back, add `AllowedIp 10.42.0.0/16` again and run `ReloadSettings`. Do this
-**before** you undo step 3. Then revert the change of step 3 as a whole: without its
-NetworkPolicy, the old Caddyfile works on 8080 again. If you are locked out, use `kubectl -n identity port-forward`: loopback is never banned. Delete the
-`BlockedIp` entry there, then run `ReloadBlockedIps`.
+### Before step 3: keep the administrator in
+
+Step 3 moves port 8445 and `id.home.reilly.asia` from listener `http` to `http-proxy`, and
+Stalwart then sees the device's tailnet address, not `10.42.0.0/16`. The
+[administrator hardening](stalwart-admin-hardening.md) has two locks that look at exactly this.
+Look at the live values, not at whether you think that it is applied:
+
+```bash
+stalwart-cli query Account --fields name,credentials --json | jq -c 'select(.name == "admin") | .credentials'
+stalwart-cli query ApiKey --fields id,description,allowedIps --json   # the keys of the account that you use
+stalwart-cli get Http --fields allowedEndpoints --json
+```
+
+| Lock | Safe for step 3 | If not |
+|---|---|---|
+| `allowedIps` of the administrator's password, and of each API key or app password | Empty, or it holds `100.64.0.0/10` **and** `fd7a:115c:a1e0::/48` | Do [step 3 of the hardening](stalwart-admin-hardening.md#3-refuse-the-administrator-from-public-addresses-operator) again. It sets both, and keeps `10.42.0.0/16` for the time until step 6 and for a rollback. |
+| The 403 rule for `admin`, `jmap`, `scim` and `metrics` on `http-proxy` | Not there, or it has `is_ip_in_cidr` for the same two ranges | Do [step 4 of the hardening](stalwart-admin-hardening.md#4-close-the-admin-paths-on-the-public-listener-operator) again. It replaces the old rule. |
+
+Either lock alone is sufficient to refuse the administrator. If the hardening is not applied yet,
+there is nothing to change here; apply it later only with the steps as they are now on that page.
+Keep one signed-in admin session open, and make sure that the
+[port-forward rescue](stalwart-admin-hardening.md#undo-and-rescue) works before you start.
+
+### Rollback
+
+Keep this order:
+
+1. Add `AllowedIp 10.42.0.0/16` again and run `ReloadSettings`.
+2. If you did step 6, put `10.42.0.0/16` back in the `allowedIps` of the administrator and of its
+   API keys. Without it, the old path on 8080 refuses them.
+3. Revert the change of step 3 as a whole: without its NetworkPolicy, the old Caddyfile works on
+   8080 again. Put the old 8445 fallback back too, with the target that you saved in step 3:
+
+   ```bash
+   sudo tailscale serve --tls-terminated-tcp=8445 off
+   sudo tailscale serve --bg --https=8445 <saved target, on port 8080>
+   ```
+
+4. Sign in as the administrator on 8445.
+
+Leave the tailnet ranges in `allowedIps` and in the 403 rule. They do no harm on the old path, and
+the next attempt needs them.
+
+If you are locked out, use `kubectl -n identity port-forward`: loopback is never banned, and both
+locks allow it. Delete the `BlockedIp` entry there, then run `ReloadBlockedIps`.
