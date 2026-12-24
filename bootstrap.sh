@@ -73,6 +73,42 @@ ensure_git() {
 }
 
 
+# Signed distribution packages. Debian and Ubuntu do not carry tailscale.
+install_tailscale_system() {
+  case "$OS" in
+    fedora|rhel|centos)    sudo dnf install -y tailscale ;;
+    alpine|postmarketos)   sudo apk add --no-cache tailscale ;;
+    arch|manjaro|endeavouros) sudo pacman -Sy --noconfirm tailscale ;;
+    opensuse*|suse*)       sudo zypper --non-interactive install tailscale ;;
+    *)                     return 1 ;;
+  esac || return 1
+  if command -v rc-update &>/dev/null && ! command -v systemctl &>/dev/null; then
+    sudo rc-update add tailscale && sudo rc-service tailscale start
+  else
+    sudo systemctl enable --now tailscaled
+  fi
+}
+
+install_tailscale_brew() {
+  local brew
+  brew=$(command -v brew) || return 1
+  "$brew" install tailscale && sudo "$brew" services start tailscale
+}
+
+# Last resort: upstream's script changes with every release, so it has no pinned hash.
+install_tailscale_script() {
+  local tmp_ts rc=0
+  echo "No package manager could install Tailscale; using tailscale.com/install.sh."
+  tmp_ts=$(mktemp) || return 1
+  if curl -fsSL --max-time 30 https://tailscale.com/install.sh -o "$tmp_ts" && [ -s "$tmp_ts" ]; then
+    sh "$tmp_ts" || rc=$?
+  else
+    rc=1
+  fi
+  rm -f "$tmp_ts"
+  return "$rc"
+}
+
 # ── Install Tailscale + join Tailnet ──────────────────────────────
 ensure_tailscale() {
   # Already connected?
@@ -84,12 +120,7 @@ ensure_tailscale() {
   # Install if missing
   if ! command -v tailscale &>/dev/null; then
     echo "Installing Tailscale..."
-    local tmp_ts
-    tmp_ts=$(mktemp)
-    if curl -fsSL --max-time 30 https://tailscale.com/install.sh -o "$tmp_ts" && [ -s "$tmp_ts" ]; then
-      sh "$tmp_ts"
-    fi
-    rm -f "$tmp_ts"
+    install_tailscale_system || install_tailscale_brew || install_tailscale_script
   fi
 
   echo ""
@@ -97,7 +128,8 @@ ensure_tailscale() {
   echo "  Scan the QR code with your phone to join Tailnet"
   echo "  (or approve the device in the admin console)"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-  sudo tailscale up --qr --hostname "${MACHINE_NAME:-$(hostname)}"
+  # Resolve the path first: sudo's secure_path does not include Homebrew.
+  sudo "$(command -v tailscale)" up --qr --hostname "${MACHINE_NAME:-$(hostname)}"
 
   echo "Waiting for Tailscale connection..."
   for _ in $(seq 1 30); do
