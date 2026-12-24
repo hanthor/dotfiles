@@ -29,6 +29,7 @@
   - [Kerala](desktop/kerala/README.md)
 - [Servers]()
   - [Bihar](servers/bihar.md)
+    - [Stalwart backup and restore](servers/stalwart-backup.md)
     - [Stalwart administrator hardening](servers/stalwart-admin-hardening.md)
     - [Stalwart token policy](servers/stalwart-token-policy.md)
     - [Stalwart passkeys](servers/stalwart-passkeys.md)
