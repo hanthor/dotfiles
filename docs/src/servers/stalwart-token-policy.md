@@ -85,11 +85,13 @@ Frappe's *OAuth Bearer Token* list.
 - **There is no "first-party" label.** The signs of our own client are the name, the redirect host
   and the *absence* of "Unverified application". An app that registers itself has that label, and
   can choose any name. **Deny a known name that has the label**, with one exception:
-- **Exception: `Stalwart CLI`.** `stalwart-cli` registers itself, so its page always shows
-  "Unverified application", and it asks for full access. Approve it only if you started the command
-  yourself a moment ago, the page is the link that the command opened, and "You will be sent back
-  to" shows `127.0.0.1` with a port. Deny it in all other cases, also when no host is shown (a
-  device code).
+- **Exception, only before the [registration block](stalwart-dcr.md): `Stalwart CLI`.** The browser
+  sign-in of `stalwart-cli` registers a client, so its page always shows "Unverified application",
+  and it asks for full access. On this page only [check 14](#revocation-of-a-live-token) uses it.
+  Approve it only if you started the command yourself a moment ago, the page is the link that the
+  command opened, and "You will be sent back to" shows `127.0.0.1` with a port. Deny it in all other
+  cases, also when no host is shown (a device code). **After the block, always deny it:** no step
+  needs that page.
 - Leave `OAuthClient.scopes` empty for both clients. `openid` is always allowed, and an empty list
   refuses mail, calendar, settings and full access.
 - Stalwart asks for consent at the first sign-in, and again when no grant of the last 14 days
@@ -127,30 +129,31 @@ A refused request gets HTTP 429 and logs `limit.too-many-requests`.
 ## After the administrator hardening
 
 The [administrator hardening](stalwart-admin-hardening.md) and the
-[registration block](stalwart-dcr.md) change how this page is used. Apply this policy, with check 14,
-before both. If one of them is already applied:
+[registration block](stalwart-dcr.md) change how this page is used. This policy and the registration
+block can be applied in either order. Only check 14 must come before the block, and before step 3 of
+the hardening.
 
-- **CLI:** the browser sign-in is refused by the registration block, and for the administrator by step 3
-  of the hardening. Check 14 is then not possible. For every other `stalwart-cli` command here:
-  - Only the registration block is applied: `export STALWART_USER=admin@reilly.asia`. The CLI asks for
-    the password.
-  - TOTP is on (step 1 of the hardening): use the
-    [temporary API key](stalwart-admin-hardening.md#temporary-api-key).
+- **CLI, after the registration block:** no change. The commands in [Apply](#apply) use the user name
+  and password, which need no client registration.
+- **CLI, after TOTP is on** (step 1 of the hardening): the password alone no longer works. Use the
+  [temporary API key](stalwart-admin-hardening.md#temporary-api-key) and do not set `STALWART_USER`.
 - **Account page:** step 4 of the hardening stops `https://id.reilly.asia/account`. Use
   `https://bihar.manatee-basking.ts.net:8445/account` for every account.
 
 ## Apply
 
-**If the hardening or the registration block is applied, do not use the browser sign-in below.** See
-[After the administrator hardening](#after-the-administrator-hardening) for what replaces it.
+These commands work before and after the [registration block](stalwart-dcr.md). If TOTP is already on
+for the administrator, use the API key as in
+[After the administrator hardening](#after-the-administrator-hardening) and skip the `STALWART_USER`
+line.
 
-From a tailnet machine with `stalwart-cli` 2.0.2 or later (older versions sign in with a device
-code). It opens a browser sign-in; use the item `id.reilly.asia (Stalwart admin)`. Do not put the
-password on the command line. The consent page shows "Unverified application" here: approve it only
-under the conditions of the `Stalwart CLI` exception in [Consent screen](#consent-screen).
+Use a tailnet machine with `stalwart-cli` 2.0.2 or later. Each command asks for the password: it is in
+the Bitwarden item `id.reilly.asia (Stalwart admin)`. Do not put it on the command line. No browser
+or consent page opens. If one does, `STALWART_USER` is not set: deny the page and set it.
 
 ```bash
 export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
+export STALWART_USER=admin@reilly.asia
 
 # 1. Record the current values, for the rollback. Without --fields, query omits most of them.
 stalwart-cli get OidcProvider --json --fields accessTokenExpiry,refreshTokenExpiry,idTokenExpiry,userCodeExpiry,authCodeExpiry,clientMetadataDocuments
@@ -188,8 +191,9 @@ Keep the output of step 1 until the checks are done. Then, by hand:
      bench --site life execute frappe.sessions.clear_all_sessions
    ```
 
-When the checks are done too, run `stalwart-cli logout`. Its grant has full access. If you used the
-temporary API key, delete the key instead.
+There is no CLI sign-out at the end: a user name and password make no OAuth grant, and the CLI stores
+nothing. Only check 14 makes a grant, and it has its own sign-out. If you used the temporary API key,
+delete it when the checks are done too.
 
 **Do not change `encryptionKey` or `signatureKey` in this procedure.** A new encryption key signs
 out all apps.
@@ -242,7 +246,8 @@ If `spindle` is not registered yet, do its column with the [Spindle](#spindle) c
 
 ### Frappe
 
-Use the owner's SSO account in the browser. The grant query runs as the admin. **Without
+Use the owner's SSO account in the browser. The grant query runs as the admin, with the same
+`STALWART_URL` and `STALWART_USER` as in [Apply](#apply). **Without
 `--where accountId=…` it lists only the admin's own grants**, so first get the `id` of the
 owner's SSO account and put it in `OWNER_ID`:
 
@@ -271,17 +276,32 @@ stalwart-cli query OAuthGrant --where "accountId=${OWNER_ID:?}" --json \
 
 ### Revocation of a live token
 
-Frappe keeps no Stalwart token, so use the CLI, which does. Its grant belongs to the admin account,
-so it is not on the owner's account page.
+Frappe keeps no Stalwart token, so use the CLI, which does after a browser sign-in. Its grant belongs
+to the admin account, so it is not on the owner's account page.
 
 **Do this check before the [registration block](stalwart-dcr.md) and before step 3 of the
-[administrator hardening](stalwart-admin-hardening.md).** The block refuses the CLI's sign-in, and step 3
-refuses the administrator at both public pages that the check uses. An API key cannot replace it, because
-the check is about an OAuth grant.
+[administrator hardening](stalwart-admin-hardening.md).** It is the only step on this page that needs
+client registration, which the block refuses. Step 3 refuses the administrator at both public pages that
+the check uses. A password or an API key cannot replace the browser sign-in, because the check is about
+an OAuth grant. If the block or step 3 is already applied, write "not possible" as the result.
+
+Use a separate terminal, without `STALWART_USER`, so that the CLI signs in through the browser. The first
+`logout` removes an older saved sign-in. Approve the consent page only under the conditions of the
+`Stalwart CLI` exception in [Consent screen](#consent-screen).
+
+```bash
+export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
+unset STALWART_USER STALWART_PASSWORD STALWART_TOKEN
+stalwart-cli logout
+stalwart-cli get Http   # opens the browser sign-in; run it again for the check
+```
+
+After the check, run `stalwart-cli logout` in that terminal. If the CLI signed in again, that grant has
+full access.
 
 | # | Do | Expect | Result |
 |---|---|---|---|
-| 14 | Sign in with `stalwart-cli`. Then sign in to `https://id.reilly.asia/account` as the admin and remove **every** `Stalwart CLI` entry. Run a CLI command less than 10 minutes after the CLI sign-in, before its access token expires. | The command fails or asks for a new sign-in | |
+| 14 | **Only before the registration block.** Sign in with the commands above. Then sign in to `https://id.reilly.asia/account` as the admin and remove **every** `Stalwart CLI` entry. Run `stalwart-cli get Http` again less than 10 minutes after the CLI sign-in, before its access token expires. | The command fails or asks for a new sign-in | |
 
 ### Spindle
 
