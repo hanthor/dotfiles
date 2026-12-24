@@ -49,7 +49,71 @@ firewall-cmd --permanent --policy k3s-pod-egress --add-rich-rule='rule family=ip
 firewall-cmd --permanent --zone=public --add-rich-rule='rule family=ipv4 source address=100.64.0.0/10 destination address=<tailnet-ip>/32 port port=6443 protocol=tcp accept'
 ```
 
-On karnataka the rules were applied by hand.
+On karnataka, [`home-k3s/firewall.sh`](https://github.com/hanthor/dotfiles/blob/master/home-k3s/firewall.sh)
+manages these rules. `--check` is read-only. `--apply` never reloads firewalld.
+
+#### Activate and roll back pod egress on karnataka
+
+firewalld creates policies only in the permanent configuration, so `k3s-pod-egress`
+starts to work at the next reload or boot. **Do this only with a working console on
+karnataka**, not over SSH alone. Run the commands as root from `home-k3s/`.
+
+1. Look at the current state:
+
+   ```bash
+   ./firewall.sh --check                # success: the policy is already loaded
+   ./firewall-egress-bridge.sh --status # is the temporary bridge in use?
+   grep FirewallBackend /etc/firewalld/firewalld.conf # stop if this is iptables
+   diff <(firewall-cmd --list-all-zones) <(firewall-cmd --permanent --list-all-zones)
+   ```
+
+   A reload drops every setting that is only in the runtime configuration, including
+   the bridge. Understand each difference before you continue. If `--check` succeeds,
+   a reload or boot has already loaded the policy: skip step 2, but still test the
+   rollback.
+2. Stage the policy with `./firewall.sh --apply`. Exit status 1 with "Permanent
+   k3s-pod-egress staged; runtime policy is absent" is expected here. Stop on any
+   other error.
+3. Arm the rollback, then reload:
+
+   ```bash
+   systemd-run --unit=k3s-pod-egress-rollback --on-active=10m /bin/sh -c \
+     'firewall-cmd --permanent --delete-policy=k3s-pod-egress && firewall-cmd --reload'
+   systemctl is-active k3s-pod-egress-rollback.timer && firewall-cmd --reload
+   ```
+
+4. Run the checks below. The first time, let the timer fire: this tests the rollback.
+   Make sure that the policy is gone and that a new SSH session works, then do steps
+   2 and 3 again. When the checks pass, keep the policy:
+
+   ```bash
+   systemctl stop k3s-pod-egress-rollback.timer
+   ./firewall-egress-bridge.sh --cleanup # only if --status showed a managed bridge
+   ```
+
+5. Reboot with the console open, and run the checks again. The timer does not survive a
+   reboot, so recovery from here is by hand.
+
+Checks:
+
+- Open a **new** SSH session from another machine.
+- `./firewall.sh --check` succeeds.
+- `firewall-cmd --info-policy=gateway-lan-to-world` shows `disable: yes`. If not, that
+  wider policy can hide a fault in `k3s-pod-egress`.
+- A pod gets HTTP status 200 (the taint keeps it off bihar):
+
+  ```bash
+  kubectl run egress-check --rm -i --restart=Never --image=docker.io/curlimages/curl -- \
+    -sSL -m 20 -o /dev/null -w '%{http_code}\n' https://cloud-images.ubuntu.com/
+  ```
+
+To recover from the console at any time (pods lose internet access again):
+
+```bash
+firewall-cmd --permanent --delete-policy=k3s-pod-egress && firewall-cmd --reload
+# if firewalld does not start:
+firewall-offline-cmd --delete-policy=k3s-pod-egress && systemctl restart firewalld
+```
 
 ## History: two clusters and KubeStellar (until 2026-12-19)
 
