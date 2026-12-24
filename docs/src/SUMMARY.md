@@ -31,6 +31,7 @@
 - [Servers]()
   - [Bihar](servers/bihar.md)
     - [Upgrade Stalwart](servers/stalwart-upgrade.md)
+    - [Stalwart client IPs and auto-ban](servers/stalwart-client-ip.md)
     - [Stalwart administrator hardening](servers/stalwart-admin-hardening.md)
     - [Stalwart token policy](servers/stalwart-token-policy.md)
     - [Stalwart passkeys](servers/stalwart-passkeys.md)

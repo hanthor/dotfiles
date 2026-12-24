@@ -118,7 +118,9 @@ Both fields are on the `Http` singleton (admin UI: Settings › Network › HTTP
 - **Authenticated:** 5 requests each second for one person is more than the account page and
   calendar sync need.
 - **Exempt:** `AllowedIp` entries. `10.42.0.0/16` is one, so the tailnet paths and the pod probes
-  are not limited. These limits protect only the public path.
+  are not limited, and these limits protect only the public path. After the
+  [client-IP rollout](stalwart-client-ip.md#rollout), only the kubelet probe is exempt, and each
+  tailnet device has its own counter.
 - **These limits are not the protection against password guessing.** That is
   `Security.authBanRate` (default: 100 failures in a day, then a ban of the IP). Keep it on.
 

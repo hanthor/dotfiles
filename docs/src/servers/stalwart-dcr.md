@@ -114,8 +114,10 @@ stalwart-cli create Action --json '{"@type":"ReloadSettings"}'
 ## Check
 
 Run it from a tailnet machine. For each address, expect `403` three times, then `200`. Before the change,
-the first three give `201`. The first address is the public listener, the second is the one that the tailnet
-and the pods use.
+the first three give `201`. The first address is the public path, on listener `http-proxy`. The second is the
+tailnet path. It leads to listener `http`, which the pods can also reach, until the
+[client-IP rollout](stalwart-client-ip.md#rollout). After that, it leads to `http-proxy` too, and no pod except
+`home-proxy` may connect to Stalwart directly: the [pod check](#close-the-loopback-gap) tests that.
 
 ```bash
 for u in https://id.reilly.asia https://bihar.manatee-basking.ts.net:8445; do
@@ -168,26 +170,15 @@ stalwart-cli create Action --json '{"@type":"ReloadSettings"}'
 
 **Pods need both steps.** The NetworkPolicy alone leaves port 8446 open to them. Neither step is tested.
 
-**1. NetworkPolicy.** `stalwart.yaml` (branch `feat/bihar-life-stack`) has none. This one lets pods reach only
-port 8080, where the rule applies. The public path should keep working, because k3s always lets a node reach
-its own pods and `tailscale serve` runs on the same node. Apply it through the cluster's git repository, not
-with `kubectl apply`.
+**1. NetworkPolicy.** Use the one in
+[Stalwart client IPs and auto-ban](stalwart-client-ip.md#who-can-connect). It lets only `home-proxy` reach
+port 8081, and no pod reach 8080. **Follow steps 1 to 3 of [its rollout](stalwart-client-ip.md#rollout)**:
+the policy and the move of `home-proxy` to 8081 must land together, or `id.home.reilly.asia` stops working.
+An earlier version of this page gave a policy named `stalwart-no-pods-on-proxy-port`. If it is applied,
+remove it in that same change. The two do not work together.
 
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: stalwart-no-pods-on-proxy-port
-  namespace: identity
-spec:
-  podSelector:
-    matchLabels:
-      app: stalwart
-  policyTypes: [Ingress]
-  ingress:
-    - ports:
-        - port: 8080
-```
+The public path should keep working, because k3s always lets a node reach its own pods and
+`tailscale serve` runs on the same node.
 
 **2. Tailnet access rule.** In the Tailscale admin console, change the access rules so that only spindle can
 reach `100.103.44.48:8446`.
@@ -205,10 +196,10 @@ pods, so it should; the pod check below tests it.
 spindle still gets through. Then run these two, which send a false header.
 
 From the tailnet machine that just ran the public check (not spindle), with curl 8.2 or later. Expect `000`
-(no connection):
+with exit 7 or 28 (no connection):
 
 ```bash
-curl -s -m 10 -o /dev/null -w '%{http_code}\n' --haproxy-clientip 127.0.0.1 \
+curl -s -m 10 -o /dev/null -w '%{http_code} exit=%{exitcode}\n' --haproxy-clientip 127.0.0.1 \
   -H 'Content-Type: application/json' \
   -d '{"client_name":"dcr-check","redirect_uris":["http://127.0.0.1/cb"]}' \
   http://100.103.44.48:8446/auth/register
@@ -218,8 +209,9 @@ From a pod on each node:
 
 ```bash
 cat > /tmp/dcr-pod-check.sh <<'SH'
+curl -sk -m 10 -o /dev/null -w "%{http_code} control\n" https://kubernetes.default.svc/
 try() {
-  curl -s -m 10 -o /dev/null -w "%{http_code} $1\n" -H 'Content-Type: application/json' \
+  curl -s -m 10 -o /dev/null -w "%{http_code} exit=%{exitcode} $1\n" -H 'Content-Type: application/json' \
     -d '{"client_name":"dcr-check","redirect_uris":["http://127.0.0.1/cb"]}' "$@"
 }
 try http://stalwart.identity.svc:8080/auth/register
@@ -238,15 +230,22 @@ done
 
 Expect, on both nodes:
 
-| Port | Expect | Otherwise |
+| Line | Expect | Otherwise |
 |---|---|---|
-| 8080 | `403` | `000`: the pod cannot reach Stalwart at all, so the other two results prove nothing |
-| 8081 | `000` | `201`: the NetworkPolicy does not work |
-| 8446 | `000` | `201` on karnataka: the access rule is still too wide. `201` on bihar: its firewall lets pods in |
+| control | `401` or `403` | `000`: the pod has no working network or DNS, so the other results prove nothing |
+| 8080 | `000` | Any other code: the NetworkPolicy does not work, or the old one is still there |
+| 8081 | `000` | Any other code: the NetworkPolicy does not work |
+| 8446 | `000` | Any other code on karnataka: the access rule is still too wide. On bihar: its firewall lets pods in |
 
-Any `201` means that the gap is open. Do not replace the encryption key until every result is as expected.
+With `000`, `exit` must be 7 (refused) or 28 (timeout). Any other value is not a pass: 6 means that the name
+was not found, and 52 or 56 that something accepted the connection. Stalwart itself must be up, which the
+public check shows.
 
-To undo these steps, remove the policy from git and restore the old access rule.
+Any HTTP code from these three ports means that a path is open; `201` means that it also registers clients.
+Do not replace the encryption key until every result is as expected.
+
+To undo these steps, follow the [rollback](stalwart-client-ip.md#rollback) of that page for the policy, and
+restore the old access rule.
 
 ## Pre-registered clients, when they are needed
 
