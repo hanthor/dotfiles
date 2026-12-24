@@ -1,0 +1,102 @@
+# Stalwart brand
+
+The look of the sign-in, consent and account pages at `https://id.reilly.asia` (Stalwart, namespace
+`identity`, on [bihar](bihar.md)). Issue: [#500](https://github.com/hanthor/dotfiles/issues/500).
+
+**Status: recorded, not applied.** Stalwart keeps these settings in its registry, not in a manifest.
+A merge changes nothing on the server: an operator runs the script below.
+
+> **The name, logo, favicon and colours need a Stalwart Enterprise licence.** Without one, Stalwart
+> stores these fields but its pages ignore them. The footer text, the redirect and the client names work
+> on every server. Whether the live server has a licence was not checked. The script tells you.
+
+## What is recorded
+
+The files are in [`home-k3s/bihar/stalwart-brand/`](https://github.com/hanthor/dotfiles/tree/master/home-k3s/bihar/stalwart-brand).
+Change `brand.json`, not the admin UI: the next run of the script overwrites the fields below.
+
+| Setting | Registry field | Value | Licence |
+|---|---|---|---|
+| Name | `Branding.displayName` | `reilly.asia` | Enterprise |
+| Logo | `Branding.logo` | `logo.svg`, for light and dark | Enterprise |
+| Favicon | `Branding.icon` | `icon.png`, made from `logo.svg` | Enterprise |
+| Accent | `Branding.accentColor`, `accentColorDark` | Fern | Enterprise |
+| Footer | `Branding.footerText` | `reilly.asia` | None |
+| Landing page | `Http.redirectRoot` | `/account` | None |
+| Consent names | `OAuthClient.description` | `frappe-life`: `Frappe life hub (bihar)`; `spindle`: `Matrix (reilly.asia)` | None |
+
+`/account` is also the Stalwart default, and `https://id.reilly.asia/` already went there on
+2026-12-24. The script keeps it that way.
+
+### Accents
+
+Stalwart has one accent for each mode. `accent` in `brand.json` selects it from these four, which are
+the accents of [Fern](https://github.com/hanthor/fern-matrix/blob/main/src/style.css). Fern is that
+app's default. The logo stays green with each accent.
+
+| Accent | Light | Dark |
+|---|---|---|
+| Fern | `#35664f` | `#92c5a5` |
+| Ocean | `#2f5d62` | `#8fc1c9` |
+| Clay | `#a34a24` | `#d8976f` |
+| Ochre | `#7a6116` | `#d3b95c` |
+
+## Apply
+
+`--dry-run` prints the wanted values. It needs no credential, CLI or network:
+
+```bash
+home-k3s/bihar/stalwart-brand/apply.py --dry-run
+```
+
+To apply, use a tailnet machine with `stalwart-cli` 2.0.2 or later. Record the current values first,
+for the rollback:
+
+```bash
+export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
+stalwart-cli get Branding --json
+stalwart-cli get Http --json --fields redirectRoot
+stalwart-cli query OAuthClient --json --fields id,clientId,description
+
+home-k3s/bihar/stalwart-brand/apply.py
+```
+
+- **Sign-in:** `stalwart-cli` opens the browser. Use the Bitwarden item
+  `id.reilly.asia (Stalwart admin)`. If the administrator hardening or the registration block is
+  applied, that sign-in is refused: see
+  [what replaces it](stalwart-token-policy.md#after-the-administrator-hardening).
+- **It is safe to run again.** It sends only the fields that differ, and reloads the settings only
+  after a change. A client that is not registered is skipped: run it again after you add the client.
+- **Exit code 3** means that the values are stored, but the pages do not show the fields that it lists.
+  The usual cause is no Enterprise licence. Nothing has to be undone.
+- **If the update of `Branding` is forbidden,** the administrator role came from an older Stalwart and
+  does not have `sysBrandingGet` and `sysBrandingUpdate`. Add them:
+  [default roles on upgraded servers](https://stalw.art/docs/auth/authorization/permissions#default-roles-on-upgraded-servers).
+- **If only the reload fails,** run `stalwart-cli create Action/ReloadSettings --json '{}'`. A second
+  run of the script finds no difference and does not reload.
+
+**Rollback:** set the recorded values again with `stalwart-cli update Branding --json '…'` (without
+`id`), the same for `Http` and for `OAuthClient <id>`, then reload.
+
+## Checks
+
+Browsers keep the brand for 5 minutes: use a new private window. Write the date and result in the cell.
+
+| Do | Expect | Phone, light | Phone, dark | Desktop, light | Desktop, dark |
+|---|---|---|---|---|---|
+| Open `https://id.reilly.asia/` | It goes to the account page or its sign-in | | | | |
+| Look at the sign-in page | Name, logo and favicon show. The button text is easy to read. | | | | |
+| Sign in and look at the account page | Accent and logo are correct. Nothing is cut off. | | | | |
+| Sign in to `https://life.home.reilly.asia` | The consent page says `Frappe life hub (bihar)`, without "Unverified application" | | | | |
+| Sign in to a Matrix client, after `spindle` is registered | The consent page says `Matrix (reilly.asia)` | | | | |
+
+Without a licence, expect the Stalwart name, logo and colours, and `reilly.asia` in the footer.
+
+Consent shows only when there is no grant. To see it again, remove the entry of the app on the account
+page. The [token policy](stalwart-token-policy.md#consent-screen) covers the rest of that page.
+
+## How this was tested
+
+On 2026-12-24, against a local Stalwart v1.3.2 without a licence, not against bihar: the apply, a second
+run with no changes, the redirect and exit code 3. The pages with the brand on them were not seen,
+because that needs a licence.
