@@ -155,21 +155,68 @@ The API is unavailable during each restart; pods keep running. Run as root:
    k3s secrets-encrypt status   # Disabled, stage "start", all hashes match
    ```
 
-5. Create the key and encrypt all existing Secrets, then restart again:
+5. Create the key and encrypt all existing Secrets:
 
    ```bash
    k3s secrets-encrypt rotate-keys
-   k3s secrets-encrypt status   # wait for stage "reencrypt_finished"
-   systemctl restart k3s
-   k3s secrets-encrypt status   # Enabled, reencrypt_finished, all hashes match
+   k3s secrets-encrypt status   # repeat until stage "reencrypt_finished"
    ```
 
-6. Snapshots from before step 5 hold the Secrets in plain text. Delete
-   `pre-secrets-encryption` when the cluster is healthy
-   (`k3s etcd-snapshot ls`, then `k3s etcd-snapshot delete <name>`). The scheduled ones
-   expire after two days on karnataka and three on bihar. bihar's
-   `/var/backups/bihar-pre-join` has the state of its former server and does not expire: the
-   owner decides when to delete it.
+   **Then wait 15 minutes before you restart.** etcd still has the old plain-text revisions
+   until the API server compacts them (every 5 minutes, one interval behind). k3s
+   defragments etcd when it starts, and that removes only revisions that are already
+   compacted.
+
+   ```bash
+   systemctl restart k3s
+   k3s secrets-encrypt status   # Enabled, reencrypt_finished, all hashes match
+   ls /var/lib/rancher/k3s/server/db/etcd/member/wal   # keep this list for step 6
+   ```
+
+6. `status` says nothing about older copies on disk. When the cluster is healthy, remove
+   the plain-text copies that are left:
+
+   - **Snapshots from before the restart in step 5.** Delete `pre-secrets-encryption`
+     (`k3s etcd-snapshot ls`, then `k3s etcd-snapshot delete <name>`). The scheduled ones
+     expire after two days on karnataka and three on bihar.
+   - **The old SQLite datastore.** The change to etcd on 2026-12-19 renamed it to
+     `state.db.migrated`. Nothing uses it and it does not expire:
+
+     ```bash
+     ls -la /var/lib/rancher/k3s/server/db/
+     rm -f /var/lib/rancher/k3s/server/db/state.db{.migrated,-wal,-shm}
+     ```
+
+   - **Old etcd directories.** A snapshot restore leaves `etcd-old-<timestamp>`. Look in the
+     list above and in `/var/lib/tuna-ci-scratch/`, and delete each one you find. Do **not**
+     delete `/var/lib/tuna-ci-scratch/k3s-etcd`: that is the live data.
+   - **Data hidden under the etcd mount.** The live directory is a bind mount, so files from
+     before the move to that disk can still be below it. Look without unmounting:
+
+     ```bash
+     mountpoint /var/lib/rancher/k3s/server/db/etcd &&
+       mkdir -p /run/var-below && mount --bind /var /run/var-below &&
+       ls -la /run/var-below/lib/rancher/k3s/server/db/etcd/
+     ```
+
+     If it says "is not a mountpoint", stop: that directory is the live data. If the list
+     shows a `member` directory, delete it, only through the `/run/var-below` path:
+
+     ```bash
+     rm -r /run/var-below/lib/rancher/k3s/server/db/etcd/member
+     ```
+
+     Then run `umount /run/var-below`.
+
+   - **etcd's write-ahead log.** It holds recent writes, also the plain-text ones. Do not
+     delete it: etcd replaces the files itself. This is complete when no `.wal` file from the
+     list in step 5 is left.
+   - **bihar.** `/var/backups/bihar-pre-join` has the state of its former server and does not
+     expire. Also look for `/var/lib/rancher/k3s/server/db`, which an agent does not need. The
+     owner decides when to delete them.
+
+   Deleted data can stay readable on the disk blocks for some time. Only disk encryption
+   covers that.
 
 To rotate the key later, do step 5 only.
 
