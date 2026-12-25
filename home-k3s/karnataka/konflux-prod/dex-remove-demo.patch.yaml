@@ -1,0 +1,32 @@
+# Dex phase 2 of 2 (lockout-safe): REMOVE the demo staticPasswords.
+#
+# Apply ONLY after all of these are true (README.md, steps D3-D4):
+#   1. dex-github-maintainers.patch.yaml is applied and reconciled.
+#   2. James has logged in to the Konflux UI via GitHub as a
+#      projectbluefin maintainer, and the UI shows default-tenant.
+#   3. His RoleBindings exist for the email dex actually issued
+#      (rbac-maintainers.example.yaml), verified with a real login --
+#      IdP groups are not forwarded by the Konflux proxy, so bindings
+#      must name individual users.
+#   4. Cluster-admin kubeconfig break-glass is in hand. Dex failure must
+#      never block builds: PipelineRuns are webhook-driven, UI login is
+#      operator convenience.
+#
+# The demo users (user1@konflux.dev / user2@konflux.dev, password published
+# upstream) are a known-credential login to the build system; they must not
+# survive into prod. `null` in a merge patch deletes the key.
+#
+#   kubectl patch konflux konflux --type=merge \
+#     --patch-file dex-remove-demo.patch.yaml
+#
+# Rollback (re-adds the demo users; emergency only, then re-remove):
+# restore enablePasswordDB/passwordConnector/staticPasswords from the
+# pre-change snapshot taken in README.md step D1.
+spec:
+  ui:
+    spec:
+      dex:
+        config:
+          enablePasswordDB: false
+          passwordConnector: null
+          staticPasswords: null

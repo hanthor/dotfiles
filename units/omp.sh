@@ -6,6 +6,7 @@ set -uo pipefail
 
 PATH="$HOME/.bun/bin:$HOME/.local/bin:$PATH"
 cfg="$HOME/.omp/agent/config.yml"
+models="$HOME/.omp/agent/models.yml"
 skills_dest="$HOME/.omp/agent/skills/james"
 
 if [ "$IS_TERMUX" = 1 ]; then
@@ -69,13 +70,28 @@ kiro_plugin() {
 ccleft_install() {
   [ -x "$HOME/go/bin/ccleft" ] && return 0
   command -v go >/dev/null 2>&1 || return 0
-  go install github.com/tuna-os/ccleft/cmd/ccleft@latest
+  # No tags: pinned to a main commit, bumped by Renovate (git-refs).
+  go install github.com/tuna-os/ccleft/cmd/ccleft@1eb770ec702bb32b571b5d25f3635a74ee2dd25d
 }
 
 routing_merge() {
   mkdir -p "$(dirname "$cfg")" || return 1
   [ -f "$cfg" ] || : > "$cfg" || return 1
   yq -i ". *= (load(\"$DOTFILES_DIR/units/omp/routing.yml\") | explode(.) | ... comments=\"\")" "$cfg"
+}
+
+# The account ID is not a credential, but it stays out of this public repo.
+workers_ai() {
+  local src="$DOTFILES_DIR/units/omp/workers-ai.yml"
+  if ! [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-f]{32}$ ]]; then
+    echo "CLOUDFLARE_ACCOUNT_ID must be 32 lowercase hex characters" >&2
+    return 1
+  fi
+  [ -f "$models" ] || : > "$models" || return 1
+  chmod 600 "$models" || return 1
+  URL="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/ai/v1" \
+    yq -i ". *= (load(\"$src\").models | ... comments=\"\") | .providers.\"workers-ai\".baseUrl = strenv(URL)" "$models" || return 1
+  yq -i ". *= (load(\"$src\").config | ... comments=\"\")" "$cfg"
 }
 
 broker_url() {
@@ -109,6 +125,11 @@ soft "ccleft" ccleft_install
 step "kiro.json" install_if_changed "$DOTFILES_DIR/units/omp/kiro.json" "$HOME/.config/omp/kiro.json" 0644
 step "omp-route" install_if_changed "$DOTFILES_DIR/units/omp/omp-route" "$HOME/.local/bin/omp-route" 0755
 step "routing merged" routing_merge
+if [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+  step "workers-ai provider" workers_ai
+else
+  note "skip  workers-ai provider (CLOUDFLARE_ACCOUNT_ID not set)"
+fi
 step "broker url" broker_url
 step "broker token" broker_token
 if [ "$(yq '.auth.broker | has("token")' "$cfg" 2>/dev/null)" != true ]; then

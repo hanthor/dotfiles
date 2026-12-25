@@ -1,0 +1,29 @@
+# reilly.asia home services
+
+> James's self-hosted personal services on his tailnet (*.home.reilly.asia, reachable only from tailnet
+> devices). Agents work with them through MCP. Start with AGENTS.md.
+
+## Docs
+
+- [AGENTS.md](https://home.reilly.asia/AGENTS.md): MCP servers, sign-in, rules for agents
+- [mcp.json](https://home.reilly.asia/.well-known/mcp.json): the MCP servers, machine-readable
+
+## MCP servers
+
+- [life](https://mcp.reilly.asia/api/v2/mcp) (public endpoint for cloud agents, no client ID needed;
+  tailnet machines may use https://life.home.reilly.asia/api/v2/mcp): Frappe life hub. Tasks (Gameplan), money (ERPNext),
+  calendar, notes, contacts, wiki, files, dashboards. Streamable HTTP, OAuth. Skills: life-hub, life-tasks,
+  life-finances (served by the server's skills/list). Central registry: all other MCP servers are
+  listed in mcp.json / AGENTS.md.
+- konflux (cluster-only, karnataka default-tenant:8765/mcp, read-only): Konflux build status,
+  failures by cause, cache state, per-component runs. Not public; phase 2 fronts it via home-proxy with auth.
+- ccleft (not MCP yet): agent usage/frozen state in Life Hub 'Agent Usage Reading' doctype, via life MCP.
+- hive-admin (unavailable): full Hive torn down 2026-12-17, hive-lite instead.
+- beeper (planned, localhost:23373): Beeper Desktop messaging MCP, not running yet.
+
+## Services (for humans; agents use MCP)
+
+- [Life hub](https://life.home.reilly.asia): landing page, links to everything below
+- [Chat](https://chat.home.reilly.asia): Fern, a Matrix client for matrix.reilly.asia
+- [VMs](https://vms.home.reilly.asia)
+- [Single sign-on](https://id.reilly.asia/account): Stalwart (public)

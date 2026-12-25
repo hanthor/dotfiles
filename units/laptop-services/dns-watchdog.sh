@@ -4,7 +4,7 @@
 # intermittently all day (166 EAI_AGAIN errors in the agent session logs),
 # stalling every Claude Code session on the box; memory pressure had also
 # SIGKILLed systemd-resolved itself that morning. The resolver now has
-# fallback DNS and OOM protection (see the systemd role), and this script is
+# fallback DNS and OOM protection (see units/resilience.sh), and this script is
 # the last line of defence: run every 2 minutes by dns-watchdog.timer, it
 # resolves the probe hosts the same way applications do (getent -> NSS ->
 # systemd-resolved). If any probe fails to resolve twice in a row, it

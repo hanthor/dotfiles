@@ -1,0 +1,75 @@
+# hive-lite namespace guardrails — tuna-os/hive#378.
+#
+# SAFE TO APPLY AS-IS on either cluster: this file only creates the
+# namespace, its quota/limits and two PriorityClasses. It runs nothing.
+# The daemon Deployment (deployment.yaml) ships replicas: 0 and must not
+# be scaled up until the decision gates in README.md are met.
+#
+# Quota sizing (proposal, owner decision pending — see README.md):
+# per-session 2 CPU / 4Gi (matches hive-lite sandbox memory_mb=4096 and
+# the triage suggestion on hive#378), namespace capped at ~50% of node
+# cores so Konflux/CI keeps the other half. karnataka: 32 cores/128Gi.
+# For bihar (16 cores/64Gi) use quota-bihar.yaml instead of the
+# ResourceQuota below.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hive-lite
+  labels:
+    app.kubernetes.io/part-of: hive-lite
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: hive-lite
+  namespace: hive-lite
+spec:
+  hard:
+    # ~50% of karnataka's 32 cores; leaves Konflux/CI the other half.
+    requests.cpu: "12"
+    limits.cpu: "16"
+    requests.memory: 32Gi
+    limits.memory: 64Gi
+    # Daemon + at most 6 concurrent sessions (2 spokes x max_parallel=2,
+    # plus reviewer/decider overlap). Pods beyond this stay Pending,
+    # which is the point: admission control instead of host load 100+.
+    pods: "8"
+    persistentvolumeclaims: "4"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: hive-lite
+  namespace: hive-lite
+spec:
+  limits:
+    - type: Container
+      # A session pod that forgets its limits gets these, never unbounded.
+      default:
+        cpu: "2"
+        memory: 4Gi
+      defaultRequest:
+        cpu: "500m"
+        memory: 512Mi
+      max:
+        cpu: "4"
+        memory: 8Gi
+---
+# Sessions are preemptible background work: below Konflux/CI and the
+# daemon, above nothing. The daemon itself must not be evicted by its
+# own sessions.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: hive-lite-daemon
+value: 1000
+globalDefault: false
+description: hive-lite daemon (reef/school control loop)
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: hive-lite-session
+value: -100
+globalDefault: false
+description: hive-lite agent sessions (preemptible, quota-bounded)

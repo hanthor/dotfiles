@@ -1,8 +1,8 @@
 # dotfiles — Roadmap
 
-**Current Status**: Mature Ansible-managed infrastructure across 13 machines  
+**Current Status**: Mature infrastructure across 13 machines, applied by native Bash units (`units/`), mise and chezmoi through `just apply`  
 **Latest Release**: Continuous (auto-updates daily via systemd timer)  
-**Last Updated**: 2026-11-20
+**Last Updated**: 2026-12-24
 
 ---
 
@@ -28,7 +28,7 @@ This roadmap reflects the strategic direction of the dotfiles infrastructure acr
 
 ### Known Limitations
 
-- **Offline cluster recovery**: Bihar + karnataka currently powered down (storage); startup playbook untested at scale
+- **Offline cluster recovery**: Bihar + karnataka currently powered down (storage); startup procedure untested at scale
 - **ARM device support**: Kerala (postmarketOS) requires manual `apk` tooling; needs dedicated role
 - **CI/CD for roles**: No automated validation per role; handbook lists roles but no per-role testing
 - **Secrets rotation**: Manual Bitwarden key rotation; no automated expiry or audit trail
@@ -50,12 +50,12 @@ Guardrail: retained S3 backups and punjab are not deleted or stopped without an 
 
 ### Goal B: Migrate fleet onboarding and configuration off Ansible (#343)
 
-- [ ] Inventory roles, inventory/vars, secrets, scheduling and bootstrap paths; map each to a replacement
-- [ ] Continue the staged mise/bash and chezmoi work (#331, #332, #334)
-- [ ] Verify clean-laptop onboarding and existing-host upgrades end to end
-- [ ] Remove Ansible entrypoints only after callers are migrated and verified
+- [x] Inventory roles, inventory/vars, secrets, scheduling and bootstrap paths; map each to a replacement ([mapping](docs/src/ansible-migration.md))
+- [x] Finish the staged mise/bash and chezmoi work (#331, #332, #334, completed in #348)
+- [x] Remove Ansible entrypoints, roles, dependencies and callers
+- [ ] Verify clean-laptop onboarding and existing-host upgrades end to end on real hardware ([what is not verified](docs/src/ansible-migration.md#not-verified))
 
-Until this completes, Ansible stays the supported path; Priority 2 (per-role CI) should favour checks that survive the migration.
+`units/` with `just apply` is the only supported path.
 
 ### Goal C: Spindle VPS as the home for hosted services (#337, #338, #339, #340)
 
@@ -66,9 +66,9 @@ Until this completes, Ansible stays the supported path; Priority 2 (per-role CI)
 
 - Home server installer media built with Tacklebox (#318, #344, #351)
 - Phone-QR secret onboarding (#49), which depends on the transport and bootstrap choices in Goal B
-- Karnataka networking faults (#353, #354, #355), which gate the offline-cluster recovery below
+- Karnataka networking faults (#353, #354, #355), which gate the offline-cluster recovery below; #355 depends on #353 and is tracked behind it
 - Delivery hygiene: restore the failing installer-acceptance check (#389), pin workflow actions by commit (#296), verify checksums of downloaded install scripts (#277) and centralise the Bitwarden fetcher (#279). These keep the Goal B migration verifiable
-- Handbook accuracy: align architecture and service wiring (#291), the remote Bitwarden/SSH contract (#293), OMP/pi dependencies (#298) and GNOME skill links (#302), plus the provisioning and lifecycle write-up (#274, #275)
+- Handbook accuracy: align OMP/pi dependencies (#298) and GNOME skill links (#302), plus the provisioning and lifecycle write-up (#274, #275). Done: architecture and service wiring (#291, finished by #546) and the remote Bitwarden/SSH contract (#293, covered by `docs/src/roles/bitwarden.md`)
 
 ---
 
@@ -100,7 +100,7 @@ Until this completes, Ansible stays the supported path; Priority 2 (per-role CI)
 
 **Goal**: Make kerala (postmarketOS) first-class citizen, not exception
 
-- [ ] Extract `postmarketos` role from desktop playbook (currently inline)
+- [ ] Collect the postmarketOS handling now spread over `units/apk-packages.sh` and the musl gates in other units
 - [ ] Add apk-specific package management helpers
 - [ ] Document ARM toolchain differences in handbook
 - [ ] Test full bootstrap on actual device (not emulation)
@@ -142,7 +142,7 @@ Until this completes, Ansible stays the supported path; Priority 2 (per-role CI)
 1. **Cluster topology**: Talos for offline (air-gapped) vs. KubeVirt for development isolation — decision made; working as designed
 2. **Secrets management**: Bitwarden single source of truth — decision made; working as designed
 3. **Auto-updates**: Daily systemd timer pull + apply — working as designed; no changes planned
-4. **Ansible idempotency**: All roles are fully idempotent — enforced; no exceptions
+4. **Unit idempotency**: Units are written to be idempotent; a second apply should change nothing
 
 ---
 
@@ -178,7 +178,7 @@ Until this completes, Ansible stays the supported path; Priority 2 (per-role CI)
 ### Mid-term (Q1-Q2 2027)
 
 - **AWS cost**: Ongoing AWS charges confirmed at $0 with restores verified
-- **Ansible exit**: Clean-laptop onboarding and host upgrades verified without Ansible
+- **Native onboarding**: Clean-laptop onboarding and host upgrades verified on real hardware
 - **Discovery**: New machines join inventory automatically without git edits
 - **Audit trail**: All secret access logged and queryable
 
@@ -193,10 +193,10 @@ Until this completes, Ansible stays the supported path; Priority 2 (per-role CI)
 ## Out of Scope (Explicit Non-Goals)
 
 - **Central management server**: This is single-user infrastructure; no multi-user auth model
-- **Desktop GUI management**: Ansible CLI is the intended interface
+- **Desktop GUI management**: The `just` CLI is the intended interface
 - **Cloud provider abstraction**: No multi-cloud layer; hosted services target the Spindle VPS
 - **Configuration templates for others**: Focus on personal machines first
-- **Paid tooling**: Stick with open-source (Ansible, Bitwarden, Tailscale, GitHub)
+- **Paid tooling**: Stick with open-source (mise, chezmoi, Bitwarden, Tailscale, GitHub)
 
 ---
 

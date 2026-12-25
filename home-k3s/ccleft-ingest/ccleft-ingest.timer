@@ -1,0 +1,10 @@
+[Unit]
+Description=ccleft ingest every 10 minutes (ccleft refresh 5m, claude min_interval 10m)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,6 +1,6 @@
 # Goa
 
-Home server / Ansible control node for the hanthor fleet.
+Home server for the hanthor fleet.
 
 ## Hardware
 
@@ -14,7 +14,7 @@ Debian GNU/Linux 13 (trixie), kernel 6.18.29
 
 ## Role
 
-- **Fleet control plane** — runs [Ansible](https://www.ansible.com/) to manage all nodes
+- Applies its own configuration with `just apply`, like every other host; there is no control node
 - Primary pi-coding-agent development host
 - Inventory + health check hub (`just inventory`, `just doctor`)
 

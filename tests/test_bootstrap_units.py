@@ -162,3 +162,66 @@ esac
         assert cache.read_text() == env["BW_SESSION"]
         assert cache.stat().st_mode & 0o777 == 0o600
     assert not list(tmp_path.glob(".bw_session.*"))
+
+
+TAILSCALE_STUB = r'''
+case "$1" in
+  status) [ -e "$HOME/connected" ] ;;
+  up) echo "tailscale up" >> "$HOME/calls"; : > "$HOME/connected" ;;
+esac
+'''
+
+
+def run_ensure_tailscale(stub_env, os_id, **managers):
+    """Run ensure_tailscale with only the given package managers (name -> works?) on PATH."""
+    bindir, env = stub_env
+    for tool in ("bash", "sh", "cat", "chmod", "cp", "mktemp", "rm", "seq", "sleep"):
+        (bindir / tool).symlink_to(shutil.which(tool))
+    home = Path(env["HOME"])
+    write_stub(home, "tailscale-stub", TAILSCALE_STUB)
+    install = 'cp "$HOME/tailscale-stub" "$STUB_BIN/tailscale"\n'
+    write_stub(bindir, "sudo", 'exec "$@"\n')
+    write_stub(bindir, "hostname", "echo test\n")
+    for service in ("systemctl", "rc-update", "rc-service"):
+        write_stub(bindir, service, f'echo "{service} $*" >> "$HOME/calls"\n')
+    for name, works in managers.items():
+        write_stub(bindir, name, f'echo "{name} $*" >> "$HOME/calls"\n' + (install if works else "exit 1\n"))
+    # The downloaded script records that it ran, then installs like the real one.
+    write_stub(bindir, "curl", r'''
+echo "curl $*" >> "$HOME/calls"
+while [ "$1" != -o ]; do shift; done
+printf '%s\n' 'echo install.sh >> "$HOME/calls"' 'cp "$HOME/tailscale-stub" "$STUB_BIN/tailscale"' > "$2"
+''')
+    env.update(PATH=str(bindir), STUB_BIN=str(bindir), TMPDIR=str(home))
+    script = 'source "$1/bootstrap.sh" --name test --type desktop; OS="$2"; ensure_tailscale'
+    result = subprocess.run([shutil.which("bash"), "-c", script, "bash", str(REPO), os_id],
+                            env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    calls = (home / "calls").read_text().splitlines()
+    assert calls[-1] == "tailscale up"
+    return calls[:-1]
+
+
+@pytest.mark.parametrize("os_id, manager, expected", [
+    ("fedora", "dnf", ["dnf install -y tailscale", "systemctl enable --now tailscaled"]),
+    ("arch", "pacman", ["pacman -Sy --noconfirm tailscale", "systemctl enable --now tailscaled"]),
+    ("bluefin", "brew", ["brew install tailscale", "brew services start tailscale"]),
+])
+def test_tailscale_uses_package_manager_without_downloading(stub_env, os_id, manager, expected):
+    assert run_ensure_tailscale(stub_env, os_id, **{manager: True}) == expected
+
+
+def test_tailscale_tries_brew_when_system_package_fails(stub_env):
+    assert run_ensure_tailscale(stub_env, "fedora", dnf=False, brew=True) == [
+        "dnf install -y tailscale", "brew install tailscale", "brew services start tailscale"]
+
+
+@pytest.mark.parametrize("managers, tried", [
+    ({}, []),
+    ({"dnf": False, "brew": False}, ["dnf install -y tailscale", "brew install tailscale"]),
+])
+def test_tailscale_script_is_only_a_fallback(stub_env, managers, tried):
+    calls = run_ensure_tailscale(stub_env, "fedora", **managers)
+    assert calls[:len(tried)] == tried
+    assert calls[len(tried)].startswith("curl ") and "https://tailscale.com/install.sh" in calls[len(tried)]
+    assert calls[len(tried) + 1:] == ["install.sh"]

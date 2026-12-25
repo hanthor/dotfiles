@@ -1,0 +1,149 @@
+# Konflux janitor: delete Succeeded Tekton pods in default-tenant.
+#
+# Why: Tekton PipelineRuns have no ttlSecondsAfterFinished equivalent, so
+# succeeded pods accumulate until a human deletes them. On 2026-12-19
+# succeeded-pod accumulation alone took karnataka /var 85% -> 91% in ~2h
+# during a retrigger drain; manual deletion (failed pods kept) brought it
+# to 64%. This CronJob is that manual step, automated.
+#
+# Scope is deliberately narrow:
+#   - Succeeded pods only, Tekton-labelled, default-tenant only, older
+#     than SUCCEEDED_POD_TTL_HOURS since their last container finished.
+#   - Failed pods are NEVER touched: their logs are the only root-cause
+#     evidence until the failure filer snapshots them into GitHub issues
+#     (utah-packages#1543). Do not widen this to failed pods to fix disk
+#     pressure; succeeded pods are the disk problem.
+#   - PipelineRun/TaskRun CRs and PVCs are out of scope here; check
+#     whether the installed Tekton/Konflux operator already prunes CRs
+#     before adding custom deletion for them.
+#
+# DRY_RUN=true by default: the first week it only logs what it would
+# delete. Flip to "false" after reviewing one full cohort of dry-run
+# output (README.md, step J1). Batch-capped, hourly at :17 (off the
+# cohort's top-of-hour retrigger pattern).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: konflux-janitor
+  namespace: default-tenant
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: konflux-janitor
+  namespace: default-tenant
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "delete"]
+  # Deliberately absent: secrets, pods/log, pods/exec, PVCs,
+  # PipelineRuns/TaskRuns, any cluster-scoped verb.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: konflux-janitor
+  namespace: default-tenant
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: konflux-janitor
+subjects:
+  - kind: ServiceAccount
+    name: konflux-janitor
+    namespace: default-tenant
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: konflux-janitor
+  namespace: default-tenant
+spec:
+  schedule: "17 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 3600
+      activeDeadlineSeconds: 600
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: konflux-janitor
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: janitor
+              image: docker.io/alpine/k8s:1.34.13@sha256:4011c68d73de6803987509ad1ab9520124a27e31484e3f0e45f95a74ecac7a45
+              env:
+                - name: DRY_RUN
+                  value: "true" # flip only after dry-run cohort review
+                - name: NAMESPACE
+                  value: default-tenant
+                - name: SUCCEEDED_POD_TTL_HOURS
+                  value: "1"
+                - name: BATCH_CAP
+                  value: "200"
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  # Cutoff as an ISO-8601 UTC string; finishedAt values
+                  # from the API are the same format, so string
+                  # comparison is chronological comparison.
+                  now=$(date -u +%s)
+                  cutoff=$(date -u -d "@$((now - SUCCEEDED_POD_TTL_HOURS * 3600))" +%Y-%m-%dT%H:%M:%SZ)
+                  echo "janitor dry_run=${DRY_RUN} ns=${NAMESPACE} cutoff=${cutoff} cap=${BATCH_CAP}"
+                  # One line per succeeded Tekton pod: name, then every
+                  # container's finishedAt. The pod's completion time is
+                  # the latest of those.
+                  pods=$(kubectl -n "${NAMESPACE}" get pods \
+                    -l tekton.dev/pipelineRun \
+                    --field-selector=status.phase=Succeeded \
+                    -o jsonpath='{range .items[*]}{.metadata.name}{range .status.containerStatuses[*]} {.state.terminated.finishedAt}{end}{"\n"}{end}')
+                  candidates=0
+                  deleted=0
+                  # Word-splitting is the parsing here; pod names and
+                  # timestamps contain no spaces or glob characters.
+                  # shellcheck disable=SC2086
+                  printf '%s\n' "${pods}" | while read -r name finished; do
+                    [ -n "${name}" ] || continue
+                    latest=""
+                    for ts in ${finished}; do
+                      case "${ts}" in
+                        ????-??-??T*) [ "${ts}" \> "${latest}" ] && latest="${ts}" ;;
+                      esac
+                    done
+                    # No finishedAt (should not happen for Succeeded):
+                    # keep the pod rather than guess its age.
+                    [ -n "${latest}" ] || { echo "keep ${name}: no finishedAt"; continue; }
+                    [ "${latest}" \< "${cutoff}" ] || continue
+                    candidates=$((candidates + 1))
+                    if [ "${candidates}" -gt "${BATCH_CAP}" ]; then
+                      echo "batch cap ${BATCH_CAP} reached; rest next run"
+                      break
+                    fi
+                    if [ "${DRY_RUN}" = "true" ]; then
+                      echo "would delete ${name} finished=${latest}"
+                    else
+                      kubectl -n "${NAMESPACE}" delete pod "${name}" --ignore-not-found --wait=false
+                      deleted=$((deleted + 1))
+                    fi
+                  done
+                  echo "janitor done dry_run=${DRY_RUN}"

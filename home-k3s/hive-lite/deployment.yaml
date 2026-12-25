@@ -1,0 +1,115 @@
+# hive-lite daemon Deployment — TEMPLATE, replicas: 0 on purpose.
+#
+# DO NOT scale up until README.md's gates are met:
+#   1. a published hive-lite daemon image (today the binary is a host
+#      install, ~/.local/bin/hive-lite; the runner image is
+#      localhost/hive-lite-runner:poc — neither exists in a registry);
+#   2. a session launcher that contains sessions: either a Kubernetes
+#      Job launcher in crux/hive-lite (sessions as pods, the #378 goal)
+#      or a proven nested-rootless-podman spike inside this pod's
+#      cgroup. Moving only the daemon into k8s while it still spawns
+#      host podman would NOT bound session load — the 2026-12-18
+#      incident (67 pi, load 66-115) was sessions, not the daemon;
+#   3. owner placement decision (reef/school per host) and cutover.
+#
+# One Deployment per spoke: copy this file, set SPOKE, config and PVC.
+# Secrets are referenced, never inlined: create them out of band from
+# the current ~/.config/hive-lite/<spoke>/env + gh-app-key.pem, e.g.
+#   kubectl -n hive-lite create secret generic hive-lite-reef \
+#     --from-env-file=env --from-file=gh-app-key.pem
+# (run on the host; never commit the values).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hive-lite
+  namespace: hive-lite
+# The daemon needs API access ONLY if/when it launches session Jobs.
+# Until then: no token, no RBAC. The Job-launcher change must add a
+# Role scoped to jobs/pods in this namespace and flip this to true.
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hive-lite-reef
+  namespace: hive-lite
+  labels:
+    app.kubernetes.io/name: hive-lite
+    app.kubernetes.io/part-of: hive-lite
+    hive-lite/spoke: reef
+spec:
+  replicas: 0 # <-- gate: see header. Cutover sets 1, host unit stops first.
+  strategy:
+    type: Recreate # never two daemons on one hive.db (SQLite, single writer)
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hive-lite
+      hive-lite/spoke: reef
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hive-lite
+        app.kubernetes.io/part-of: hive-lite
+        hive-lite/spoke: reef
+    spec:
+      serviceAccountName: hive-lite
+      automountServiceAccountToken: false
+      priorityClassName: hive-lite-daemon
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: hive-lite
+          # TODO(gate 1): published, digest-pinned daemon image.
+          image: ghcr.io/tuna-os/hive-lite:TODO-not-published
+          imagePullPolicy: IfNotPresent
+          args: ["run"]
+          env:
+            - name: HIVE_LITE_CONFIG
+              value: /etc/hive-lite/hive.toml
+            - name: HOME
+              value: /var/lib/hive-lite
+          envFrom:
+            - secretRef:
+                name: hive-lite-reef # created out of band, see header
+                optional: true
+          ports:
+            - name: status
+              containerPort: 3109 # reef listen; school is 3108 — per spoke
+          resources:
+            # Daemon is ~50Mi; headroom is git clone/fetch page cache.
+            # Sessions get their own pods/limits, not this budget.
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "2", memory: 4Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: state, mountPath: /var/lib/hive-lite}
+            - {name: config, mountPath: /etc/hive-lite, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: hive-lite-reef-state
+        - name: config
+          configMap:
+            name: hive-lite-reef-config # hive.toml.<spoke>, paths adapted
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 512Mi}
+---
+# State: hive.db (SQLite WAL), repo mirrors, worktrees, run homes.
+# local-path is node-local RWO: the spoke is pinned to this cluster,
+# which is why placement (gate 3) is an owner decision, not a detail.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hive-lite-reef-state
+  namespace: hive-lite
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 100Gi # mirrors + cargo/rust caches; size from host du first

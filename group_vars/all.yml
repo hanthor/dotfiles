@@ -116,7 +116,7 @@ core_tap_brews:
 # ── Desktop-only packages ────────────────────────────────────────
 # Trimmed to essentials — Bluefin already ships gcc, python, node, etc.
 desktop_taps:
-  - hanthor/tap
+  - ublue-os/tap
 desktop_brews:
   - aria2
   - btop
@@ -133,7 +133,6 @@ desktop_brews:
   - act
   - actionlint
   - aichat
-  - ansible
   - block-goose-cli
   - charmbracelet/tap/crush
   - cmake
@@ -172,7 +171,7 @@ desktop_brews:
   - gogcli
   - typst
   - ublue-os/experimental-tap/bluefin-cli
-  - hanthor/tap/linux-mcp-server
+  - ublue-os/tap/linux-mcp-server
   - uutils-diffutils
   - uutils-findutils
   - uv

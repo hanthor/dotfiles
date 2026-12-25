@@ -6,6 +6,7 @@
 
 - [Architecture](architecture.md)
 - [Units](units.md)
+  - [What replaced Ansible](ansible-migration.md)
 - [Tailnet hygiene](tailnet.md)
 - [Inventory & Groups](inventory.md)
 - [Secrets with Bitwarden](bitwarden.md)
@@ -29,20 +30,32 @@
   - [Kerala](desktop/kerala/README.md)
 - [Servers]()
   - [Bihar](servers/bihar.md)
+    - [Upgrade Stalwart](servers/stalwart-upgrade.md)
+    - [Stalwart client IPs and auto-ban](servers/stalwart-client-ip.md)
+    - [Stalwart administrator hardening](servers/stalwart-admin-hardening.md)
+    - [Stalwart token policy](servers/stalwart-token-policy.md)
+    - [Stalwart brand](servers/stalwart-brand.md)
+    - [Stalwart passkeys](servers/stalwart-passkeys.md)
+    - [Single sign-on for the other services](servers/bihar-sso.md)
   - [Karnataka](servers/karnataka.md)
-  - [Home k3s & KubeStellar](servers/home-k3s.md)
-  - [Hives hosting & failover](servers/hives.md)
+  - [Home k3s cluster](servers/home-k3s.md)
+  - [Stalwart: open client registration](servers/stalwart-dcr.md)
+  - [Stalwart: mail for reilly.asia](servers/stalwart-mail.md)
+  - [Stalwart: calendars and contacts](servers/stalwart-dav.md)
+  - [Identity monitoring (Stalwart)](servers/identity-monitoring.md)
+  - [Identity break-glass](servers/identity-break-glass.md)
+  - [Hives hosting & failover (off)](servers/hives.md)
   - [Spindle VPS (matrix.reilly.asia)](servers/spindle-vps/README.md)
     - [Upgrade to main (draft)](servers/spindle-vps/upgrade-to-main.md)
     - [2026-11 media and sync incident](servers/spindle-vps/incident-2026-11-17-media.md)
-  - [Punjab (agent box)](servers/punjab/README.md)
+  - [Punjab (retired)](servers/punjab/README.md)
   - [Goa](servers/goa/README.md)
   - [Home Kubernetes Images (not deployed)](servers/home-k8s-images.md)
 
 # TunaOS Infrastructure
 
 - [TunaOS AWS Account & IaC](servers/aws/README.md)
-  - [Hive Agent Fleet](cluster/hive.md)
+  - [Hive Agent Fleet (off)](cluster/hive.md)
 
 # Roles Reference
 

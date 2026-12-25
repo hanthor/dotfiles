@@ -225,6 +225,7 @@ render_service() {
     esac
     [ "$branch" = 1 ] || continue
     line=${line//'{{ brew_prefix }}'/"$brew_prefix"}
+    # Literal placeholder text from the template, not Ansible: see docs/src/ansible-migration.md.
     line=${line//"{{ ansible_facts['env']['HOME'] }}"/"$HOME"}
     line=${line//'{{ dotfiles_update_delay_seconds | default(60) }}'/"$delay"}
     if [[ "$line" == *'{{'* || "$line" == *'{%'* ]]; then

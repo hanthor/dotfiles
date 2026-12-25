@@ -2,7 +2,7 @@
 title = "Infrastructure Handbook"
 authors = ["James Reilly"]
 language = "en"
-description = "James Reilly's personal fleet (Ansible dotfiles) and the TunaOS infrastructure it administers"
+description = "James Reilly's personal fleet (native dotfiles units) and the TunaOS infrastructure it administers"
 
 [build]
 build-dir = "book"

@@ -12,7 +12,7 @@
 #   3 — vault is unauthenticated (needs `bw login` first)
 #   4 — interactive unlock failed
 #
-# The bitwarden role reads /tmp/bw_session directly, so callers don't need to
+# units/lib.sh reads /tmp/bw_session directly, so callers don't need to
 # do anything with the cached file — just `export BW_SESSION=$(scripts/bw-unlock.sh)`.
 
 set -euo pipefail

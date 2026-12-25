@@ -30,7 +30,7 @@ fi
 emit_sshd_acceptenv() { printf 'AcceptEnv BW_SESSION BW_CLIENTID BW_CLIENTSECRET\n'; }
 emit_sshd_hardening() {
   cat <<'EOF'
-# Managed by dotfiles (sshd role, sshd_harden)
+# Managed by dotfiles (units/sshd.sh, sshd_harden)
 PermitRootLogin no
 PasswordAuthentication no
 KbdInteractiveAuthentication no

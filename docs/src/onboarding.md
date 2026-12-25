@@ -79,6 +79,11 @@ uses the unprivileged path described below. Bootstrap reports failure if a phase
 or Bitwarden setup fails. Review unit output: skips and partial results are not
 proof that every host component is configured.
 
+If Tailscale is missing, bootstrap installs it from the system package manager
+(dnf, apk, pacman or zypper), then from Homebrew. It downloads and runs
+`tailscale.com/install.sh` only when neither works, as on Debian and Ubuntu
+without Homebrew.
+
 ## After Bootstrap Completes
 
 Bootstrap ends with shell environment setup instructions. The critical next step is to start a new shell and run the first full apply:

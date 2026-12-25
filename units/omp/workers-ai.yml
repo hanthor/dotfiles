@@ -1,0 +1,27 @@
+# Free waterfall on Cloudflare Workers AI, installed by units/omp only when
+# CLOUDFLARE_ACCOUNT_ID is set: omp warns at every start about a chain whose
+# provider it does not know, so this stays out of routing.yml.
+# `models` is merged into ~/.omp/agent/models.yml, `config` into config.yml.
+# The unit adds baseUrl, because omp does not expand variables there.
+models:
+  providers:
+    workers-ai:
+      api: openai-completions
+      apiKey: CLOUDFLARE_API_TOKEN # variable name; omp reads the value at run time
+      models:
+        - id: "@cf/zai-org/glm-4.7-flash"
+          name: GLM 4.7 Flash (Workers AI)
+          reasoning: true
+          contextWindow: 131072
+        - id: "@cf/openai/gpt-oss-120b"
+          name: gpt-oss-120b (Workers AI)
+          reasoning: true
+          contextWindow: 128000
+config:
+  modelRoles:
+    free: workers-ai/@cf/zai-org/glm-4.7-flash # start with: omp --model pi/free
+  retry:
+    fallbackChains:
+      free:
+        - workers-ai/@cf/zai-org/glm-4.7-flash
+        - workers-ai/@cf/openai/gpt-oss-120b

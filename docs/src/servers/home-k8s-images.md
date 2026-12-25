@@ -5,6 +5,9 @@ These are proposed bootable K3s images, not the current OS or workloads of eithe
 The Utah-based images built in CI; the starter ISO was about 5.94 GiB.
 Acceptance allows media up to 8 GiB, but the publication workflow still
 rejects release assets of 2 GiB or more ([issue #351](https://github.com/hanthor/dotfiles/issues/351)).
+No Utah build has been published: do not treat the existing dated releases as
+accepted Utah builds. See [Large release media](#large-release-media) for the
+proposed way past the limit.
 In [CI](https://github.com/hanthor/dotfiles/actions/runs/40605226540), the
 starter installer completed, but its installed VM never presented a serial
 login within ten minutes; installation and cluster acceptance did not pass.
@@ -15,6 +18,13 @@ image now guards the authenticated serial getty using the kernel's sysfs UART
 type. A subsequent [CI run](https://github.com/hanthor/dotfiles/actions/runs/40623765935)
 passed installer acceptance, including authenticated serial login, bootc switch
 and a two-node K3s check. Physical serial recovery remains unverified.
+Later runs, including [51408987065](https://github.com/hanthor/dotfiles/actions/runs/51408987065),
+stopped at the starter's sudo step. The test driver now also accepts the prompt
+of sudo-rs, which Utah ships. Run
+[51418641218](https://github.com/hanthor/dotfiles/actions/runs/51418641218)
+passed the sudo step and stopped at the iSCSI identity check; the driver now
+accepts an initiator name file with a comment header. Installer acceptance must
+pass again before any publication.
 
 ## Image Variants
 
@@ -50,6 +60,26 @@ Download dated ISO releases from [GitHub Releases](https://github.com/hanthor/do
 - `SHA256SUMS` — checksums for all artifacts
 - `provenance.json` — builder details (source commits, acceptance proofs)
 
+### Large release media
+
+GitHub limits each release asset to less than 2 GiB. The proposal is to keep
+publishing on GitHub Releases and split larger files with
+`server-images/split-release.py`. **The publication workflow does not call it yet.**
+
+- `SHA256SUMS` keeps the checksum of each whole, accepted file. The script
+  refuses a file that does not match it, and checks that the parts restore it.
+- `SHA256SUMS.parts` lists the checksums of the parts (1900 MiB each at most).
+- Files are split in place, so CI needs free space for one part, not for a
+  second copy of the media. The split must come after the registry push, which
+  needs the whole OCI archives.
+
+To restore a split file, download all its parts and `SHA256SUMS`, then:
+
+```bash
+cat bihar-installer.iso.part-* > bihar-installer.iso
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
 ### Development/Testing
 
 Build locally:
@@ -57,6 +87,63 @@ Build locally:
 just server-images          # Builds all three variants to localhost/home-k8s-*:testing
 just server-installer bihar ghcr.io/hanthor/home-k8s-bihar:testing artifacts/bihar.iso
 ```
+
+### Tacklebox installer media (prototype)
+
+[Tacklebox](https://github.com/tuna-os/tacklebox) is meant to replace the
+custom media scripts ([issue #318](https://github.com/hanthor/dotfiles/issues/318)).
+**No Tacklebox ISO has booted or installed anything yet.** The released ISOs
+still come from `just server-installer`; use Tacklebox media only in a
+disposable VM.
+
+```bash
+just server-images                                  # the payloads, in your rootless store
+just server-tacklebox-installer --dry-run all       # list the choices and the recipe
+just server-tacklebox-installer bihar artifacts/tacklebox/bihar-installer.iso
+just server-tacklebox-installer all artifacts/tacklebox/home-k8s.iso
+```
+
+The dry run needs no root. It exports each image as an OCI layout, checks every
+blob, refuses a payload of another profile or architecture, and lists the
+tracking reference and manifest digest of `starter`, `bihar` and `karnataka`.
+`--payloads DIR` uses the layouts `DIR/<profile>` instead of exporting them. A
+build copies them first, following symlinks, and verifies and embeds that copy.
+
+**What is on the media.** Each profile has its own live root, made from its node
+image, with the pinned Fisherman backend and `bootc-installer-tui`. It also
+embeds that same image unmodified at `/usr/share/home-k8s/payload`, bound by
+digest in `/etc/bootc-installer/media-input.json`. The installer steps are the
+ones [below](#from-installer-iso). The payload does not use Tacklebox's
+`offline_payloads`: the pinned Fisherman binds only an OCI layout to a digest,
+not an image store. The build adds no desktop or Flatpaks and turns off the
+desktop session Tacklebox sets up. The node images still contain Utah's
+GNOME packages, with GDM masked.
+
+**Multi-boot.** `all` makes one ISO with a boot menu entry per profile. The
+installed images stay separate; the ISO stores files they share once. The menu
+starts `starter` after five seconds, which installs nothing by itself. Use the
+ISO for a USB stick too: Tacklebox's writable-disk mode ignores the live
+customization, so it would carry no installer.
+
+**Build requirements.**
+
+- Linux x86_64 with `podman`, `skopeo`, `go`, `git`, `python3` 3.11 or later, and `sudo`.
+- A clean Fisherman checkout in `FISHERMAN_SRC` at the revision pinned in
+  `server-images/build-tacklebox-installer.sh`.
+- Root. The digest-pinned Tacklebox container runs `--privileged` with the
+  host's `/dev` and root's container storage, so use a build host you trust it
+  with. No physical disk is a build target.
+- Free space in `/var/tmp` and `/var/lib/containers` for several copies of each
+  image. Tacklebox leaves its live images in root's storage: list them with
+  `sudo podman images localhost/tbox-live-custom` and remove them there.
+
+**Boot requirements.** UEFI only, with Secure Boot disabled: Tacklebox writes an
+unsigned systemd-boot chain. Live media runs with SELinux permissive, as the
+current ISOs do; the payload keeps enforcing mode.
+
+Each ISO gets a `.provenance.json` file with its SHA-256, the source pins and the
+payload digests. Still to do: VM installation and cluster acceptance, noVNC
+acceptance, the 2 GiB release asset limit, then removal of the old scripts.
 
 ### Container Registry
 

@@ -1,0 +1,22 @@
+{
+  "accent": "fern",
+  "accents": {
+    "fern": { "light": "#35664f", "dark": "#92c5a5" },
+    "ocean": { "light": "#2f5d62", "dark": "#8fc1c9" },
+    "clay": { "light": "#a34a24", "dark": "#d8976f" },
+    "ochre": { "light": "#7a6116", "dark": "#d3b95c" }
+  },
+  "branding": {
+    "displayName": "reilly.asia",
+    "footerText": "reilly.asia",
+    "logo": "logo.svg",
+    "icon": "icon.png"
+  },
+  "http": {
+    "redirectRoot": "/account"
+  },
+  "oauthClients": {
+    "frappe-life": "Frappe life hub (bihar)",
+    "spindle": "Matrix (reilly.asia)"
+  }
+}

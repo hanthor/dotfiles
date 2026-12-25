@@ -10,7 +10,8 @@ those machines unattended. Executable fleet changes require owner review.
 |---|---|---|
 | **Renovate** | minor/patch/digest bumps (pi npm deps, Go, GitHub Actions), weekly lockfile maintenance | yes, once CI is green |
 | **Renovate** (cluster) | image/chart bumps in `talos-k8s/`, grouped weekly, label `deploy-needed` | **no** — manifests are applied by hand, so a merge would only make git lie about the cluster |
-| **Hive** (school, reef and hanthor spokes on [bihar, with karnataka as standby](cluster/hive.md#current-deployment-bihar-karnataka-standby); Apps `hanthor-hive-agent` and `tuna-reef-hive`) | its agents open PRs labelled `hold`; the Hive itself only merges PRs labelled `lgtm` | only if the PR stays inside the carve-outs below. school and reef cover only `tuna-os/*`; the **hanthor** spoke (hive.reilly.asia, see below) lists this repo in its roster, so Hive PRs here come from it |
+| **Renovate** (units) | the pinned `ccleft` commit in `units/omp.sh` and the font releases in `units/fonts.sh` and `units/bluefin.sh`, weekly | **no**, `units/` needs the owner's review |
+| **Hive** | **Off since December 2026**, see [Hives hosting](servers/hives.md). Its workflow and labels below still exist but no Hive opens PRs here | n/a |
 | **You** | review onboarding and other owned changes | admin bypass is available, but onboarding uses a PR |
 
 ## The gate
@@ -52,18 +53,7 @@ blocks pushes that contain a recognised credential.
   in `agent-automerge.yml`'s comment logic). Only do that for paths that never
   execute on the fleet.
 
-## Hive config lives on its volume
+## Hive configuration
 
-Each live spoke persists its configuration to `data/hive.yaml.runtime` next to
-the seed `config/hive.yaml`, and the runtime file wins on restart, so roster or
-level changes made in the dashboard stick. hive.reilly.asia is the `hanthor`
-spoke on bihar (rebuilt 2026-11-19); its seed is
-[`hives/hanthor/hive.yaml`](https://github.com/hanthor/dotfiles/blob/master/hives/hanthor/hive.yaml).
-The AWS-era ConfigMap in `talos-k8s/hive/spokes/hanthor/manifest.yaml` is
-history. For the live files, read-only inspection and the safe edit procedure,
-see the
-[Hive operations guide](cluster/hive.md#current-deployment-bihar-karnataka-standby):
-
-```bash
-ssh james@bihar 'sudo podman ps --filter name=hives-; sudo cat /var/srv/hives/hanthor/data/hive.yaml.runtime'
-```
+The Hives are off. For their old files and edit procedure, see the
+[Hive operations guide](cluster/hive.md).

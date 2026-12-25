@@ -37,5 +37,5 @@ the host or MagicDNS is currently reachable.
 | termux (ssh `:8022`) | phone | termux_hosts |
 | matrix | remote | vps — retired |
 | telengana | remote | vps — retired |
-| bihar | — (separate site, WiFi) | desktop — home server, hive host |
+| bihar | — (separate site, WiFi) | desktop — home server, k3s agent |
 | karnataka | reserved | server — k3s host; Tailscale `100.66.158.127` |

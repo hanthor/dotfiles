@@ -3,8 +3,8 @@
 Native-unit dotfiles and infrastructure for a personal fleet. Three distinct concerns live here:
 
 1. **Workstation config** — shells, packages, browser, SSH, Tailscale, kubeconfig, GNOME, and more
-2. **Home servers** — bihar and karnataka (Bluefin + k3s, linked by KubeStellar); the hives run on bihar with karnataka as standby. The [Talos manifests](archive/talos-k8s.md) are archived
-3. **Hosted infrastructure** — OCI spindle (Matrix, public front door, hive failover coordinator) and the retired AWS account; the AWS Talos cluster is terminated
+2. **Home servers** — bihar and karnataka (Bluefin), one k3s cluster with karnataka as the server. The [Talos manifests](archive/talos-k8s.md) are archived
+3. **Hosted infrastructure** — OCI spindle (Matrix, public front door) and the TunaOS AWS account, which runs CI runners since 2026-12-22; the AWS Talos cluster is terminated
 
 Current state of every host: **[Fleet status](fleet.md)**.
 
@@ -42,8 +42,8 @@ Fleet hosts, from `inventory.yml`:
 | dilli | desktop | Desktop | Secondary workstation |
 | kerala | desktop | Mobile | postmarketOS ARM device |
 | mumbai | desktop | VM | Debian VM on the phone, `machine_profile: cli-only` |
-| punjab | server | VM | Agent box, KubeVirt VM on karnataka |
-| bihar | desktop | Server | Home server: active hive host, KubeStellar hub |
+| punjab | server | VM | Agent box, KubeVirt VM on karnataka. **Retired** December 2026 |
+| bihar | desktop | Server | Home server: k3s agent of karnataka |
 | goa | server | Server | [Raspberry Pi 5](https://www.raspberrypi.com/products/raspberry-pi-5/) ARM server |
 | vm | server | VM | Local dev VM |
 | termux | termux_hosts | Phone | Raw Termux/Android layer |
@@ -53,7 +53,7 @@ Fleet hosts, from `inventory.yml`:
 
 Outside this inventory:
 
-- [Spindle](servers/spindle-vps/README.md) — OCI Frankfurt VPS: Matrix, LiveKit, the Caddy front door for the hives, and the [hive failover](servers/hives.md) coordinator.
+- [Spindle](servers/spindle-vps/README.md) — OCI Frankfurt VPS: Matrix, LiveKit and the Caddy front door.
 - The [AWS Talos cluster](servers/aws-k8s/cluster.md) was terminated on 2026-10-25, and the home Talos cluster was replaced by k3s ([archive](archive/talos-k8s.md)).
 
 The `llm` group is dormant (commented out in `inventory.yml`).

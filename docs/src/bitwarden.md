@@ -47,15 +47,75 @@ Common items consumed by units and scripts (the unit sources and their configura
 | `bw-api-key` | Login | `scripts/bw-resolve.sh` — `bw login --apikey` on a remote |
 | `James Bitwarden` | Login | `scripts/bw-resolve.sh` — non-interactive unlock on a remote |
 
-### Recovery items (not read by any role)
+### Recovery items (not read by any unit)
 
-These items are kept so that you can rebuild a lost host by hand. No role reads them.
+These items are kept so that you can rebuild a lost host by hand. No unit reads them.
 
 | Bitwarden Item | Type | Holds |
 |---------------|------|-------|
 | `hive-github-app-hanthor-hive-agent` | Secure Note | School's GitHub App: App ID, installation ID, PEM private key (the hub mounts the same key). See [Hive](cluster/hive.md#github-apps) |
 | `hive-github-app-tuna-reef-hive` | Secure Note | Reef's GitHub App: App ID, installation ID, PEM private key |
 | `hive-spindle-env` | Secure Note | The hives' `.env` (hub secret, dashboard token, omp broker token, provider keys). It was `/srv/hives/.env` on spindle and is now `/var/srv/hives/.env` on bihar and karnataka. The item name has not changed |
+
+### Kubernetes Secrets: identity, Life Hub and home-proxy
+
+Bitwarden is the source of truth for these Secrets. They are created by hand on the home
+cluster and are never in git. The value is in the item's password field unless the row says
+otherwise.
+
+| Secret | Keys | Bitwarden item |
+|--------|------|----------------|
+| `identity/stalwart-admin` | see the live Secret | `id.reilly.asia (Stalwart admin)` |
+| `identity/stalwart-james` | see the live Secret | `id.reilly.asia (Stalwart SSO)`. Temporary: see below |
+| `life/oidc-stalwart` | `client-secret` | `life/oidc-stalwart` (**to create**) |
+| `identity/oidc-frappe-life` | see the live Secret | `life/oidc-stalwart`: the same OAuth client secret |
+| `identity/oidc-spindle` | see the live Secret | `identity/oidc-spindle` (**to create**): Spindle's OAuth client secret |
+| `life/life-secrets` | `db-root-password` | `life/life-secrets db-root-password` (**to create**) |
+| | `admin-password` | `life.home.reilly.asia (Frappe Administrator)`. If it is missing, [create it from the break-glass page](servers/identity-break-glass.md#copy-the-frappe-password-to-bitwarden) |
+| `life/backup-oci` | `par_url` | `life-backups (bihar Frappe → Oracle)`: the write-only Oracle upload URL. Open the item to find it: it also holds the `age` identity that decrypts the backups. The URL expires 2028-12-31 |
+| `home-proxy/cloudflare` | `CF_API_TOKEN` | `cloudflare-api-token`: the Cloudflare DNS token. Open the item to see which field holds it |
+| `home-proxy/ts-authkey` | `TS_AUTHKEY` | None. It is a single-use Tailscale key: make a new one with `tag:k8s` when you recreate the Secret |
+
+List the keys of a Secret without its values:
+
+```bash
+kubectl --context karnataka-k3s -n identity get secret stalwart-admin -o json | jq '.data | keys'
+```
+
+**Fill the vault first.** For each item marked "to create", make a Login item with the value
+that is in the cluster now. For the Frappe password, use the break-glass page: it also checks
+that the value works. Do this before you delete or rebuild anything: there is no other copy.
+
+**Recreate a Secret** (bash, unlocked vault). Values do not appear in the process list, and
+an empty or missing item stops the command:
+
+```bash
+(
+  set -euo pipefail
+  db=$(bw get password 'life/life-secrets db-root-password'); [ -n "$db" ]
+  admin=$(bw get password 'life.home.reilly.asia (Frappe Administrator)'); [ -n "$admin" ]
+  kubectl --context karnataka-k3s -n life create secret generic life-secrets --dry-run=client -o yaml \
+    --from-file=db-root-password=<(printf %s "$db") \
+    --from-file=admin-password=<(printf %s "$admin") |
+    kubectl --context karnataka-k3s apply --server-side --force-conflicts -f -
+)
+```
+
+The other Secrets use the same form with their own namespace, name, keys and items. Then
+restart the workloads that read the Secret.
+
+A Secret is only a copy of the credential. To **change** a password, change it in the
+application (MariaDB, Frappe, Stalwart) and in Bitwarden, then recreate the Secret. The OAuth
+client secret must be the same in Stalwart's `frappe-life` client and in both Secrets.
+Spindle's must be the same in Stalwart's `spindle` client.
+
+**Remove `identity/stalwart-james`** when the owner has changed that password and enrolled
+passkeys. First make sure that nothing reads it:
+
+```bash
+kubectl --context karnataka-k3s -n identity get deploy,sts,cronjob -o yaml | grep stalwart-james   # no output
+kubectl --context karnataka-k3s -n identity delete secret stalwart-james
+```
 
 ## Running Without Secrets
 

@@ -608,3 +608,8 @@ server-images tag="testing":
 # Build UEFI live media with bootc-installer-tui and this node's offline payload.
 server-installer node target_ref output tag="testing":
     "{{justfile_directory()}}/server-images/build-installer.sh" {{quote(node)}} {{quote(target_ref)}} {{quote(output)}} {{quote(tag)}}
+
+# Tacklebox installer media (prototype): `--dry-run all` lists the choices, `bihar OUT.iso` builds with sudo.
+[positional-arguments]
+server-tacklebox-installer *args:
+    @"{{justfile_directory()}}/server-images/build-tacklebox-installer.sh" "$@"

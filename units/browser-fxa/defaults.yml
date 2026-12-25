@@ -10,4 +10,5 @@ fxa_bw_item: "accounts.firefox.com"
 fxa_bw_username: ""
 
 # Path to the venv where PyFxA will be installed
+# Literal placeholder text from the template, not Ansible: see docs/src/ansible-migration.md.
 fxa_venv_path: "{{ ansible_facts['env']['HOME'] }}/.local/venvs/fxa"

@@ -39,7 +39,7 @@ matrix.reilly.asia {
 	}
 }
 
-# Spindle's built-in OIDC provider (oidc_issuer); MAS retired 2026-11-16.
+# Spindle's built-in OIDC provider (oidc_issuer), since 2026-11-16.
 auth.reilly.asia {
 	reverse_proxy spindle:8008
 }

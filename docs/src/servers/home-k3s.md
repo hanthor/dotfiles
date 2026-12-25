@@ -1,13 +1,25 @@
-# Home k3s and KubeStellar
+# Home k3s cluster
 
-bihar and karnataka each run a **separate single-node k3s** on Bluefin. They
-replace the two-node Talos cluster ([archive](../archive/talos-k8s.md)).
-**KubeStellar** on bihar connects the two clusters. The hosts are not on the same
-LAN, so all cluster traffic uses the tailnet.
+karnataka and bihar form **one k3s cluster** (v1.36.5+k3s1) since 2026-12-19:
 
-The kits are in [`home-k3s/`](https://github.com/hanthor/dotfiles/tree/master/home-k3s):
-`bihar/` and `karnataka/` each contain `install-host.sh`, `config.yaml`,
-`k3s.service`, `wait-tailnet.sh` and `resolv.conf`.
+| | karnataka | bihar |
+|---|---|---|
+| Role | the only server, embedded etcd | agent |
+| Service | `k3s.service` | `k3s-agent.service` |
+| Taint | none | `tuna-os/slow-link=true:NoSchedule` |
+| Config | `/etc/rancher/k3s/config.yaml`, copy in `home-k3s/karnataka/` | `/etc/rancher/k3s/config.yaml` on the host only |
+
+The hosts are not on the same LAN, so all cluster traffic uses the tailnet. bihar's
+Wi-Fi uplink is slow, hence the taint.
+
+**What runs on the cluster is in git.** Flux applies
+[tuna-os/cluster](https://github.com/tuna-os/cluster) (CI, caches, hive-lite) and the
+private `hanthor/home-cluster` (personal services). etcd, snapshots and the restore
+steps are in tuna-os/cluster
+[`docs/control-plane.md`](https://github.com/tuna-os/cluster/blob/main/docs/control-plane.md).
+
+> **Do not run `home-k3s/bihar/install-host.sh` or `reset-k3s.sh`.** They belong to
+> the separate k3s server that bihar ran before 2026-12-19.
 
 ## Shared design
 
@@ -16,7 +28,7 @@ The kits are in [`home-k3s/`](https://github.com/hanthor/dotfiles/tree/master/ho
 - The API server, kubelet and node IP bind to the **tailnet IP only**.
   Flannel uses `tailscale0`.
 - traefik and servicelb are disabled. Services are exposed with `tailscale serve`
-  (karnataka) or ingress-nginx (bihar, KubeStellar only).
+  on karnataka.
 - Pod DNS uses `resolv.conf` (1.1.1.1 and 1.0.0.1).
 - SELinux on the host stays enforcing. The k3s SELinux module cannot be installed
   on bootc.
@@ -33,22 +45,190 @@ firewall-cmd --permanent --policy k3s-pod-egress --set-target CONTINUE
 firewall-cmd --permanent --policy k3s-pod-egress --add-ingress-zone internal
 firewall-cmd --permanent --policy k3s-pod-egress --add-egress-zone public
 firewall-cmd --permanent --policy k3s-pod-egress --add-rich-rule='rule family=ipv4 source address=10.42.0.0/16 accept'
-# API (and KubeStellar on bihar) from the tailnet only
+# karnataka only: API from the tailnet
 firewall-cmd --permanent --zone=public --add-rich-rule='rule family=ipv4 source address=100.64.0.0/10 destination address=<tailnet-ip>/32 port port=6443 protocol=tcp accept'
 ```
 
-bihar's `install-host.sh` applies these rules. On karnataka the rules were applied
-by hand.
+On karnataka, [`home-k3s/firewall.sh`](https://github.com/hanthor/dotfiles/blob/master/home-k3s/firewall.sh)
+manages these rules. `--check` is read-only. `--apply` never reloads firewalld.
 
-### Differences
+#### Activate and roll back pod egress on karnataka
 
-| | bihar | karnataka |
-|---|---|---|
-| service CIDR | `10.96.0.0/12` (KubeFlex's vcluster hard-codes the kind range) | k3s default `10.43.0.0/16` |
-| Extras | ingress-nginx (SSL passthrough), KubeFlex, KubeStellar | KubeVirt, CDI, ARC, workloads (see [Karnataka](karnataka.md)) |
-| Reset | `reset-k3s.sh` | none |
+firewalld creates policies only in the permanent configuration, so `k3s-pod-egress`
+starts to work at the next reload or boot. **Do this only with a working console on
+karnataka**, not over SSH alone. Run the commands as root from `home-k3s/`.
 
-## KubeStellar (hub on bihar)
+1. Look at the current state:
+
+   ```bash
+   ./firewall.sh --check                # success: the policy is already loaded
+   ./firewall-egress-bridge.sh --status # is the temporary bridge in use?
+   grep FirewallBackend /etc/firewalld/firewalld.conf # stop if this is iptables
+   diff <(firewall-cmd --list-all-zones) <(firewall-cmd --permanent --list-all-zones)
+   ```
+
+   A reload drops every setting that is only in the runtime configuration, including
+   the bridge. Understand each difference before you continue. If `--check` succeeds,
+   a reload or boot has already loaded the policy: skip step 2, but still test the
+   rollback.
+2. Stage the policy with `./firewall.sh --apply`. Exit status 1 with "Permanent
+   k3s-pod-egress staged; runtime policy is absent" is expected here. Stop on any
+   other error.
+3. Arm the rollback, then reload:
+
+   ```bash
+   systemd-run --unit=k3s-pod-egress-rollback --on-active=10m /bin/sh -c \
+     'firewall-cmd --permanent --delete-policy=k3s-pod-egress && firewall-cmd --reload'
+   systemctl is-active k3s-pod-egress-rollback.timer && firewall-cmd --reload
+   ```
+
+4. Run the checks below. The first time, let the timer fire: this tests the rollback.
+   Make sure that the policy is gone and that a new SSH session works, then do steps
+   2 and 3 again. When the checks pass, keep the policy:
+
+   ```bash
+   systemctl stop k3s-pod-egress-rollback.timer
+   ./firewall-egress-bridge.sh --cleanup # only if --status showed a managed bridge
+   ```
+
+5. Reboot with the console open, and run the checks again. The timer does not survive a
+   reboot, so recovery from here is by hand.
+
+Checks:
+
+- Open a **new** SSH session from another machine.
+- `./firewall.sh --check` succeeds.
+- `firewall-cmd --info-policy=gateway-lan-to-world` shows `disable: yes`. If not, that
+  wider policy can hide a fault in `k3s-pod-egress`.
+- A pod gets HTTP status 200 (the taint keeps it off bihar):
+
+  ```bash
+  kubectl run egress-check --rm -i --restart=Never --image=docker.io/curlimages/curl -- \
+    -sSL -m 20 -o /dev/null -w '%{http_code}\n' https://cloud-images.ubuntu.com/
+  ```
+
+To recover from the console at any time (pods lose internet access again):
+
+```bash
+firewall-cmd --permanent --delete-policy=k3s-pod-egress && firewall-cmd --reload
+# if firewalld does not start:
+firewall-offline-cmd --delete-policy=k3s-pod-egress && systemctl restart firewalld
+```
+
+## Secrets encryption at rest
+
+`secrets-encryption: true` in `home-k3s/karnataka/config.yaml` makes the API server encrypt
+Secrets before it writes them to etcd. It is set **only on karnataka**. bihar is an agent:
+it has no datastore, and `secrets-encryption` is a server option.
+
+What it does not protect:
+
+- The key is on karnataka's own disk
+  (`/var/lib/rancher/k3s/server/cred/encryption-config.json`).
+- Each etcd snapshot also holds the key, encrypted with the server token. bihar has both the
+  snapshot copies and that token (`/etc/rancher/k3s/join-token`), so a person who takes
+  bihar's disk can still read the Secrets.
+- Application data in volumes (Stalwart, MariaDB) is not encrypted.
+
+Only [disk encryption](bihar.md#disk-encryption) covers these cases.
+
+### Activate on karnataka
+
+Merging the config does not change the host. The order is important: `enable` comes
+**before** the restart ([k3s procedure](https://docs.k3s.io/cli/secrets-encrypt#enable-secrets-encryption-on-an-existing-cluster)).
+The API is unavailable during each restart; pods keep running. Run as root:
+
+1. Take a snapshot and look at the current state:
+
+   ```bash
+   k3s etcd-snapshot save --name pre-secrets-encryption
+   k3s secrets-encrypt status   # Disabled, no configuration file found
+   ```
+
+2. Run `k3s secrets-encrypt enable`.
+3. Add `secrets-encryption: true` to `/etc/rancher/k3s/config.yaml`. Edit the file on the
+   host; do not run `home-k3s/install-host.sh`, whose older config has no etcd settings.
+4. Restart, and check the state:
+
+   ```bash
+   systemctl restart k3s
+   k3s secrets-encrypt status   # Disabled, stage "start", all hashes match
+   ```
+
+5. Create the key and encrypt all existing Secrets:
+
+   ```bash
+   k3s secrets-encrypt rotate-keys
+   k3s secrets-encrypt status   # repeat until stage "reencrypt_finished"
+   ```
+
+   **Then wait 15 minutes before you restart.** etcd still has the old plain-text revisions
+   until the API server compacts them (every 5 minutes, one interval behind). k3s
+   defragments etcd when it starts, and that removes only revisions that are already
+   compacted.
+
+   ```bash
+   systemctl restart k3s
+   k3s secrets-encrypt status   # Enabled, reencrypt_finished, all hashes match
+   ls /var/lib/rancher/k3s/server/db/etcd/member/wal   # keep this list for step 6
+   ```
+
+6. `status` says nothing about older copies on disk. When the cluster is healthy, remove
+   the plain-text copies that are left:
+
+   - **Snapshots from before the restart in step 5.** Delete `pre-secrets-encryption`
+     (`k3s etcd-snapshot ls`, then `k3s etcd-snapshot delete <name>`). The scheduled ones
+     expire after two days on karnataka and three on bihar.
+   - **The old SQLite datastore.** The change to etcd on 2026-12-19 renamed it to
+     `state.db.migrated`. Nothing uses it and it does not expire:
+
+     ```bash
+     ls -la /var/lib/rancher/k3s/server/db/
+     rm -f /var/lib/rancher/k3s/server/db/state.db{.migrated,-wal,-shm}
+     ```
+
+   - **Old etcd directories.** A snapshot restore leaves `etcd-old-<timestamp>`. Look in the
+     list above and in `/var/lib/tuna-ci-scratch/`, and delete each one you find. Do **not**
+     delete `/var/lib/tuna-ci-scratch/k3s-etcd`: that is the live data.
+   - **Data hidden under the etcd mount.** The live directory is a bind mount, so files from
+     before the move to that disk can still be below it. Look without unmounting:
+
+     ```bash
+     mountpoint /var/lib/rancher/k3s/server/db/etcd &&
+       mkdir -p /run/var-below && mount --bind /var /run/var-below &&
+       ls -la /run/var-below/lib/rancher/k3s/server/db/etcd/
+     ```
+
+     If it says "is not a mountpoint", stop: that directory is the live data. If the list
+     shows a `member` directory, delete it, only through the `/run/var-below` path:
+
+     ```bash
+     rm -r /run/var-below/lib/rancher/k3s/server/db/etcd/member
+     ```
+
+     Then run `umount /run/var-below`.
+
+   - **etcd's write-ahead log.** It holds recent writes, also the plain-text ones. Do not
+     delete it: etcd replaces the files itself. This is complete when no `.wal` file from the
+     list in step 5 is left.
+   - **bihar.** `/var/backups/bihar-pre-join` has the state of its former server and does not
+     expire. Also look for `/var/lib/rancher/k3s/server/db`, which an agent does not need. The
+     owner decides when to delete them.
+
+   Deleted data can stay readable on the disk blocks for some time. Only disk encryption
+   covers that.
+
+To rotate the key later, do step 5 only.
+
+To turn encryption off, do **not** just remove the option: the API server then cannot read
+the Secrets. Run `k3s secrets-encrypt disable`, restart, and run
+`k3s secrets-encrypt reencrypt --force --skip`.
+
+## History: two clusters and KubeStellar (until 2026-12-19)
+
+> bihar was a separate cluster and the KubeStellar hub. The hub is gone. Its agents
+> (`open-cluster-management*` namespaces) still run on karnataka with nothing to
+> connect to. The rest of this section describes the old setup.
 
 KubeStellar 0.30.2 core chart (`oci://ghcr.io/kubestellar/kubestellar/core-chart`):
 

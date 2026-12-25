@@ -1,5 +1,11 @@
 # Hives hosting and failover
 
+> **Off since December 2026.** No hive container runs on bihar or karnataka,
+> their timers are disabled, the public addresses answer 502, and `tuna-os/hive`
+> is archived. [hive-lite](https://github.com/tuna-os/hive-lite) does this work
+> for the `tuna-os` repositories. Nothing does it for `hanthor/*`. The rest of
+> this page describes the old setup, for recovery only. Do not start the hives.
+
 > **TunaOS infrastructure.** This page describes *where and how* the hives run.
 > For the hives themselves (agents, configuration, health), see the
 > [Hive operations guide](../cluster/hive.md).
