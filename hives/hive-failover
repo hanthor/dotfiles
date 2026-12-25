@@ -22,7 +22,7 @@ STATE=${HIVE_FAILOVER_STATE:-/var/lib/hive-failover}
 LEASE=$STATE/active
 declare -A IP=([bihar]=100.103.44.48 [karnataka]=100.66.158.127)
 KEY=/root/.ssh/hive_failover
-CADDYFILE=${HIVE_FAILOVER_CADDYFILE:-/srv/spindle/Caddyfile}
+CADDYFILE=${HIVE_FAILOVER_CADDYFILE:-/srv/spindle/caddy-etc/Caddyfile}   # mounted at /etc/caddy as a directory (#513)
 CADDY_CTR=spindle-caddy-1
 FAIL_MIN=5          # unhealthy minutes before the lease is revoked
 HOST_FENCE_MIN=8    # must match hive-reconcile on the hosts
@@ -80,12 +80,15 @@ set_lease() { echo "$1" > "$LEASE.tmp" && chmod 644 "$LEASE.tmp" && mv "$LEASE.t
 
 set_caddy() {
   local ip=${IP[$1]} tmp
+  [ -s "$CADDYFILE" ] || { log "no Caddyfile at $CADDYFILE"; return 1; }
   tmp=$(mktemp)
   sed -E "s#reverse_proxy 100\.(103\.44\.48|66\.158\.127):(310[0-4])#reverse_proxy $ip:\2#" "$CADDYFILE" > "$tmp"
-  cmp -s "$tmp" "$CADDYFILE" || cat "$tmp" > "$CADDYFILE"   # in place: keep the bind-mounted inode
+  cmp -s "$tmp" "$CADDYFILE" || cat "$tmp" > "$CADDYFILE"   # in place: keeps the mode, and a symlink
   rm -f "$tmp"
-  docker cp "$CADDYFILE" "$CADDY_CTR:/tmp/Caddyfile" >/dev/null &&
-    docker exec "$CADDY_CTR" caddy reload --adapter caddyfile --config /tmp/Caddyfile >/dev/null 2>&1
+  # A reload of a file the container does not see would bring back old routes (#513).
+  docker exec "$CADDY_CTR" cat /etc/caddy/Caddyfile | cmp -s - "$CADDYFILE" ||
+    { log "$CADDY_CTR does not see $CADDYFILE; recreate the container"; return 1; }
+  docker exec "$CADDY_CTR" caddy reload --adapter caddyfile --config /etc/caddy/Caddyfile >/dev/null 2>&1
 }
 
 wait_healthy() {  # host minutes
@@ -101,7 +104,11 @@ activate() {  # host -> start, wait, switch Caddy, take lease
   set_lease "$h"
   rsh "$h" 'sudo /var/srv/hives-host/hives up -d' >/dev/null 2>&1 || log "start on $h over ssh failed; hive-reconcile there starts it from the lease"
   if wait_healthy "$h" 5; then
-    set_caddy "$h" && notify "hives now active on $h"
+    if set_caddy "$h"; then
+      notify "hives now active on $h"
+    else
+      notify "hives run on $h, but Caddy was not switched: see journalctl -u hive-failover"
+    fi
     rm -f $STATE/down_since $STATE/pending $STATE/degraded $STATE/degraded.notified
     return 0
   fi

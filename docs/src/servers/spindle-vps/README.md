@@ -69,10 +69,14 @@ cd ~/.local/share/dotfiles/docs/src/servers/spindle-vps   # a checkout of this b
 ```
 
 It renders the LiveKit secret from `cluster-state.himachal.tar.gz.age`, backs up the host's
-`compose.yaml`, `Caddyfile` and `spindle.toml` as `<name>.bak-<UTC time>`, copies the kit to
+`compose.yaml`, `caddy-etc/Caddyfile` and `spindle.toml` as `<name>.bak-<UTC time>`, copies the kit to
 `/srv/spindle` and starts the stack. It stops before changing anything on a host without
 `/srv/spindle/data/.restored`. It restarts Spindle and Caddy, causing an interruption. Nothing secret
 is printed or committed.
+
+Caddy mounts the directory `/srv/spindle/caddy-etc` at `/etc/caddy`, so the live Caddyfile is
+`caddy-etc/Caddyfile`. The script links `/srv/spindle/Caddyfile` to it, keeps a regular file that was
+there as `Caddyfile.bak-<time>`, and fails if the container does not see the host file.
 
 **Compare before a full deploy.** The live `Caddyfile` and `spindle.toml` may hold settings that the
 kit lacks, and the deploy replaces both. Render with `--render-only`, compare with the files on the
