@@ -5,14 +5,23 @@
 `frappe/base` images are pinned by tag (`FRAPPE_BRANCH`), not by digest. No Renovate rule covers
 these pins on this branch, so bump them by hand.
 
-**Before the first build with these pins**, compare them with what the live site runs:
+`build.sh` compares the pins with what the live site runs, before it builds anything. It runs:
 
 ```sh
-kubectl --context bihar -n life exec deploy/frappe -c backend -- bench version
+kubectl --context karnataka-k3s -n life exec deploy/frappe -c backend -- bench version
 ```
 
-Never go to an older version than the one the live site has migrated to, for any app. Raise the
-pin instead.
+It stops if a pin is older than the live version, if a live app has no pin (`life_hub`, built from
+this repo, is ignored), or if it cannot read the versions. Never go to an older version than the one
+the live site has migrated to, for any app. Raise the pin instead.
+
+The machine that runs `build.sh` needs a kubeconfig with the `karnataka-k3s` context. bihar opts out
+of the fleet `kube` unit, so there you may need to supply a kubeconfig, or name the context it has:
+
+- `LIFE_KUBE_CONTEXT=<context> ./build.sh` reads the live site through another context.
+- `SKIP_VERSION_CHECK=1 ./build.sh` skips the check. Use it only for a fresh install with no live
+  site, or when an app's reported version is known to differ from its tag. It skips every app, so
+  compare the others by hand.
 
 Run the commands below on bihar, from this directory.
 
