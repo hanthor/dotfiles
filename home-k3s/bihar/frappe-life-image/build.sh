@@ -22,6 +22,38 @@ cat > src/apps.json <<APPS
  {"url": "https://github.com/frappe/crm", "branch": "v16.9.0"},
  {"url": "https://github.com/frappe/wiki", "branch": "v3.7.0"}]
 APPS
+
+# A pin older than the live site would run old code against a migrated database: stop before building.
+check_live_versions() {
+  local context=${LIFE_KUBE_CONTEXT:-karnataka-k3s} live app version rest pinned seen_frappe='' bad=''
+  local hint="Set LIFE_KUBE_CONTEXT to the kubeconfig context of the life site's cluster, or SKIP_VERSION_CHECK=1 if there is no live site."
+  local -A pins=([frappe]=$FRAPPE_BRANCH)
+  while read -r app version; do
+    pins[$app]=$version
+  done < <(sed -n 's|.*github.com/frappe/\([^"]*\)", "branch": "\([^"]*\)".*|\1 \2|p' src/apps.json)
+  live=$(kubectl --context "$context" -n life exec deploy/frappe -c backend -- bench version) \
+    || { echo "cannot run 'bench version' on the live site (context $context). $hint" >&2; return 1; }
+  while read -r app version rest; do
+    [ -n "$app" ] && [ "$app" != life_hub ] || continue
+    [[ $version =~ ^v?([0-9]+(\.[0-9]+)*) ]] \
+      || { echo "cannot read the live version in '$app $version $rest'. $hint" >&2; return 1; }
+    version=${BASH_REMATCH[1]}
+    [ "$app" != frappe ] || seen_frappe=1
+    pinned=${pins[$app]:-}
+    pinned=${pinned#v}
+    if [ -z "$pinned" ]; then
+      echo "live app $app $version has no pin" >&2
+      bad=1
+    elif [ "$pinned" != "$version" ] && [ "$(printf '%s\n' "$pinned" "$version" | sort -V | head -n1)" = "$pinned" ]; then
+      echo "pin $app $pinned is older than the live $version" >&2
+      bad=1
+    fi
+  done <<<"$live"
+  [ -n "$seen_frappe" ] || { echo "'bench version' did not report frappe (context $context). $hint" >&2; return 1; }
+  [ -z "$bad" ]
+}
+[ "${SKIP_VERSION_CHECK:-}" = 1 ] || check_live_versions
+
 rev=$({ echo "$FRAPPE_BRANCH $FRAPPE_DOCKER_COMMIT"; cat src/apps.json; } | sha256sum | cut -c1-8)
 BASE=localhost/frappe-life-base:v16-$rev
 

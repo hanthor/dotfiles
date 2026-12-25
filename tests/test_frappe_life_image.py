@@ -67,6 +67,14 @@ def kit(tmp_path, stub_env):
 echo "$*" >> "$PODMAN_LOG"
 [ "$1 $2" != "image exists" ]
 ''')
+    write_stub(bindir, "kubectl", r'''
+echo "$*" >> "$KUBECTL_LOG"
+printf '%s\n' "${LIVE_VERSIONS-frappe 0.0.1}"
+exit "${KUBECTL_RC:-0}"
+''')
+    env["KUBECTL_LOG"] = str(tmp_path / "kubectl.log")
+    for name in ("LIFE_KUBE_CONTEXT", "SKIP_VERSION_CHECK"):
+        env.pop(name, None)
     write_stub(bindir, "sudo", "cat >/dev/null")
 
     script = work / "build.sh"
@@ -89,6 +97,7 @@ echo "$*" >> "$PODMAN_LOG"
         args = dict(words[i + 1].split("=", 1) for i, w in enumerate(words) if w == "--build-arg")
         return words[words.index("-t") + 1], args
 
+    build.env = env  # tests change what the stubbed live site answers
     return work, upstream, commits, build
 
 
@@ -130,6 +139,71 @@ def test_base_image_is_rebuilt_when_a_pin_changes(kit):
         tag, args = build(**{**current, **change})
         assert tag != first[0]
         assert args["CACHE_BUST"] != first[1]["CACHE_BUST"]
+
+
+def live(**versions):
+    """`bench version` output; apps not named run exactly their pin."""
+    pins = dict(re.findall(r'frappe/(\w+)", "branch": "([^"]+)"', (KIT / "build.sh").read_text()))
+    pins |= {"frappe": pin("FRAPPE_BRANCH"), "erpnext": pin("ERPNEXT_TAG")}
+    pins |= {"life_hub": "999.0.0"} | versions
+    return "\n".join(f"{app} {v.removeprefix('v')} version-16 (abc1234)" for app, v in pins.items())
+
+
+@pytest.mark.parametrize("versions", [{}, {"frappe": "v1.0.0", "erpnext": "v16.9.0", "wiki": "v3.6.9"}])
+def test_builds_when_no_pin_is_older_than_the_live_site(kit, tmp_path, versions):
+    *_, build = kit
+    build.env["LIVE_VERSIONS"] = live(**versions)
+    build()
+    assert (tmp_path / "kubectl.log").read_text() == (
+        "--context karnataka-k3s -n life exec deploy/frappe -c backend -- bench version\n"
+    )
+
+
+def test_live_site_context_can_be_overridden(kit, tmp_path):
+    *_, build = kit
+    build.env["LIFE_KUBE_CONTEXT"] = "other"
+    build()
+    assert (tmp_path / "kubectl.log").read_text().startswith("--context other ")
+
+
+def assert_stops_before_building(build, tmp_path, *messages):
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        build()
+    assert not (tmp_path / "podman.log").exists()
+    for message in messages:
+        assert message in error.value.stderr
+
+
+@pytest.mark.parametrize("app", ["frappe", "erpnext", "gameplan", "drive", "insights", "crm", "wiki"])
+def test_a_pin_older_than_the_live_site_stops_the_build(kit, tmp_path, app):
+    *_, build = kit
+    build.env["LIVE_VERSIONS"] = live(**{app: "v99.0.0"})
+    assert_stops_before_building(build, tmp_path, app, "99.0.0", "older")
+
+
+def test_a_live_app_without_a_pin_stops_the_build(kit, tmp_path):
+    *_, build = kit
+    build.env["LIVE_VERSIONS"] = live(hrms="v16.1.0")
+    assert_stops_before_building(build, tmp_path, "hrms", "16.1.0", "no pin")
+
+
+@pytest.mark.parametrize("answer", [
+    {"KUBECTL_RC": "1"},
+    {"LIVE_VERSIONS": ""},
+    {"LIVE_VERSIONS": "erpnext 0.0.1"},
+    {"LIVE_VERSIONS": "frappe unknown"},
+])
+def test_an_unreadable_live_site_stops_the_build(kit, tmp_path, answer):
+    *_, build = kit
+    build.env.update(answer)
+    assert_stops_before_building(build, tmp_path, "LIFE_KUBE_CONTEXT")
+
+
+def test_version_check_can_be_skipped(kit, tmp_path):
+    *_, build = kit
+    build.env.update(SKIP_VERSION_CHECK="1", KUBECTL_RC="1")
+    build()
+    assert not (tmp_path / "kubectl.log").exists()
 
 
 def manifests():
