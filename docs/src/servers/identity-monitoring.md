@@ -15,7 +15,10 @@ It fails unless:
   are below that issuer;
 - `/healthz/live` and `/healthz/ready` answer 200.
 
-Each failed run sends one alert and exits 1. A successful run sends nothing.
+A failed run exits 1. It sends an alert at the first failure, then at most every
+6 hours while the failure lasts. The time of the last alert is in
+`~/.local/state/check-identity/alerted`; a successful run removes it and sends
+nothing. If no alert path accepts an alert, the next run tries again.
 
 | Variable | Purpose |
 |---|---|
@@ -24,15 +27,27 @@ Each failed run sends one alert and exits 1. A successful run sends nothing.
 | `IDENTITY_HEALTH_URL` | Other base URL for the health probes. Set it empty to skip them. |
 | `IDENTITY_ISSUER` | Other issuer to check. |
 
-**No timer runs this script yet.** When you add one, do not give its service
-`OnFailure=notify-failure@%n.service`: the script sends its own alert. The script keeps
-no state, so an outage causes one alert for each run.
+## Timer
+
+[karnataka](karnataka.md) runs the check, so it also works when bihar is down.
+`identity_check: true` in `host_vars/karnataka.yml` makes
+`units/system-services.sh` install the script as `~/.local/bin/check-identity`,
+enable the user `identity-check.timer` (every 15 minutes, with up to 1 minute of
+random delay) and enable user linger. Laptops do not get the timer.
+
+The service has no `OnFailure=notify-failure@%n.service`: the script sends its
+own alert, over ntfy. The service does not set `DISCORD_WEBHOOK_URL`. A
+secret-enabled apply must have written `~/.config/notify-failure.env`; without
+it a failure is only in the journal
+(`journalctl --user -u identity-check.service`). Setting the variable back to
+false does not remove an installed timer: run
+`systemctl --user disable --now identity-check.timer`.
 
 ## Still to add
 
-- **Timer** for the script, on bihar or karnataka. On karnataka the check also works
-  when bihar is down.
-- **Frappe sign-in:** a full SSO login with a dedicated test account.
+- **Frappe sign-in** ([#506](https://github.com/hanthor/dotfiles/issues/506)): a
+  full SSO login. It will need its own dedicated test account once the check is
+  written.
 - **Metrics scrape** of Stalwart in the cluster. The manifests belong in the
   repositories that Flux applies (see [Home k3s cluster](home-k3s.md)), not here.
 - **Alert rules**, sent to the same path:

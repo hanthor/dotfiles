@@ -6,6 +6,8 @@ When `/usr/bin/podman` exists, system-services creates the `podman` group, adds 
 
 For non-laptops, system-services renders `units/system-services/` templates for the user `dotfiles-update` service and timer and the Atuin daemon, then enables the timer and daemon. It enables user linger through root or noninteractive `sudo -n` so the timer can run without an interactive login. Check mode reports missing linger without changing it. For `is_laptop: true`, laptop-services instead deploys the login-triggered update service and Atuin daemon, removes an obsolete update timer, and respects `dotfiles_auto_update`. The update uses `just apply-nosecrets`. Both services resolve `just` and `atuin` through their configured PATH, allowing system packages on musl as well as Homebrew. Switching laptop classification removes the previous managed update-service enablement link without deleting unrelated custom links. Check mode reports that removal without making it.
 
+A non-laptop with `identity_check: true` (karnataka) also gets the `identity-check` service and timer: see [identity monitoring](../servers/identity-monitoring.md).
+
 On himachal, laptop-services also deploys `units/laptop-services/system-mitigator.py` and its user service. Unless `phone_apply_enabled: false`, it deploys a timer and service that archive the tracked checkout and run native units with `--no-secrets` independently over SSH on `termux` and `mumbai`. Unreachable phones do not fail that service. Disabling phone apply removes the timer and service.
 
 ### dotfiles-update

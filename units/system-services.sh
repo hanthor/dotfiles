@@ -257,6 +257,25 @@ if render_service "$templates/atuin-daemon.service.j2" "$tmp/atuin-daemon.servic
 else
   step "render and deploy atuin daemon" false
 fi
+# Opt-in synthetic check of the identity provider (docs/src/servers/identity-monitoring.md).
+# The script sends its own alerts, so its service has no OnFailure=.
+install_identity_script() {
+  local src="$DOTFILES_DIR/scripts/check-identity.sh" dest="$HOME/.local/bin/check-identity"
+  if [ "${UNITS_CHECK:-0}" = 1 ]; then check_file "$src" "$dest" 755; return; fi
+  install_if_changed "$src" "$dest" 0755
+}
+identity_ready=0
+if [ "$(host_var identity_check false)" = true ]; then
+  if install_identity_script &&
+    render_service "$templates/identity-check.service.j2" "$tmp/identity-check.service" &&
+    install_unit "$tmp/identity-check.service" identity-check.service &&
+    install_unit "$templates/identity-check.timer.j2" identity-check.timer; then
+    identity_ready=1
+    note "ok    deploy identity check"
+  else
+    step "deploy identity check" false
+  fi
+fi
 if [ "$update_ready" = 1 ] && [ "$timer_ready" = 1 ]; then
   if ! remove_old_update_link; then
     step "remove obsolete graphical update link" false
@@ -265,6 +284,9 @@ if [ "$update_ready" = 1 ] && [ "$timer_ready" = 1 ]; then
     step "ensure user linger" ensure_timer_linger
   fi
 fi
+if [ "$identity_ready" = 1 ] && { [ "$update_ready" != 1 ] || [ "$timer_ready" != 1 ]; }; then
+  step "ensure user linger" ensure_timer_linger
+fi
 if [ "${UNITS_CHECK:-0}" = 1 ]; then
   [ "$changed" != 1 ] || note "would reload user systemd"
   if [ "$update_ready" = 1 ] && [ "$timer_ready" = 1 ]; then
@@ -272,6 +294,9 @@ if [ "${UNITS_CHECK:-0}" = 1 ]; then
   fi
   if [ "$atuin_ready" = 1 ]; then
     step "inspect atuin daemon" check_enabled user atuin-daemon.service
+  fi
+  if [ "$identity_ready" = 1 ]; then
+    step "inspect identity check timer" check_enabled user identity-check.timer
   fi
   finish
 fi
@@ -286,5 +311,8 @@ if [ "$update_ready" = 1 ] && [ "$timer_ready" = 1 ]; then
 fi
 if [ "$atuin_ready" = 1 ]; then
   step "enable and start atuin daemon" systemctl --user enable --now atuin-daemon.service
+fi
+if [ "$identity_ready" = 1 ]; then
+  step "enable and start identity check timer" systemctl --user enable --now identity-check.timer
 fi
 finish
