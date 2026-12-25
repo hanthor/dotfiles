@@ -1,8 +1,8 @@
-"""deploy.sh --render-only DIR --builtin-oidc renders the Spindle kit without MAS.
+"""The Spindle VPS kit signs users in with Spindle's built-in OIDC, without MAS or Postgres.
 
 The encrypted cluster-state is replaced by a plain tar of made-up secrets, and
-`age` by an exported bash function that prints it. yq is the real one, because
-the render is mostly yq expressions.
+`age`, `ssh` and `rsync` by exported bash functions. yq is the real one, because
+the LiveKit config is rendered with it.
 """
 import base64
 import io
@@ -19,16 +19,6 @@ import yaml
 from conftest import REPO, write_stub
 
 KIT = REPO / "docs/src/servers/spindle-vps"
-BACKUP_FILES = (
-    "s3/postgres/shutdown-export-2026-10-25/ess_ess-spindle-data.tar.gz",
-    "s3/postgres/2026-10-25/mas.dump",
-)
-MAS_KEYS = (
-    "MAS_SYNAPSE_SHARED_SECRET",
-    "MAS_ENCRYPTION_SECRET",
-    "MAS_RSA_PRIVATE_KEY",
-    "MAS_ECDSA_PRIME256V1_PRIVATE_KEY",
-)
 
 
 def have_mikefarah_yq():
@@ -40,118 +30,78 @@ def have_mikefarah_yq():
 needs_yq = pytest.mark.skipif(not have_mikefarah_yq(), reason="needs Mike Farah yq")
 
 
-def item(name, data):
-    return {"metadata": {"namespace": "ess", "name": name}, "data": data}
-
-
-def write_state(backup, mas):
-    """Cluster-state with the LiveKit secret, and the MAS ones only if `mas`."""
-    generated = {"ELEMENT_CALL_LIVEKIT_SECRET": "livekit-test"}
-    secrets, configmaps = [], []
-    if mas:
-        generated |= {k: f"{k}-test" for k in MAS_KEYS}
-        secrets.append(item("ess-matrix-authentication-service", {"POSTGRES_PASSWORD": "pg-test"}))
-        configmaps.append(item("ess-matrix-authentication-service", {
-            "mas-config-underrides.yaml": "http: {}\n",
-            "mas-config-overrides.yaml": 'database:\n  host: "postgres.postgres.svc.cluster.local"\n',
-        }))
-    secrets.append(item("ess-generated", generated))
-    for secret in secrets:
-        secret["data"] = {k: base64.b64encode(v.encode()).decode() for k, v in secret["data"].items()}
+def write_state(backup):
+    """Cluster-state with only the LiveKit secret: no MAS secrets, dump or store archive."""
+    value = base64.b64encode(b"livekit-test").decode()
+    secrets = {"items": [{
+        "metadata": {"namespace": "ess", "name": "ess-generated"},
+        "data": {"ELEMENT_CALL_LIVEKIT_SECRET": value},
+    }]}
     backup.mkdir()
     with tarfile.open(backup / "cluster-state.himachal.tar.gz.age", "w:gz") as tar:
-        for name, items in (("secrets", secrets), ("configmaps", configmaps)):
-            body = json.dumps({"items": items}).encode()
-            info = tarfile.TarInfo(f"./resources/{name}.yaml")
-            info.size = len(body)
-            tar.addfile(info, io.BytesIO(body))
-    if mas:
-        for name in BACKUP_FILES:
-            (backup / name).parent.mkdir(parents=True, exist_ok=True)
-            (backup / name).touch()
+        body = json.dumps(secrets).encode()
+        info = tarfile.TarInfo("./resources/secrets.yaml")
+        info.size = len(body)
+        tar.addfile(info, io.BytesIO(body))
 
 
-def deploy(tmp_path, *args, mas=False, env=None):
+def deploy(tmp_path, *args, functions=None, env=None):
     backup = tmp_path / "backup"
     if not backup.exists():
-        write_state(backup, mas)
-    env = (env or os.environ) | {
-        "HOME": str(tmp_path),
-        "BACKUP_DIR": str(backup),
-        "BASH_FUNC_age%%": '() { cat "${@: -1}"; }',
-    }
+        write_state(backup)
+    functions = {"age": 'cat "${@: -1}"', **(functions or {})}
+    env = (env or os.environ) | {"HOME": str(tmp_path), "BACKUP_DIR": str(backup)}
+    env |= {f"BASH_FUNC_{name}%%": f"() {{ {body}; }}" for name, body in functions.items()}
     return subprocess.run(
         ["bash", str(KIT / "deploy.sh"), *map(str, args)], env=env, capture_output=True, text=True, timeout=60
     )
 
 
+def full_deploy(tmp_path, restored):
+    """A full deploy against a fake host. Returns the result and the remote calls in order."""
+    log = tmp_path / "calls"
+    marker = 0 if restored else 1
+    functions = {
+        "ssh": f'local c="${{@: -1}}"; printf "ssh %s\\n" "${{c//$\'\\n\'/ }}" >> "{log}"; '
+               f'case "$c" in *.restored*) return {marker};; "uname -m") echo aarch64;; esac',
+        "rsync": f'echo "rsync ${{@: -1}}" >> "{log}"',
+    }
+    result = deploy(tmp_path, "vps.invalid", functions=functions)
+    return result, log.read_text().splitlines()
+
+
 @pytest.fixture
 def rendered(tmp_path):
     out = tmp_path / "out"
-    result = deploy(tmp_path, "--render-only", out, "--builtin-oidc")
+    result = deploy(tmp_path, "--render-only", out)
     assert result.returncode == 0, result.stderr
     return out
 
 
 @needs_yq
-def test_spindle_is_its_own_issuer_on_the_old_mas_host(rendered):
-    base = tomllib.loads((KIT / "spindle.base.toml").read_text())
-    config = tomllib.loads((rendered / "spindle.toml").read_text())
-    assert config.pop("auth") == {"builtin_oidc": True, "oidc_issuer": "https://auth.reilly.asia/"}
-    base.pop("auth")
-    assert config == base
-
-
-@needs_yq
-def test_compose_drops_only_mas_and_postgres(rendered):
-    want = yaml.safe_load((KIT / "compose.yaml").read_text())
-    del want["services"]["mas"], want["services"]["postgres"], want["secrets"]["pg_superuser"]
-    want["services"]["caddy"]["depends_on"].remove("mas")
-    assert yaml.safe_load((rendered / "compose.yaml").read_text()) == want
-
-
-@needs_yq
-def test_caddy_sends_login_and_the_issuer_to_spindle(rendered):
-    text = (rendered / "caddy-etc/Caddyfile").read_text()
-    assert not re.search(r"\bmas\b", text, re.IGNORECASE)
-    assert "auth.reilly.asia {\n\treverse_proxy spindle:8008\n}" in text
-    # Every other line of the kit's Caddyfile is still there, in order.
-    kit = (KIT / "Caddyfile").read_text()
-    start = kit.index("\t# Login, logout and refresh belong to MAS")
-    end = kit.index("\thandle /_matrix/*")
-    assert text == (kit[:start] + kit[end:]).replace("mas:8080", "spindle:8008")
-
-
-@needs_yq
-def test_no_mas_files_are_rendered(rendered):
+def test_render_has_no_mas_or_postgres(rendered):
     assert {p.name for p in rendered.iterdir()} == {
         "caddy-etc", "compose.yaml", "livekit.secret", "livekit.yaml", "spindle.toml",
     }
+    compose = yaml.safe_load((rendered / "compose.yaml").read_text())
+    assert not {"mas", "postgres"} & compose["services"].keys()
+    assert set(compose["secrets"]) == {"livekit_secret"}
+    assert "mas" not in compose["services"]["caddy"]["depends_on"]
+    assert not re.search(r"\bmas\b|postgres", (rendered / "caddy-etc/Caddyfile").read_text(), re.IGNORECASE)
 
 
 @needs_yq
-def test_default_render_still_uses_mas(tmp_path):
-    out = tmp_path / "out"
-    result = deploy(tmp_path, "--render-only", out, mas=True)
-    assert result.returncode == 0, result.stderr
-    auth = tomllib.loads((out / "spindle.toml").read_text())["auth"]
-    assert auth["builtin_oidc"] is False
-    assert auth["delegated"]["issuer"] == "https://auth.reilly.asia/"
-    assert (out / "mas/config.yaml").is_file()
-    assert (out / "compose.yaml").read_text() == (KIT / "compose.yaml").read_text()
-    assert (out / "caddy-etc/Caddyfile").read_text() == (KIT / "Caddyfile").read_text()
+def test_spindle_is_its_own_issuer_without_delegated_auth(rendered):
+    auth = tomllib.loads((rendered / "spindle.toml").read_text())["auth"]
+    assert auth == {"builtin_oidc": True, "oidc_issuer": "https://auth.reilly.asia/"}
 
 
 @needs_yq
-@pytest.mark.parametrize("flags", [(), ("--builtin-oidc",)])
-def test_caddy_mounts_the_directory_that_holds_the_caddyfile(tmp_path, flags):
+def test_caddy_mounts_the_directory_that_holds_the_caddyfile(rendered):
     """A single-file bind mount pins the inode, so Caddy kept reading a replaced file (#513)."""
-    out = tmp_path / "out"
-    result = deploy(tmp_path, "--render-only", out, *flags, mas=not flags)
-    assert result.returncode == 0, result.stderr
-    volumes = yaml.safe_load((out / "compose.yaml").read_text())["services"]["caddy"]["volumes"]
+    volumes = yaml.safe_load((rendered / "compose.yaml").read_text())["services"]["caddy"]["volumes"]
     assert [v for v in volumes if "/etc/caddy" in v] == ["./caddy-etc:/etc/caddy:ro"]
-    assert (out / "caddy-etc/Caddyfile").is_file()
+    assert (rendered / "caddy-etc/Caddyfile").is_file()
 
 
 # The VPS is a directory: ssh runs the command here, with /srv/spindle moved to it.
@@ -161,7 +111,6 @@ if [ "${dst#*:}" = /srv/spindle/ ]; then cp -r "$src." "$FAKE_VPS/"; fi
 '''
 FAKE_DOCKER = r'''case "$*" in
   *"cat /etc/caddy/Caddyfile") cat "${FAKE_CADDY_SEES:-$FAKE_VPS/caddy-etc/Caddyfile}" ;;
-  *psql*) cat >/dev/null ;;
 esac
 '''
 
@@ -173,14 +122,11 @@ def vps(tmp_path, stub_env):
     for name, body in (("ssh", FAKE_SSH), ("rsync", FAKE_RSYNC), ("docker", FAKE_DOCKER)):
         write_stub(bindir, name, body)
     root = tmp_path / "vps"
-    for d in ("data", "import", "mas/secrets"):
-        (root / d).mkdir(parents=True)
+    (root / "data").mkdir(parents=True)
     (root / "data/.restored").touch()
-    (root / "import/.mas-restored").touch()
-    (root / "pg_superuser.secret").write_text("pg-test\n")
 
     def ship(**extra):
-        return deploy(tmp_path, "vps.invalid", mas=True, env=env | {"FAKE_VPS": str(root)} | extra)
+        return deploy(tmp_path, "vps.invalid", env=env | {"FAKE_VPS": str(root)} | extra)
 
     return root, ship
 
@@ -199,6 +145,16 @@ def test_deploy_links_the_caddyfile_and_keeps_the_old_one(vps, old):
 
 
 @needs_yq
+def test_deploy_backs_up_the_mounted_caddyfile(vps):
+    root, ship = vps
+    (root / "caddy-etc").mkdir()
+    (root / "caddy-etc/Caddyfile").write_text("live routes\n")
+    result = ship()
+    assert result.returncode == 0, result.stderr
+    assert [p.read_text() for p in root.glob("caddy-etc/Caddyfile.bak-*")] == ["live routes\n"]
+
+
+@needs_yq
 def test_deploy_fails_when_caddy_reads_a_stale_caddyfile(vps, tmp_path):
     _, ship = vps
     stale = tmp_path / "stale"
@@ -208,15 +164,35 @@ def test_deploy_fails_when_caddy_reads_a_stale_caddyfile(vps, tmp_path):
     assert "does not see" in result.stderr
 
 
-@pytest.mark.parametrize("args", [("--builtin-oidc", "vps.invalid"), ("vps.invalid", "--builtin-oidc")])
-def test_builtin_oidc_never_deploys(tmp_path, args):
-    result = deploy(tmp_path, *args, mas=True)
-    assert result.returncode == 2
-    assert "--render-only" in result.stderr
+@needs_yq
+def test_caddy_sends_the_issuer_and_login_to_spindle(rendered):
+    text = (rendered / "caddy-etc/Caddyfile").read_text()
+    assert "auth.reilly.asia {\n\treverse_proxy spindle:8008\n}" in text
+    assert "handle /_matrix/* {\n\t\treverse_proxy spindle:8008\n\t}" in text
 
 
-def test_refuses_a_directory_with_a_mas_render(tmp_path):
-    (tmp_path / "out/mas").mkdir(parents=True)
-    result = deploy(tmp_path, "--render-only", tmp_path / "out", "--builtin-oidc")
+def test_deploy_checks_the_restored_marker_before_the_rsync():
+    source = (KIT / "deploy.sh").read_text()
+    assert source.index("data/.restored") < source.index("rsync -a")
+    assert "--remove-orphans" not in source
+
+
+@needs_yq
+def test_deploy_stops_on_a_host_without_the_restored_marker(tmp_path):
+    result, calls = full_deploy(tmp_path, restored=False)
     assert result.returncode == 1
-    assert "MAS render" in result.stderr
+    assert "README" in result.stderr
+    assert ".restored" in calls[-1], calls
+    assert not any(c.startswith("rsync") for c in calls)
+
+
+@needs_yq
+def test_deploy_backs_up_the_live_config_before_shipping(tmp_path):
+    result, calls = full_deploy(tmp_path, restored=True)
+    assert result.returncode == 0, result.stderr
+    ship = [i for i, c in enumerate(calls) if c.startswith("rsync")]
+    assert len(ship) == 1
+    backup = [i for i, c in enumerate(calls) if ".bak-" in c]
+    assert backup and backup[0] < ship[0]
+    for name in ("compose.yaml", "Caddyfile", "spindle.toml"):
+        assert name in calls[backup[0]]
