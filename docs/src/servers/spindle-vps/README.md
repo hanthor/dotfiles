@@ -74,6 +74,10 @@ starts the stack. Restore markers prevent re-importing the original snapshots on
 do not remove those markers or restore old data over live data. The script restarts Spindle and
 Caddy, causing an interruption. Nothing secret is printed or committed.
 
+Caddy mounts the directory `/srv/spindle/caddy-etc` at `/etc/caddy`, so the live Caddyfile is
+`caddy-etc/Caddyfile`. The script links `/srv/spindle/Caddyfile` to it, keeps a regular file that was
+there as `Caddyfile.bak-<time>`, and fails if the container does not see the host file.
+
 The supplied Caddyfile includes the Hive routes. Do not deploy a Matrix-only Caddyfile over the
 shared live configuration: doing so removes Hive TLS sites and causes Cloudflare 525 errors.
 

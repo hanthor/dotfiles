@@ -99,7 +99,7 @@ render_mas() {
   yq '.' "$out/mas/config.yaml" > /dev/null
 
   cp "$KIT/compose.yaml" "$out/"
-  # Caddy mounts the directory caddy-etc/ at /etc/caddy (#513); /srv/spindle/Caddyfile is a symlink to it.
+  # Caddy mounts the directory caddy-etc/ at /etc/caddy (#513).
   mkdir -p "$out/caddy-etc" && cp "$KIT/Caddyfile" "$out/caddy-etc/Caddyfile"
 }
 
@@ -116,7 +116,8 @@ render_builtin_oidc() {
       . head_comment = "Rendered by deploy.sh --builtin-oidc from compose.yaml."' \
     "$KIT/compose.yaml" > "$out/compose.yaml"
   mkdir -p "$out/caddy-etc"
-  cp "$KIT/Caddyfile" "$out/caddy-etc/Caddyfile"   # no MAS routes to take out
+  sed -e '/^\t# Login, logout and refresh belong to MAS/,/^\t}$/d' -e 's#mas:8080#spindle:8008#' \
+    "$KIT/Caddyfile" > "$out/caddy-etc/Caddyfile"
   if grep -niwE 'mas|postgres' "$out/compose.yaml" "$out/caddy-etc/Caddyfile"; then
     echo "MAS or Postgres left in the built-in OIDC render" >&2; exit 1
   fi
@@ -143,6 +144,9 @@ rsh 'docker --version >/dev/null && test -d /srv/spindle' || { echo "VPS not boo
 # are 0644; the secrets stay private because /srv/spindle itself is 0700 for the ssh user.
 rsh 'chmod 700 /srv/spindle'
 rsync -a -e "ssh ${ssh_opts[*]}" --chmod=D755,F644 "$out/" "$user@$vps:/srv/spindle/"
+# /srv/spindle/Caddyfile is a link to the mounted file, so an edit there reaches Caddy. A regular file
+# left by an older kit (it may hold live routes) is kept as Caddyfile.bak-<time>.
+rsh 'cd /srv/spindle && { [ -L Caddyfile ] || [ ! -e Caddyfile ] || mv Caddyfile "Caddyfile.bak-$(date -u +%Y%m%dT%H%M%S)"; } && ln -sfn caddy-etc/Caddyfile Caddyfile'
 rsh '{ test -s /srv/spindle/pg_superuser.secret || (umask 077; openssl rand -hex 24 > /srv/spindle/pg_superuser.secret); }'
 
 # ── data ──────────────────────────────────────────────────────────────────
@@ -167,6 +171,8 @@ rsh 'cd /srv/spindle && { test -f import/.mas-restored || { docker compose exec 
 
 # ── run ───────────────────────────────────────────────────────────────────
 rsh 'cd /srv/spindle && docker compose pull && docker compose run --rm mas database migrate --config /config/config.yaml && docker compose up -d && docker compose restart caddy spindle'
+rsh 'cd /srv/spindle && docker compose exec -T caddy cat /etc/caddy/Caddyfile | cmp - caddy-etc/Caddyfile' ||
+  { echo "Caddy does not see /srv/spindle/caddy-etc/Caddyfile; check the caddy service and its mount" >&2; exit 1; }
 echo "up. Point matrix.reilly.asia, auth.reilly.asia, and call.reilly.asia to 92.5.82.232; keep the reilly.asia Worker domain unchanged, then:"
 echo "  curl https://matrix.reilly.asia/_matrix/client/versions"
 echo "  curl https://auth.reilly.asia/.well-known/openid-configuration"

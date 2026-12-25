@@ -16,7 +16,7 @@ import tomllib
 
 import pytest
 import yaml
-from conftest import REPO
+from conftest import REPO, write_stub
 
 KIT = REPO / "docs/src/servers/spindle-vps"
 BACKUP_FILES = (
@@ -71,11 +71,11 @@ def write_state(backup, mas):
             (backup / name).touch()
 
 
-def deploy(tmp_path, *args, mas=False):
+def deploy(tmp_path, *args, mas=False, env=None):
     backup = tmp_path / "backup"
     if not backup.exists():
         write_state(backup, mas)
-    env = os.environ | {
+    env = (env or os.environ) | {
         "HOME": str(tmp_path),
         "BACKUP_DIR": str(backup),
         "BASH_FUNC_age%%": '() { cat "${@: -1}"; }',
@@ -115,7 +115,11 @@ def test_caddy_sends_login_and_the_issuer_to_spindle(rendered):
     text = (rendered / "caddy-etc/Caddyfile").read_text()
     assert not re.search(r"\bmas\b", text, re.IGNORECASE)
     assert "auth.reilly.asia {\n\treverse_proxy spindle:8008\n}" in text
-    assert text == (KIT / "Caddyfile").read_text()
+    # Every other line of the kit's Caddyfile is still there, in order.
+    kit = (KIT / "Caddyfile").read_text()
+    start = kit.index("\t# Login, logout and refresh belong to MAS")
+    end = kit.index("\thandle /_matrix/*")
+    assert text == (kit[:start] + kit[end:]).replace("mas:8080", "spindle:8008")
 
 
 @needs_yq
@@ -135,8 +139,73 @@ def test_default_render_still_uses_mas(tmp_path):
     assert auth["delegated"]["issuer"] == "https://auth.reilly.asia/"
     assert (out / "mas/config.yaml").is_file()
     assert (out / "compose.yaml").read_text() == (KIT / "compose.yaml").read_text()
-    # compose.yaml mounts the directory caddy-etc/ at /etc/caddy (#513).
     assert (out / "caddy-etc/Caddyfile").read_text() == (KIT / "Caddyfile").read_text()
+
+
+@needs_yq
+@pytest.mark.parametrize("flags", [(), ("--builtin-oidc",)])
+def test_caddy_mounts_the_directory_that_holds_the_caddyfile(tmp_path, flags):
+    """A single-file bind mount pins the inode, so Caddy kept reading a replaced file (#513)."""
+    out = tmp_path / "out"
+    result = deploy(tmp_path, "--render-only", out, *flags, mas=not flags)
+    assert result.returncode == 0, result.stderr
+    volumes = yaml.safe_load((out / "compose.yaml").read_text())["services"]["caddy"]["volumes"]
+    assert [v for v in volumes if "/etc/caddy" in v] == ["./caddy-etc:/etc/caddy:ro"]
+    assert (out / "caddy-etc/Caddyfile").is_file()
+
+
+# The VPS is a directory: ssh runs the command here, with /srv/spindle moved to it.
+FAKE_SSH = 'cmd=${@: -1}; bash -c "${cmd//\\/srv\\/spindle/$FAKE_VPS}"\n'
+FAKE_RSYNC = r'''src=${@: -2:1}; dst=${@: -1}
+if [ "${dst#*:}" = /srv/spindle/ ]; then cp -r "$src." "$FAKE_VPS/"; fi
+'''
+FAKE_DOCKER = r'''case "$*" in
+  *"cat /etc/caddy/Caddyfile") cat "${FAKE_CADDY_SEES:-$FAKE_VPS/caddy-etc/Caddyfile}" ;;
+  *psql*) cat >/dev/null ;;
+esac
+'''
+
+
+@pytest.fixture
+def vps(tmp_path, stub_env):
+    """(root, ship): a bootstrapped, already restored VPS and a full deploy to it."""
+    bindir, env = stub_env
+    for name, body in (("ssh", FAKE_SSH), ("rsync", FAKE_RSYNC), ("docker", FAKE_DOCKER)):
+        write_stub(bindir, name, body)
+    root = tmp_path / "vps"
+    for d in ("data", "import", "mas/secrets"):
+        (root / d).mkdir(parents=True)
+    (root / "data/.restored").touch()
+    (root / "import/.mas-restored").touch()
+    (root / "pg_superuser.secret").write_text("pg-test\n")
+
+    def ship(**extra):
+        return deploy(tmp_path, "vps.invalid", mas=True, env=env | {"FAKE_VPS": str(root)} | extra)
+
+    return root, ship
+
+
+@needs_yq
+@pytest.mark.parametrize("old", [None, "old live config\n"])
+def test_deploy_links_the_caddyfile_and_keeps_the_old_one(vps, old):
+    root, ship = vps
+    if old:
+        (root / "Caddyfile").write_text(old)
+    for _ in range(2):  # the second run finds the link and leaves it
+        result = ship()
+        assert result.returncode == 0, result.stderr
+    assert os.readlink(root / "Caddyfile") == "caddy-etc/Caddyfile"
+    assert [p.read_text() for p in root.glob("Caddyfile.bak-*")] == ([old] if old else [])
+
+
+@needs_yq
+def test_deploy_fails_when_caddy_reads_a_stale_caddyfile(vps, tmp_path):
+    _, ship = vps
+    stale = tmp_path / "stale"
+    stale.write_text("stale\n")
+    result = ship(FAKE_CADDY_SEES=str(stale))
+    assert result.returncode != 0
+    assert "does not see" in result.stderr
 
 
 @pytest.mark.parametrize("args", [("--builtin-oidc", "vps.invalid"), ("vps.invalid", "--builtin-oidc")])
