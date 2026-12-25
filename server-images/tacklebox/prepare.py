@@ -59,9 +59,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--payloads", type=Path, required=True, help="directory with one OCI layout per profile")
     parser.add_argument("--owner", required=True, help="GHCR owner of the canonical tracking references")
+    parser.add_argument("--target-ref", help="tracking reference of a single profile, instead of the owner's")
     parser.add_argument("--stage", type=Path, help="write recipe.json and media-input.json files here")
     parser.add_argument("profiles", nargs="+", choices=PROFILES)
     args = parser.parse_args()
+    if args.target_ref and len(args.profiles) > 1:
+        parser.error("--target-ref names one image and needs exactly one profile")
 
     recipe = json.loads(Path(__file__).with_name("recipe.json").read_text())
     recipe["bootable_environments"] = [
@@ -80,7 +83,7 @@ def main():
             "profile": node,
             "title": env["title"],
             "image": env["image"],
-            "targetImgref": f"ghcr.io/{args.owner}/home-k8s-{node}:testing",
+            "targetImgref": args.target_ref or f"ghcr.io/{args.owner}/home-k8s-{node}:testing",
             "platformManifestDigest": digest,
             "sourceRevision": revision,
         })

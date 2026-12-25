@@ -88,13 +88,26 @@ just server-images          # Builds all three variants to localhost/home-k8s-*:
 just server-installer bihar ghcr.io/hanthor/home-k8s-bihar:testing artifacts/bihar.iso
 ```
 
-### Tacklebox installer media (prototype)
+### Tacklebox installer media
 
-[Tacklebox](https://github.com/tuna-os/tacklebox) is meant to replace the
-custom media scripts ([issue #318](https://github.com/hanthor/dotfiles/issues/318)).
-**No Tacklebox ISO has booted or installed anything yet.** The released ISOs
-still come from `just server-installer`; use Tacklebox media only in a
-disposable VM.
+`just server-installer`, and so CI, now builds with
+[Tacklebox](https://github.com/tuna-os/tacklebox)
+([issue #318](https://github.com/hanthor/dotfiles/issues/318)). The
+`installer-acceptance` job boots and installs that media in KVM. **The published
+release still holds the old media.**
+
+**Do not dispatch a new release** until Corral/noVNC acceptance has passed on
+Tacklebox media and the release `provenance.json` records the Tacklebox pin.
+Today the publication workflow records only Fisherman and Utah there; the pin is
+only in the `<iso>.provenance.json` that a build writes beside each ISO. So a
+dispatch with `publish` set now fails at its first installer build, and nothing
+is published. Lifting that block in `build-tacklebox-installer.sh` goes together
+with recording the pin in the workflow. A dispatch without `publish` still runs
+acceptance.
+
+The old path is still there while acceptance is incomplete:
+`just server-installer-legacy NODE TARGET_REF OUTPUT [TAG]` (it also needs a
+Utah checkout in `UTAH_SRC`). Multi-boot media has not been booted.
 
 ```bash
 just server-images                                  # the payloads, in your rootless store
@@ -125,6 +138,10 @@ starts `starter` after five seconds, which installs nothing by itself. Use the
 ISO for a USB stick too: Tacklebox's writable-disk mode ignores the live
 customization, so it would carry no installer.
 
+`just server-installer NODE TARGET_REF OUTPUT [TAG]` builds one profile whose
+installed system updates from `TARGET_REF`. `server-tacklebox-installer`
+defaults to `ghcr.io/$REGISTRY_OWNER/home-k8s-<profile>:testing`.
+
 **Build requirements.**
 
 - Linux x86_64 with `podman`, `skopeo`, `go`, `git`, `python3` 3.11 or later, and `sudo`.
@@ -134,16 +151,19 @@ customization, so it would carry no installer.
   host's `/dev` and root's container storage, so use a build host you trust it
   with. No physical disk is a build target.
 - Free space in `/var/tmp` and `/var/lib/containers` for several copies of each
-  image. Tacklebox leaves its live images in root's storage: list them with
-  `sudo podman images localhost/tbox-live-custom` and remove them there.
+  image. After each build, failed or not, the script removes the images that
+  build added to root's storage, including its `localhost/tbox-live-custom`
+  ones. The pulled Tacklebox container stays for the next build. Run one build
+  at a time: a `tbox-live-custom` image that another Tacklebox run creates
+  during this one is removed too.
 
 **Boot requirements.** UEFI only, with Secure Boot disabled: Tacklebox writes an
 unsigned systemd-boot chain. Live media runs with SELinux permissive, as the
-current ISOs do; the payload keeps enforcing mode.
+released ISOs do; the payload keeps enforcing mode.
 
 Each ISO gets a `.provenance.json` file with its SHA-256, the source pins and the
-payload digests. Still to do: VM installation and cluster acceptance, noVNC
-acceptance, the 2 GiB release asset limit, then removal of the old scripts.
+payload digests. Still to do: multi-boot and noVNC acceptance, the 2 GiB release
+asset limit, then removal of the old scripts.
 
 ### Container Registry
 
