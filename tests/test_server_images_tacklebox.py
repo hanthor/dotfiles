@@ -372,6 +372,31 @@ def test_build_removes_only_the_root_images_it_created(build, payloads, tmp_path
     assert store.read_text().splitlines() == unrelated
 
 
+# --- publication is refused while the release provenance names another builder ---
+
+def dispatch_event(tmp_path, publish):
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps({"inputs": {"publish": publish, "version": "20261225"}}))
+    return {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_EVENT_PATH": str(path)}
+
+
+@pytest.mark.parametrize("publish", ["true", True])
+def test_publish_dispatch_is_refused_before_building(build, payloads, tmp_path, publish):
+    result, stage = build("--payloads", str(payloads[0]), "bihar", str(tmp_path / "bihar.iso"),
+                          **dispatch_event(tmp_path, publish))
+    assert result.returncode != 0
+    assert "::error::" in result.stderr and "provenance.json" in result.stderr
+    assert not stage.exists()
+    assert not (tmp_path / "bihar.iso").exists()
+
+
+@pytest.mark.parametrize("publish", ["false", False])
+def test_dispatch_without_publication_still_builds(build, payloads, tmp_path, publish):
+    result, _ = build("--payloads", str(payloads[0]), "bihar", str(tmp_path / "bihar.iso"),
+                      **dispatch_event(tmp_path, publish))
+    assert result.returncode == 0, result.stderr
+
+
 # --- customize-live.sh refuses a payload it cannot embed -----------------------
 
 def remove_index(layout):

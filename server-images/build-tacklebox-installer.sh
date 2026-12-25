@@ -64,6 +64,20 @@ require() {
     done
 }
 require python3
+# The release provenance.json that .github/workflows/server-images.yml writes
+# still names Utah's media scripts and not this builder, and releases are
+# immutable. Stop a publish run here, before it has anything to publish.
+if [[ $dry_run == false && ${GITHUB_EVENT_NAME:-} == workflow_dispatch ]]; then
+    python3 -I - "$GITHUB_EVENT_PATH" <<'PY'
+import json
+import sys
+with open(sys.argv[1]) as stream:
+    inputs = json.load(stream).get("inputs") or {}
+if str(inputs.get("publish")).lower() == "true":
+    raise SystemExit("::error::Publication is blocked: the release provenance.json "
+                     "does not record the Tacklebox builder yet (issue #318).")
+PY
+fi
 if [[ -z $payloads ]]; then require podman; fi
 if [[ $dry_run == false ]]; then
     require podman skopeo go git sudo

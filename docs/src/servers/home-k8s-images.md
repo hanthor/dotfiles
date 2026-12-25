@@ -98,8 +98,12 @@ release still holds the old media.**
 
 **Do not dispatch a new release** until Corral/noVNC acceptance has passed on
 Tacklebox media and the release `provenance.json` records the Tacklebox pin.
-Today it records only Fisherman and Utah; the pin is only in the
-`<iso>.provenance.json` that a build writes beside each ISO.
+Today the publication workflow records only Fisherman and Utah there; the pin is
+only in the `<iso>.provenance.json` that a build writes beside each ISO. So a
+dispatch with `publish` set now fails at its first installer build, and nothing
+is published. Lifting that block in `build-tacklebox-installer.sh` goes together
+with recording the pin in the workflow. A dispatch without `publish` still runs
+acceptance.
 
 The old path is still there while acceptance is incomplete:
 `just server-installer-legacy NODE TARGET_REF OUTPUT [TAG]` (it also needs a
