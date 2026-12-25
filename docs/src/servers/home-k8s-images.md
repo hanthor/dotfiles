@@ -105,6 +105,10 @@ is published. Lifting that block in `build-tacklebox-installer.sh` goes together
 with recording the pin in the workflow. A dispatch without `publish` still runs
 acceptance.
 
+[server-images.yml run 51732655627](https://github.com/hanthor/dotfiles/actions/runs/51732655627)
+on `master` passed `installer-acceptance` on the per-profile Tacklebox media.
+Corral/noVNC acceptance on Tacklebox media is still outstanding.
+
 The old path is still there while acceptance is incomplete:
 `just server-installer-legacy NODE TARGET_REF OUTPUT [TAG]` (it also needs a
 Utah checkout in `UTAH_SRC`). Multi-boot media has not been booted.
@@ -160,6 +164,29 @@ defaults to `ghcr.io/$REGISTRY_OWNER/home-k8s-<profile>:testing`.
 **Boot requirements.** UEFI only, with Secure Boot disabled: Tacklebox writes an
 unsigned systemd-boot chain. Live media runs with SELinux permissive, as the
 released ISOs do; the payload keeps enforcing mode.
+
+**Multi-boot acceptance.** On an x86_64 host with KVM (`/dev/kvm`), QEMU,
+`qemu-img`, OVMF (`/usr/share/OVMF/OVMF_{CODE,VARS}_4M.fd`, as on Ubuntu) and
+`uv`, plus the build requirements above, build the `all` ISO and install each
+profile from it. Use an artifacts directory that does not exist yet: the driver
+refuses to overwrite an installed disk.
+
+```bash
+just server-images
+just server-tacklebox-installer all artifacts/multiboot/home-k8s.iso
+uv run server-images/test-vm.py --artifacts artifacts/multiboot/vm \
+  install starter --multiboot-iso artifacts/multiboot/home-k8s.iso
+uv run server-images/test-vm.py --artifacts artifacts/multiboot/vm \
+  install bihar --multiboot-iso artifacts/multiboot/home-k8s.iso
+uv run server-images/test-vm.py --artifacts artifacts/multiboot/vm \
+  install karnataka --multiboot-iso artifacts/multiboot/home-k8s.iso
+```
+
+The driver reads the menu from the serial console, selects the entry of the
+requested profile by its title, and requires that the booted media tracks
+`home-k8s-<profile>` before it installs. It stops the VM if the menu does not
+appear, so the default entry is never installed by mistake. **This has not been
+run against a real ISO**, including whether the menu reaches the serial console.
 
 Each ISO gets a `.provenance.json` file with its SHA-256, the source pins and the
 payload digests. Still to do: multi-boot and noVNC acceptance, the 2 GiB release
