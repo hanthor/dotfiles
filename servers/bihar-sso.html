@@ -1,0 +1,394 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Single sign-on for the other services - Infrastructure Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="James Reilly&#x27;s personal fleet (native dotfiles units) and the TunaOS infrastructure it administers">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" href="../highlight.css">
+        <link rel="stylesheet" href="../tomorrow-night.css">
+        <link rel="stylesheet" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root to javascript -->
+        <script>
+            var path_to_root = "../";
+            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                var theme = localStorage.getItem('mdbook-theme');
+                var sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            var theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            var sidebar = null;
+            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+            }
+            sidebar_toggle.checked = sidebar === 'visible';
+            html.classList.remove('sidebar-visible');
+            html.classList.add("sidebar-" + sidebar);
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Infrastructure Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles" title="Git repository" aria-label="Git repository">
+                            <i id="git-repository-button" class="fa fa-github"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles/edit/master/src/servers/bihar-sso.md" title="Suggest an edit" aria-label="Suggest an edit">
+                            <i id="git-edit-button" class="fa fa-edit"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <h1 id="single-sign-on-for-the-other-services"><a class="header" href="#single-sign-on-for-the-other-services">Single sign-on for the other services</a></h1>
+<p>Decision record for <a href="https://github.com/hanthor/dotfiles/issues/504">#504</a>, 2026-12-24.
+Status: <strong>recommended, not applied.</strong> A merge of this page changes nothing on the servers.</p>
+<p>Stalwart (<code>https://id.reilly.asia</code>, on <a href="bihar.html">bihar</a>) is the identity provider. Frappe already uses
+it. This page selects the method for each of the other services.</p>
+<p><strong>Decision:</strong> use the service's own OpenID Connect (OIDC) login where it is free and gives the service a
+real user. Put forward-auth, Caddy <code>forward_auth</code> with oauth2-proxy, in front of the services that have none.</p>
+<div class="table-wrapper"><table><thead><tr><th>Service</th><th>Runs today?</th><th>Pick</th></tr></thead><tbody>
+<tr><td>Corral (<code>vms.home.reilly.asia</code>)</td><td>Yes, on karnataka</td><td><strong>Native OIDC</strong>, through Corral's own gateway <code>corral-auth</code></td></tr>
+<tr><td>RaveBSD books (<code>books.home.reilly.asia</code>)</td><td>Yes, on karnataka</td><td><strong>Forward-auth</strong></td></tr>
+<tr><td>Grafana</td><td>No</td><td><strong>Native OIDC</strong>, when it is deployed again</td></tr>
+<tr><td>Forgejo</td><td>No</td><td><strong>Native OIDC</strong>, when it is deployed again</td></tr>
+<tr><td>n8n</td><td>No</td><td><strong>Forward-auth</strong>, when it is deployed again</td></tr>
+</tbody></table>
+</div>
+<p>Grafana, Forgejo and n8n ran on the retired Talos cluster. Do not create their clients before the services
+exist.</p>
+<h2 id="the-two-methods"><a class="header" href="#the-two-methods">The two methods</a></h2>
+<div class="table-wrapper"><table><thead><tr><th></th><th>Native OIDC</th><th>Forward-auth</th></tr></thead><tbody>
+<tr><td>The service knows who the user is</td><td>Yes: roles, history, ownership</td><td>No, unless it trusts a header from the proxy</td></tr>
+<tr><td>Command-line tools, API tokens and webhooks</td><td>Continue to work</td><td>Stopped at the proxy, unless their paths are exempt</td></tr>
+<tr><td>A request that does not go through the proxy</td><td>Still needs a login</td><td><strong>Is not checked</strong></td></tr>
+<tr><td>Work for each service</td><td>Settings in the service</td><td>One small oauth2-proxy and one Caddy block</td></tr>
+</tbody></table>
+</div>
+<p>Not selected:</p>
+<ul>
+<li><strong><code>forward_auth</code> directly to Stalwart.</strong> Caddy only asks another server "is this request signed in?".
+Stalwart v1.3.1 has no endpoint that answers this, and keeps no browser session. oauth2-proxy does both.</li>
+<li><strong>A Caddy login plugin.</strong> It puts the session code in the process that holds the Cloudflare token.</li>
+<li><strong>One oauth2-proxy for all of <code>*.home.reilly.asia</code>.</strong> Its cookie would go to every service there, and one
+client would stand for many services. The issue asks for one client for each service.</li>
+</ul>
+<h2 id="what-stalwart-gives-a-client"><a class="header" href="#what-stalwart-gives-a-client">What Stalwart gives a client</a></h2>
+<p>Read from the v1.3.1 source and the public discovery document. This decides the settings below.</p>
+<ul>
+<li><strong>Every Stalwart account can sign in to every client.</strong> A client has no list of permitted users, and there
+is no <code>groups</code> claim. <strong>Each service must itself refuse everyone except the owner.</strong></li>
+<li><code>openid</code> is sufficient. The ID token has <code>sub</code>, <code>name</code>, <code>preferred_username</code>, <code>email</code> and
+<code>email_verified</code>. A request for <code>profile</code> or <code>email</code> is ignored, not refused.</li>
+<li><code>email_verified</code> is always true, and <code>email</code> is the account name.</li>
+<li>PKCE with <code>S256</code> is supported. Use it where the service can.</li>
+<li>There is no back-channel logout. The session length is a setting of each service. See the
+<a href="stalwart-token-policy.html#sessions-and-sign-out">token policy</a>.</li>
+</ul>
+<h2 id="each-service"><a class="header" href="#each-service">Each service</a></h2>
+<h3 id="corral-native-oidc"><a class="header" href="#corral-native-oidc">Corral: native OIDC</a></h3>
+<p><code>corral-web</code> has no login of its own: it trusts the <code>Tailscale-User-Login</code> header from the proxy before it.
+Behind <code>home-proxy</code> that header cannot name the person, because the connection to karnataka comes from the
+cluster, not from the person's device. Corral can delete VMs, so it must know the person.</p>
+<p><code>corral-auth</code> is an OIDC gateway in the Corral repository. It uses PKCE, removes identity headers that
+the client sent, sends the signed-in user to <code>corral-web</code>, and ends a session after 8 hours. oauth2-proxy
+does not send the headers that Corral reads.</p>
+<p>The route becomes <code>home-proxy</code> → <code>corral-auth</code> → <code>corral-web</code>. Do these together:</p>
+<ol>
+<li>Build an image for <code>corral-auth</code>. The Corral image does not contain it. Use Corral commit <code>9edb3d3</code>
+(2026-12-23) or later for both programs, because it hardens these checks.</li>
+<li>Set <code>CORRAL_AUTH_REQUIRED=true</code> and <code>CORRAL_ADMINS=&lt;owner's SSO email&gt;</code> on <code>corral-web</code>. Without
+<code>CORRAL_ADMINS</code>, <strong>every</strong> signed-in account is an administrator; with it, the others can only read. If
+something collects <code>/metrics</code>, it then needs <code>CORRAL_METRICS_TOKEN</code>.</li>
+<li>Give <code>corral-auth</code> a file for <code>--revocation-store</code>, so that a sign-out stays valid after a restart.</li>
+<li><strong>Close the other ways in:</strong> the <code>corral</code> tailnet node, <code>tailscale serve</code> port 443 on karnataka, and the
+pod network (a NetworkPolicy that admits only <code>corral-auth</code>). A caller on one of them can still get in
+without Stalwart.</li>
+</ol>
+<h3 id="books-forward-auth"><a class="header" href="#books-forward-auth">Books: forward-auth</a></h3>
+<p>RaveBSD is not known to have an OIDC login, and one reader needs no roles. Run oauth2-proxy as a third
+container in the <code>home-proxy</code> pod, on loopback, so that nothing else can reach it:</p>
+<div class="table-wrapper"><table><thead><tr><th>oauth2-proxy option</th><th>Value</th><th>Why</th></tr></thead><tbody>
+<tr><td><code>--http-address</code></td><td><code>127.0.0.1:4180</code></td><td>Only Caddy in the same pod reaches it</td></tr>
+<tr><td><code>--provider</code>, <code>--oidc-issuer-url</code></td><td><code>oidc</code>, <code>https://id.reilly.asia</code></td><td></td></tr>
+<tr><td><code>--client-id</code>, <code>--redirect-url</code></td><td>From the <a href="#client-record">client record</a></td><td></td></tr>
+<tr><td><code>--scope</code></td><td><code>openid</code></td><td>The least scope</td></tr>
+<tr><td><code>--code-challenge-method</code></td><td><code>S256</code></td><td>PKCE is off by default</td></tr>
+<tr><td><code>--authenticated-emails-file</code></td><td>A file with only the owner's address</td><td>Refuses other accounts. Do not also set <code>--email-domain</code>.</td></tr>
+<tr><td><code>--reverse-proxy</code>, <code>--trusted-proxy-ip</code></td><td><code>true</code>, <code>127.0.0.1</code></td><td>The default trusts forwarded headers from everyone</td></tr>
+<tr><td><code>--cookie-expire</code></td><td><code>24h</code></td><td>The same as Frappe. The default is 7 days.</td></tr>
+<tr><td><code>--cookie-domain</code></td><td>Do not set</td><td>The cookie then stays on this host</td></tr>
+<tr><td><code>--skip-provider-button</code></td><td><code>true</code></td><td>No extra page</td></tr>
+</tbody></table>
+</div>
+<p>The client secret and the cookie secret come from a Kubernetes Secret, never from this repository.</p>
+<p>The <code>@books</code> block in the Caddyfile becomes:</p>
+<pre><code class="language-caddyfile">@books host books.home.reilly.asia
+handle @books {
+	handle /oauth2/* {
+		reverse_proxy 127.0.0.1:4180 {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Uri {uri}
+		}
+	}
+	handle {
+		forward_auth 127.0.0.1:4180 {
+			uri /oauth2/auth
+			header_up X-Real-IP {remote_host}
+			@unauthenticated status 401
+			handle_response @unauthenticated {
+				redir * /oauth2/sign_in?rd={scheme}://{host}{uri}
+			}
+		}
+		reverse_proxy https://100.66.158.127:8444 {
+			import karnataka
+		}
+	}
+}
+</code></pre>
+<p>If oauth2-proxy is down, Caddy refuses the request.</p>
+<p><strong>The gate is only at this name.</strong> <code>karnataka.manatee-basking.ts.net:8444</code> stays open to the tailnet until an
+access rule lets only bihar reach it. The <code>front-door</code> page links to that address: change the link to
+<code>https://books.home.reilly.asia</code> first.</p>
+<h3 id="grafana-native-oidc"><a class="header" href="#grafana-native-oidc">Grafana: native OIDC</a></h3>
+<p>Use <code>[auth.generic_oauth]</code>, which is in the free edition, with <code>scopes = openid</code> and <code>use_pkce = true</code>.
+Permit only the owner:</p>
+<pre><code class="language-ini">role_attribute_path = email == '&lt;owner&gt;' &amp;&amp; 'Admin'
+role_attribute_strict = true
+</code></pre>
+<p>Both are necessary: without <code>role_attribute_strict</code>, any other account gets the default role. Keep the local
+<code>admin</code> login for emergencies.</p>
+<h3 id="forgejo-native-oidc"><a class="header" href="#forgejo-native-oidc">Forgejo: native OIDC</a></h3>
+<p>Git, <code>podman login</code> and the runners use Forgejo tokens, which forward-auth would stop. Add an OpenID Connect
+source with the name <code>stalwart</code>; the name is part of the redirect URI. Set
+<code>[service] DISABLE_REGISTRATION = true</code> and <code>[oauth2_client] ENABLE_AUTO_REGISTRATION = false</code>, then link the
+owner's existing account by hand. Keep its password for emergencies.</p>
+<h3 id="n8n-forward-auth"><a class="header" href="#n8n-forward-auth">n8n: forward-auth</a></h3>
+<p>n8n has OIDC only with an Enterprise licence. Use the oauth2-proxy settings of Books, in a separate
+instance with its own client and port. n8n's own login stays, so there are two sign-ins. If a webhook is
+necessary, exempt only its exact path with <code>--skip-auth-route</code>, and check the caller in the workflow.</p>
+<p>If a paid licence is ever there for another reason, change to native OIDC.</p>
+<h2 id="hosts-that-stay-without-a-gate"><a class="header" href="#hosts-that-stay-without-a-gate">Hosts that stay without a gate</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>Host</th><th>Why</th></tr></thead><tbody>
+<tr><td><code>life.home.reilly.asia</code></td><td>Frappe has its own OIDC login. A gate would stop the MCP clients.</td></tr>
+<tr><td><code>id.home.reilly.asia</code></td><td>It is the identity provider: a gate would need itself to open.</td></tr>
+<tr><td><code>chat.home.reilly.asia</code></td><td>Fern is a static page, and the login is that of the Matrix server. That becomes Stalwart with <a href="https://github.com/hanthor/dotfiles/issues/501">#501</a>; the work on Fern is in <code>hanthor/fern-matrix</code>.</td></tr>
+<tr><td><code>home.reilly.asia</code></td><td>Agent documents that contain no secrets. Agents read them before they sign in.</td></tr>
+</tbody></table>
+</div>
+<h2 id="client-record"><a class="header" href="#client-record">Client record</a></h2>
+<p>One client for each service, with these exact values. For all of them, <code>scopes</code> is <strong>empty</strong> (only <code>openid</code>
+is then possible), <code>grantTypes</code> is only <code>authorizationCode</code> and <code>refreshToken</code>, and each has its own secret.
+Add a row here in the same pull request that deploys a service.</p>
+<div class="table-wrapper"><table><thead><tr><th><code>clientId</code></th><th>Service</th><th>Redirect URI</th><th>State</th></tr></thead><tbody>
+<tr><td><code>frappe-life</code></td><td>Frappe life hub</td><td><code>https://life.home.reilly.asia/api/method/frappe.integrations.oauth2_logins.custom/stalwart</code></td><td>In use</td></tr>
+<tr><td><code>spindle</code></td><td>Matrix</td><td>Host <code>auth.reilly.asia</code>; record the exact URI with <a href="https://github.com/hanthor/dotfiles/issues/501">#501</a></td><td>Not confirmed</td></tr>
+<tr><td><code>corral</code></td><td>Corral</td><td><code>https://vms.home.reilly.asia/auth/callback</code></td><td>To create</td></tr>
+<tr><td><code>books</code></td><td>RaveBSD</td><td><code>https://books.home.reilly.asia/oauth2/callback</code></td><td>To create</td></tr>
+<tr><td><code>grafana</code></td><td>Grafana</td><td><code>https://&lt;host&gt;/login/generic_oauth</code></td><td>Only when deployed</td></tr>
+<tr><td><code>forgejo</code></td><td>Forgejo</td><td><code>https://&lt;host&gt;/user/oauth2/stalwart/callback</code></td><td>Only when deployed</td></tr>
+<tr><td><code>n8n</code></td><td>n8n</td><td><code>https://&lt;host&gt;/oauth2/callback</code></td><td>Only when deployed</td></tr>
+</tbody></table>
+</div>
+<p>The clients that are not web services (<code>tuna-login</code>, <code>tuna-accounts</code>) are in the
+<a href="stalwart-dcr.html#pre-registered-clients-when-they-are-needed">registration decision</a>.</p>
+<h2 id="order-of-work"><a class="header" href="#order-of-work">Order of work</a></h2>
+<ol>
+<li><strong>Books.</strong> It has less power than Corral, so it is the safer first test.</li>
+<li><strong>Corral.</strong> It has the most power, but needs an image first.</li>
+<li>The others, each with its deployment.</li>
+</ol>
+<p>For each one, create the client, put its secret in Bitwarden and in the cluster, and change the route through
+the cluster's git repository. Then check four things:</p>
+<ul>
+<li>A private window goes to Stalwart, and the owner gets in.</li>
+<li><strong>A second Stalwart account is refused</strong> (Corral: read-only).</li>
+<li>Every direct address of the service is closed.</li>
+<li>The session ends at its limit.</li>
+</ul>
+<p><strong>When Stalwart is down</strong>, no new sign-in is possible, but open sessions continue. Corral then needs
+<code>kubectl</code> and <code>virtctl</code>, which do not use Stalwart. Corral runs on karnataka and Stalwart on bihar, so add
+it to <a href="identity-break-glass.html">Identity break-glass</a> when it changes.</p>
+<p><strong>Undo:</strong> restore the old Caddy block and the direct address, then delete the client in Stalwart.</p>
+<h2 id="sources"><a class="header" href="#sources">Sources</a></h2>
+<ul>
+<li>Stalwart v1.3.1 source: <code>crates/http/src/auth/oauth</code>, <code>crates/registry/src/schema/structs.rs</code></li>
+<li>Corral: <a href="https://github.com/tuna-os/corral/tree/main/cmd/corral-auth"><code>cmd/corral-auth</code></a>,
+<a href="https://github.com/tuna-os/corral/blob/main/docs/deployment-modes.md">deployment modes</a></li>
+<li>The <code>home-proxy</code> Caddyfile: <code>home-k3s/bihar/home-proxy/home-proxy.yaml</code> on branch <code>feat/bihar-life-stack</code>.
+The live copy was not examined.</li>
+<li>oauth2-proxy: <a href="https://oauth2-proxy.github.io/oauth2-proxy/configuration/integrations/caddy">Caddy</a>,
+<a href="https://oauth2-proxy.github.io/oauth2-proxy/configuration/overview">options</a></li>
+<li>Grafana: <a href="https://grafana.com/docs/grafana/latest/setup-grafana/configure-access/configure-authentication/generic-oauth/">generic OAuth</a></li>
+<li>n8n: <a href="https://docs.n8n.io/user-management/oidc/setup/">OIDC setup</a></li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../servers/stalwart-passkeys.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../servers/karnataka.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../servers/stalwart-passkeys.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../servers/karnataka.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+    </div>
+    </body>
+</html>

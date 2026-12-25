@@ -1,0 +1,591 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Stalwart administrator hardening - Infrastructure Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="James Reilly&#x27;s personal fleet (native dotfiles units) and the TunaOS infrastructure it administers">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" href="../highlight.css">
+        <link rel="stylesheet" href="../tomorrow-night.css">
+        <link rel="stylesheet" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root to javascript -->
+        <script>
+            var path_to_root = "../";
+            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                var theme = localStorage.getItem('mdbook-theme');
+                var sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            var theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            var sidebar = null;
+            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+            }
+            sidebar_toggle.checked = sidebar === 'visible';
+            html.classList.remove('sidebar-visible');
+            html.classList.add("sidebar-" + sidebar);
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Infrastructure Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles" title="Git repository" aria-label="Git repository">
+                            <i id="git-repository-button" class="fa fa-github"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles/edit/master/src/servers/stalwart-admin-hardening.md" title="Suggest an edit" aria-label="Suggest an edit">
+                            <i id="git-edit-button" class="fa fa-edit"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <h1 id="stalwart-administrator-hardening"><a class="header" href="#stalwart-administrator-hardening">Stalwart administrator hardening</a></h1>
+<p>Runbook for <a href="https://github.com/hanthor/dotfiles/issues/508">#508</a>: make <code>admin@reilly.asia</code>
+unusable from the public internet, with a second factor, and separate from daily use. Pods in the
+cluster can still try to sign in: see <a href="#what-the-locks-leave-open">what the locks leave open</a>.</p>
+<p><strong>Status: not applied.</strong> Every step below is <strong>live operator work</strong> on bihar's Stalwart and in
+Bitwarden. Nothing in this repository applies it, because Stalwart keeps these settings in its
+registry, not in the manifest. Tick the steps off in the issue.</p>
+<div class="table-wrapper"><table><thead><tr><th></th><th></th></tr></thead><tbody>
+<tr><td>Server</td><td>Stalwart v1.3.1, namespace <code>identity</code>, pod on bihar</td></tr>
+<tr><td>Public path</td><td><code>https://id.reilly.asia</code> → spindle Caddy → PROXY v2 → listener <code>http-proxy</code> (8081). Stalwart sees the client's real IP.</td></tr>
+<tr><td>Tailnet path</td><td><code>https://bihar.manatee-basking.ts.net:8445</code> → listener <code>http</code> (8080). Stalwart sees an address in <code>10.42.0.0/16</code>. After the <a href="stalwart-client-ip.html#rollout">client-IP rollout</a>: listener <code>http-proxy</code> (8081), and the device's own tailnet address.</td></tr>
+<tr><td>Bitwarden</td><td><code>id.reilly.asia (Stalwart admin)</code>, <code>id.reilly.asia (Stalwart SSO)</code></td></tr>
+</tbody></table>
+</div>
+<p>The commands and expected codes were tried on 2026-12-24 against a local Stalwart v1.3.1 with the
+same two listeners, not against bihar. Web UI sign-in was tried by sending the same requests as the
+page, not in a browser. Passkeys and the Kubernetes steps were not tried.</p>
+<p>Upstream has withdrawn v1.3.1 and asks users to move to
+<a href="https://github.com/stalwartlabs/stalwart/releases/tag/v1.3.2">v1.3.2</a>. Upgrade before you apply this.
+The sign-in, API key, lock and undo checks gave the same results on v1.3.2. The commands that add and
+remove the step 4 rule were tried on v1.3.2 only. So were the tailnet ranges in steps 3 and 4, with false
+PROXY headers in place of the rollout.</p>
+<h2 id="read-this-first"><a class="header" href="#read-this-first">Read this first</a></h2>
+<ul>
+<li>
+<p><strong>Two locks, on purpose.</strong> <code>allowedIps</code> on the administrator's password refuses the <em>account</em> from
+a public address. <code>allowedEndpoints</code> refuses the <em>admin paths</em> on the public listener. The first
+is the important one. The second still holds if spindle stops sending the client's IP.</p>
+</li>
+<li>
+<p><strong>The locks do not separate the tailnet from the cluster.</strong> Until the
+<a href="stalwart-client-ip.html#rollout">client-IP rollout</a>, Stalwart sees both as <code>10.42.0.0/16</code>, so any pod,
+including a pull-request build, can still try the administrator's sign-in. Only the password and TOTP
+stop it. The rollout closes most of this: see <a href="#what-the-locks-leave-open">what the locks leave open</a>.</p>
+</li>
+<li>
+<p><strong>Both locks must allow the tailnet device addresses</strong>, <code>100.64.0.0/10</code> and <code>fd7a:115c:a1e0::/48</code>. After the
+client-IP rollout, the tailnet path arrives on <code>http-proxy</code> with those addresses. A lock without them then
+refuses the administrator and the API keys on the tailnet, and only the <code>port-forward</code> rescue is left.
+Steps 3 and 4 below have them, so this runbook works before and after the rollout. An earlier version did
+not: if you applied that one, do both steps again <strong>before</strong> the rollout.</p>
+</li>
+<li>
+<p><strong>Order with the other Stalwart pages.</strong> Do these in this order:</p>
+<ol>
+<li><a href="stalwart-token-policy.html">Token policy</a>, with check 14. That check needs a CLI browser sign-in,
+which both the registration block and step 3 stop.</li>
+<li><a href="stalwart-dcr.html">Registration block</a>. Its commands use the password, which the CLI cannot use
+once TOTP is on.</li>
+<li>This runbook.</li>
+</ol>
+<p>The <a href="stalwart-client-ip.html#rollout">client-IP rollout</a> can come before or after this runbook, but only with
+steps 3 and 4 as they are now. It always needs step 0 first, because its checks sign in to the web UI.</p>
+<p>Another order also works, but use the <a href="#temporary-api-key">temporary API key</a> for the CLI commands on
+those pages after step 1 here. Check 14 then has no replacement.</p>
+</li>
+<li>
+<p><strong>The passkey does not work on the tailnet URL.</strong> Stalwart accepts passkey sign-in only from the
+origin <code>https://id.reilly.asia</code>. After step 3 that origin is refused for the administrator, so the
+passkey is dormant and <strong>password + TOTP over the tailnet is the working sign-in</strong>. A passkey
+sign-in also skips the TOTP code. To use the passkey, <code>id.reilly.asia</code> would need a tailnet route.</p>
+</li>
+<li>
+<p><strong>Step 4 stops the public account page</strong> (<code>https://id.reilly.asia/account</code>), which loads its data
+from <code>/jmap</code>. Use <code>/account</code> on the tailnet URL. Sign-in to other services is not affected.
+Registering a passkey, for any account, needs the public page: see
+<a href="#undo-and-rescue">Undo</a> to lift the rule for a moment.</p>
+</li>
+<li>
+<p><strong>After step 3 the CLI cannot sign in through the browser.</strong> Whatever <code>STALWART_URL</code> says, it opens the
+sign-in page at the public <code>https://id.reilly.asia</code>, which then refuses the administrator. <code>--user</code>
+with a password fails too, because it cannot send a TOTP code. The CLI needs a
+<a href="#temporary-api-key">temporary API key</a> from the web UI.</p>
+</li>
+<li>
+<p><strong>The web UI signs in only on hostnames that Stalwart knows.</strong> Step 0 registers the two tailnet
+URLs and the rescue URL. Do not start step 3 before sign-in on the tailnet URL works.</p>
+</li>
+<li>
+<p>Keep one signed-in admin session open until the last check passes.</p>
+</li>
+</ul>
+<h2 id="0-prepare-operator"><a class="header" href="#0-prepare-operator">0. Prepare (operator)</a></h2>
+<p>Use a tailnet computer that has a browser, <a href="https://stalw.art/docs/management/cli/"><code>stalwart-cli</code></a>
+and <code>jq</code>. For this step only, the CLI signs in with the password, which it asks for. This works with or
+without the <a href="stalwart-dcr.html">registration block</a>, but not after TOTP is on: if you repeat this step
+later, use the <a href="#temporary-api-key">temporary API key</a>. Do not put the password on the command line.</p>
+<pre><code class="language-bash">export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
+export STALWART_USER=admin@reilly.asia
+unset STALWART_TOKEN STALWART_PASSWORD
+stalwart-cli query Account --fields id,name,roles
+kubectl --context karnataka-k3s -n identity get pods -o wide
+</code></pre>
+<p>Note the id of <code>admin</code>. The steps below call it <code>&lt;admin-id&gt;</code>.</p>
+<p><strong>Check:</strong> the recovery administrator must be off, because it skips both TOTP and <code>allowedIps</code>.
+This prints <code>0</code>:</p>
+<pre><code class="language-bash">kubectl --context karnataka-k3s -n identity get deploy stalwart -o yaml | grep -c STALWART_RECOVERY
+</code></pre>
+<h3 id="let-the-web-ui-sign-in-on-the-tailnet-and-rescue-urls"><a class="header" href="#let-the-web-ui-sign-in-on-the-tailnet-and-rescue-urls">Let the web UI sign in on the tailnet and rescue URLs</a></h3>
+<p>Stalwart trusts its web UI only on the public hostname. On another one, sign-in stops with
+<code>Unknown client id</code> or <code>Client metadata documents are disabled</code>, unless that URL is registered as an
+OAuth client. List the clients, then create the ones that are missing:</p>
+<pre><code class="language-bash">stalwart-cli query OAuthClient --fields id,clientId,scopes
+for base in https://bihar.manatee-basking.ts.net:8445 https://id.home.reilly.asia \
+    http://localhost:18080; do
+  for app in admin account; do
+    stalwart-cli create OAuthClient --json "{
+      \"clientId\": \"$base/$app/oauth-client.json\",
+      \"description\": \"Stalwart web UI ($base/$app)\",
+      \"redirectUris\": {\"$base/$app/oauth/callback\": true},
+      \"grantTypes\": {\"authorizationCode\": true, \"refreshToken\": true},
+      \"scopes\": {\"full\": true}}"
+  done
+done
+</code></pre>
+<p>The web UI must also ask for full access, or it signs in but can load nothing. Take the id of
+<code>Stalwart Web Interface</code> from the first command. If the application already lists other scopes, keep
+them in the value. The restart loads the change and stops sign-in for a short time:</p>
+<pre><code class="language-bash">stalwart-cli query Application --fields id,description,oauthScopes
+stalwart-cli update Application &lt;application-id&gt; --json '{"oauthScopes": {"urn:stalwart:oauth:scope:full": true}}'
+kubectl --context karnataka-k3s -n identity rollout restart deploy/stalwart
+kubectl --context karnataka-k3s -n identity rollout status deploy/stalwart
+</code></pre>
+<p><strong>Check:</strong> in a private window, sign in as <code>admin@reilly.asia</code> at
+<code>https://bihar.manatee-basking.ts.net:8445/admin</code>. A page asks you to allow access, then the admin pages
+load. Do the same at <code>https://id.home.reilly.asia/admin</code>, which was not part of the local trial, and on
+the rescue URL, <code>http://localhost:18080/admin</code>, while this runs:</p>
+<pre><code class="language-bash">kubectl --context karnataka-k3s -n identity port-forward svc/stalwart 18080:8080
+</code></pre>
+<h3 id="temporary-api-key"><a class="header" href="#temporary-api-key">Temporary API key</a></h3>
+<p>The CLI commands in steps 1 to 5 and in <a href="#undo-and-rescue">Undo</a> use this key. It works before and after
+the locks. It has all the administrator's permissions and <strong>skips TOTP</strong>, so keep it short-lived and do
+not store it, not even in Bitwarden. Make a new one each time.</p>
+<ol>
+<li>
+<p>Open <code>https://bihar.manatee-basking.ts.net:8445/account</code> as <code>admin@reilly.asia</code>, then
+<strong>Account › Credentials › API Keys</strong>, and add a key:</p>
+<ul>
+<li>expiry: tomorrow</li>
+<li>allowed IPs: <code>10.42.0.0/16</code>, <code>127.0.0.1</code>, <code>::1</code>, <code>100.64.0.0/10</code> and <code>fd7a:115c:a1e0::/48</code></li>
+<li>permissions: inherit</li>
+</ul>
+</li>
+<li>
+<p>Give the key to the CLI. <code>read</code> keeps it out of the shell history:</p>
+<pre><code class="language-bash">export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
+unset STALWART_USER   # the CLI does not accept a user and a key together
+read -rs STALWART_TOKEN &amp;&amp; export STALWART_TOKEN
+</code></pre>
+</li>
+<li>
+<p>When you finish, delete the key on the same page and run <code>unset STALWART_TOKEN</code>.</p>
+</li>
+</ol>
+<p><strong>Check:</strong> <code>stalwart-cli query ApiKey</code> lists the key, with its expiry date.</p>
+<h2 id="1-rotate-the-password-and-add-totp-operator"><a class="header" href="#1-rotate-the-password-and-add-totp-operator">1. Rotate the password and add TOTP (operator)</a></h2>
+<ol>
+<li>
+<p>Generate a new password in the Bitwarden item <code>id.reilly.asia (Stalwart admin)</code> and save it.</p>
+</li>
+<li>
+<p>Open <code>https://bihar.manatee-basking.ts.net:8445/account</code> as <code>admin@reilly.asia</code>, then
+<strong>Account › Credentials › Password</strong>. Set the new password.</p>
+</li>
+<li>
+<p>On the same page, turn on the authenticator code. Store the TOTP secret in the same Bitwarden item.</p>
+</li>
+<li>
+<p>The Secret <code>identity/stalwart-admin</code> holds a copy of the password. Bitwarden must be the only
+place, so confirm that nothing uses the Secret (also search <code>hanthor/home-cluster</code>), then delete it:</p>
+<pre><code class="language-bash">kubectl --context karnataka-k3s -n identity get deploy,sts,cronjob -o yaml | grep -c stalwart-admin   # 0
+kubectl --context karnataka-k3s -n identity delete secret stalwart-admin
+</code></pre>
+</li>
+</ol>
+<p><strong>Check:</strong> sign out and in again on the tailnet URL. The old password fails, and the new one asks for
+a code. The account shows <code>"totp":true</code>:</p>
+<pre><code class="language-bash">stalwart-cli query Account --fields name,credentials --json | jq -c 'select(.name == "admin")
+  | .credentials[] | {type: .["@type"], totp: (.otpUrl != null), allowedIps}'
+</code></pre>
+<h2 id="2-register-the-passkey-operator"><a class="header" href="#2-register-the-passkey-operator">2. Register the passkey (operator)</a></h2>
+<p>Do this before steps 3 and 4, which close the public path it needs. Register the
+<a href="stalwart-passkeys.html">passkeys of the owner's normal account</a> before step 4 too.</p>
+<ol>
+<li>Open <code>https://id.reilly.asia/account</code> as <code>admin@reilly.asia</code>, then
+<strong>Account › Credentials › Passkeys</strong>, and add one. It asks for the password and a TOTP code.</li>
+<li>Save the passkey in the Bitwarden item, or on a hardware key.</li>
+</ol>
+<p><strong>Check:</strong> the command from step 1 also prints a line with <code>"type":"Passkey"</code>.</p>
+<h2 id="3-refuse-the-administrator-from-public-addresses-operator"><a class="header" href="#3-refuse-the-administrator-from-public-addresses-operator">3. Refuse the administrator from public addresses (operator)</a></h2>
+<p>If you still want check 14 of the <a href="stalwart-token-policy.html#revocation-of-a-live-token">token policy</a>,
+do it first.</p>
+<p><code>10.42.0.0/16</code> is the whole pod network, not only the tailnet path: see
+<a href="#what-the-locks-leave-open">what the locks leave open</a>. <strong>Do not leave out the last two entries.</strong> They are
+the tailnet's device addresses, which Stalwart sees after the
+<a href="stalwart-client-ip.html#rollout">client-IP rollout</a>; without them that rollout locks the administrator out.
+They do not open the account to the internet, where these addresses are not routed.
+The loopback entries keep the <code>kubectl port-forward</code> rescue path open.</p>
+<pre><code class="language-bash">stalwart-cli update Account &lt;admin-id&gt; --json \
+  '{"credentials/0/allowedIps": {"10.42.0.0/16": true, "127.0.0.1": true, "::1": true,
+    "100.64.0.0/10": true, "fd7a:115c:a1e0::/48": true}}'
+</code></pre>
+<p><code>credentials/0</code> must be the entry with <code>"type":"Password"</code> in the step 1 output. The restriction
+covers password, passkey and OAuth sessions, and applies at once. App passwords and API keys have
+their own <code>allowedIps</code>. The step 1 check lists them: keep the temporary API key, which already has the
+same value, and delete the others. If one must stay, set the same value on it. For a key of the administrator,
+take its id from <code>stalwart-cli query ApiKey</code>:</p>
+<pre><code class="language-bash">stalwart-cli update ApiKey &lt;key-id&gt; --json \
+  '{"allowedIps": {"10.42.0.0/16": true, "127.0.0.1": true, "::1": true,
+    "100.64.0.0/10": true, "fd7a:115c:a1e0::/48": true}}'
+</code></pre>
+<p><strong>Check:</strong></p>
+<ol>
+<li>
+<p>Sign in again on the tailnet URL. It works. <code>stalwart-cli query Account</code> works too, with the
+temporary API key.</p>
+</li>
+<li>
+<p>Sign in as <code>admin@reilly.asia</code> at <code>https://id.reilly.asia/account</code>, with the correct password and
+code. It fails, and the log has the reason:</p>
+<pre><code class="language-bash">kubectl --context karnataka-k3s -n identity logs deploy/stalwart --since=5m | grep ip-unauthorized
+</code></pre>
+<p>If it prints nothing, run <code>stalwart-cli query Tracer</code>. The pod log has these lines only when a
+<code>Stdout</code> tracer is enabled; with a <code>Log</code> tracer they are in that tracer's directory in the pod.</p>
+<p>Try only once or twice: refused sign-ins count toward the ban of your public address. If the log
+shows <code>remoteIp</code> in <code>10.42.0.0/16</code> for this attempt, the PROXY header is missing on the public
+path and this lock does nothing. Repair that first.</p>
+</li>
+</ol>
+<h2 id="4-close-the-admin-paths-on-the-public-listener-operator"><a class="header" href="#4-close-the-admin-paths-on-the-public-listener-operator">4. Close the admin paths on the public listener (operator)</a></h2>
+<p>An update replaces the whole <code>allowedEndpoints</code> value, which also holds the
+<a href="stalwart-dcr.html">registration block</a> when that is applied. So first save the current value and add the
+rule to it. You can run this more than once: it does not add the rule twice, and each run saves to a new
+file. It also replaces the rule of an earlier version of this page.</p>
+<p><strong>Do not leave out <code>TAILNET</code>.</strong> After the <a href="stalwart-client-ip.html#rollout">client-IP rollout</a> the tailnet path
+uses <code>http-proxy</code> too, and a rule without it refuses <code>/admin</code> and the CLI there.</p>
+<pre><code class="language-bash">TAILNET="is_ip_in_cidr(remote_ip, '100.64.0.0/10') || is_ip_in_cidr(remote_ip, 'fd7a:115c:a1e0::/48')"
+PATHS="contains(['admin', 'jmap', 'scim', 'metrics'], split(path, '/')[1])"
+RULE="listener == 'http-proxy' &amp;&amp; !($TAILNET) &amp;&amp; $PATHS"
+stalwart-cli get Http --fields allowedEndpoints --json |
+  tee ~/stalwart-allowed-endpoints.$(date +%Y%m%dT%H%M%S).json |
+  jq --arg rule "$RULE" --arg paths "$PATHS" '.allowedEndpoints
+    | .match |= with_entries(select(.value.if | endswith($paths) | not))
+    | .match += {(([.match | keys[] | tonumber] | max // -1) + 1 | tostring): {if: $rule, then: "403"}}
+    | {allowedEndpoints: .}' | tee /tmp/allowed-endpoints.json
+</code></pre>
+<p>Look at the printed value. With the registration block applied, it must hold both rules:</p>
+<pre><code class="language-json">{"allowedEndpoints": {
+  "match": {
+    "0": {"if": "starts_with(path, '/auth/register')", "then": "403"},
+    "1": {"if": "listener == 'http-proxy' &amp;&amp; !(is_ip_in_cidr(remote_ip, '100.64.0.0/10') || is_ip_in_cidr(remote_ip, 'fd7a:115c:a1e0::/48')) &amp;&amp; contains(['admin', 'jmap', 'scim', 'metrics'], split(path, '/')[1])", "then": "403"}
+  },
+  "else": "200"
+}}
+</code></pre>
+<p>Without the block, only the second rule is there, with the number <code>0</code>. The first rule that matches wins,
+so no rule before it may allow the same paths. Then apply it:</p>
+<pre><code class="language-bash">stalwart-cli update Http --file /tmp/allowed-endpoints.json
+stalwart-cli create Action/ReloadSettings --json '{}'
+</code></pre>
+<p>The rule has no effect until the reload. <code>/login</code>, <code>/auth</code>, <code>/api</code>, <code>/.well-known</code> and <code>/dav</code> stay
+public, because single sign-on and calendar clients use them.</p>
+<p><strong>Check:</strong> <code>id.reilly.asia</code> always goes through spindle, which sends the computer's public address, so any
+computer except spindle can run this.</p>
+<pre><code class="language-bash">for p in jmap jmap/session scim/v2/Users metrics/prometheus admin login .well-known/openid-configuration auth/jwks.json; do
+  printf '%s %s\n' "$(curl -s -o /dev/null -w '%{http_code}' "https://id.reilly.asia/$p")" "/$p"
+done
+</code></pre>
+<div class="table-wrapper"><table><thead><tr><th>Path</th><th>Before</th><th>After</th></tr></thead><tbody>
+<tr><td><code>/jmap</code></td><td>404</td><td><strong>403</strong></td></tr>
+<tr><td><code>/jmap/session</code></td><td>200</td><td><strong>403</strong></td></tr>
+<tr><td><code>/scim/v2/Users</code>, <code>/metrics/prometheus</code></td><td>403, 404</td><td>403</td></tr>
+<tr><td><code>/admin</code></td><td>404 (spindle)</td><td>404 (spindle)</td></tr>
+<tr><td><code>/login</code>, <code>/.well-known/openid-configuration</code>, <code>/auth/jwks.json</code></td><td>200</td><td>200</td></tr>
+</tbody></table>
+</div>
+<p>Then sign in to one service through Stalwart, and open <code>/admin</code> on the tailnet URL. Both work. If the
+registration block is applied, run <a href="stalwart-dcr.html#check">its check</a> again too.</p>
+<p>Last, change the "Single sign-on" link in <code>home-k3s/bihar/home-proxy/agent-docs/llms.txt</code> to the
+tailnet <code>/account</code> URL, because the public page no longer works.</p>
+<h2 id="5-confirm-that-jamesreillyasia-is-not-an-administrator-operator"><a class="header" href="#5-confirm-that-jamesreillyasia-is-not-an-administrator-operator">5. Confirm that <code>james@reilly.asia</code> is not an administrator (operator)</a></h2>
+<pre><code class="language-bash">stalwart-cli query Account --fields name,roles,permissions --json |
+  jq -e 'select(.name == "james") | .roles["@type"] == "User" and .permissions["@type"] == "Inherit"'
+stalwart-cli get Authentication --fields defaultUserRoleIds
+stalwart-cli query Role --fields id,description
+</code></pre>
+<p><strong>Check:</strong> the first command prints <code>true</code>, and the default user roles hold only the role <code>User</code>.
+No output from the first command means that it found no such account, which is not a pass.
+If it prints <code>false</code>, look at the account before you change it. This returns it to a plain user:</p>
+<pre><code class="language-bash">stalwart-cli update Account &lt;james-id&gt; --json '{"roles": {"@type": "User"}, "permissions": {"@type": "Inherit"}}'
+</code></pre>
+<h2 id="6-remove-the-logs-that-hold-the-bootstrap-password-operator"><a class="header" href="#6-remove-the-logs-that-hold-the-bootstrap-password-operator">6. Remove the logs that hold the bootstrap password (operator)</a></h2>
+<p>The password is no longer valid, but its log line can remain. Search bihar, and karnataka if the pod
+ever ran there. The commands print file names only, never the password:</p>
+<pre><code class="language-bash">sudo find /var/log/pods /var/backups/bihar-pre-join -type f -path '*identity_stalwart*' \
+  -exec zgrep -l 'temporary administrator account' {} +
+</code></pre>
+<p>Kubernetes removes a pod's logs with the pod. This stops sign-in for a short time:</p>
+<pre><code class="language-bash">kubectl --context karnataka-k3s -n identity delete pod -l app=stalwart
+kubectl --context karnataka-k3s -n identity rollout status deploy/stalwart
+</code></pre>
+<p>Run the search again. Delete each file that is still listed with <code>sudo rm</code>, after you look at its
+path. If <code>/var/backups/bihar-pre-join</code> holds archives, list their contents too: the search does not
+open them.</p>
+<p><strong>Check:</strong> the search prints nothing on each host, and this prints <code>0</code>:</p>
+<pre><code class="language-bash">kubectl --context karnataka-k3s -n identity logs deploy/stalwart | grep -c 'temporary administrator account'
+</code></pre>
+<h2 id="7-finish-operator"><a class="header" href="#7-finish-operator">7. Finish (operator)</a></h2>
+<p>Delete the temporary API key in the web UI on the tailnet URL, then run <code>unset STALWART_TOKEN</code>.</p>
+<p><strong>Check:</strong> <strong>Account › Credentials › API Keys</strong> no longer lists it.</p>
+<h2 id="what-the-locks-leave-open"><a class="header" href="#what-the-locks-leave-open">What the locks leave open</a></h2>
+<p>The locks stop the public internet. They do not limit the administrator to tailnet devices, so do not
+tick "restrict to the tailnet path" in the issue as fully done while these are open:</p>
+<ul>
+<li><strong>Port 8080, from any pod.</strong> Before the <a href="stalwart-client-ip.html#rollout">client-IP rollout</a>, the tailnet
+path and every pod reach Stalwart from <code>10.42.0.0/16</code>, so neither lock refuses a pod, and pull-request
+builds run in pods. The rollout closes this: its
+<a href="stalwart-client-ip.html#who-can-connect">NetworkPolicy</a> lets no pod reach 8080, and its last step removes
+<code>10.42.0.0/16</code> from the administrator's <code>allowedIps</code>.</li>
+<li><strong><code>https://id.home.reilly.asia</code> from a pod on either node, and port 8445 from a pod on karnataka.</strong> Such a
+pod reaches the tailnet through its node. This is true on bihar too for <code>id.home.reilly.asia</code>, because
+<code>home-proxy</code> is a tailnet node of its own. After the rollout, Stalwart sees the node's tailnet address
+(karnataka's, or bihar's <code>100.103.44.48</code>), which both locks allow. Failed sign-ins can then ban that
+address, which they cannot do before. For 8445, leave karnataka out of that port in the tailnet's access
+rules. <code>id.home.reilly.asia</code> is <strong>left open for both</strong>: a rule on <code>home-proxy:443</code> would also cut the two
+nodes off from the other <code>*.home.reilly.asia</code> services. A pod on bihar connects to 8445 on its own node,
+without the tailnet, so only bihar's firewall is in the way there.</li>
+<li><strong>A false PROXY header.</strong> The <code>http-proxy</code> listener believes the address in the PROXY header. A pod on
+port 8081, or a tailnet device or pod on bihar's port 8446, can claim to be <code>127.0.0.1</code>, which is exempt
+from both locks. The NetworkPolicy and the tailnet access rule in
+<a href="stalwart-dcr.html#close-the-loopback-gap">Close the loopback gap</a> close this together. Neither is tested.</li>
+</ul>
+<p>In each case an attacker still needs the password and a TOTP code, or a valid API key.</p>
+<h2 id="undo-and-rescue"><a class="header" href="#undo-and-rescue">Undo and rescue</a></h2>
+<p>The commands need a new <a href="#temporary-api-key">temporary API key</a>, because the CLI cannot sign in by
+itself after step 3. Delete the key afterwards.</p>
+<ul>
+<li>
+<p><strong>Lift the endpoint rule</strong> (also for registering a passkey). This removes only the rule from step 4.
+Do not reset the whole value: that also removes the <a href="stalwart-dcr.html">registration block</a>, without a
+warning.</p>
+<pre><code class="language-bash">PATHS="contains(['admin', 'jmap', 'scim', 'metrics'], split(path, '/')[1])"
+stalwart-cli get Http --fields allowedEndpoints --json |
+  jq --arg paths "$PATHS" '{allowedEndpoints: (.allowedEndpoints
+    | .match |= with_entries(select(.value.if | endswith($paths) | not)))}' | tee /tmp/allowed-endpoints.json
+stalwart-cli update Http --file /tmp/allowed-endpoints.json
+stalwart-cli create Action/ReloadSettings --json '{}'
+</code></pre>
+<p><strong>Check:</strong> the printed value no longer has the rule but still has every other one, and
+<code>https://id.reilly.asia/jmap/session</code> gives 200. After you register the passkey, do step 4 again.</p>
+</li>
+<li>
+<p><strong>Lift the address restriction:</strong>
+<code>stalwart-cli update Account &lt;admin-id&gt; --json '{"credentials/0/allowedIps": {}}'</code>.
+A new passkey for the administrator needs both locks lifted. Apply step 3 again afterwards.</p>
+</li>
+<li>
+<p><strong>Locked out on the tailnet URL:</strong> loopback is exempt from both locks. Run
+<code>kubectl --context karnataka-k3s -n identity port-forward svc/stalwart 18080:8080</code>, then sign in at
+<code>http://localhost:18080/admin</code> with the password and TOTP code. Use port 18080: it is part of the
+URL that step 0 registers. For the CLI, make the temporary API key at <code>http://localhost:18080/account</code>
+and set <code>STALWART_URL=http://localhost:18080</code>. Without a key, the CLI goes to the public sign-in page
+here too.</p>
+</li>
+<li>
+<p><strong>Lost the TOTP secret, or no web UI sign-in works:</strong> Stalwart's
+<a href="https://stalw.art/docs/configuration/recovery-mode">recovery mode</a> with <code>STALWART_RECOVERY_ADMIN</code> is the last resort. Remove
+the variable afterwards: that account skips TOTP and <code>allowedIps</code>.</p>
+</li>
+</ul>
+<h2 id="references"><a class="header" href="#references">References</a></h2>
+<ul>
+<li>Stalwart: <a href="https://stalw.art/docs/http/access-control">HTTP access control</a>,
+<a href="https://stalw.art/docs/ref/object/account">Account object</a>,
+<a href="https://stalw.art/docs/management/webui/">web UI hostnames</a>,
+<a href="https://stalw.art/docs/auth/authentication/api-key/">API keys</a>,
+<a href="https://stalw.art/docs/management/cli/update">updating objects with the CLI</a></li>
+<li><a href="bihar.html">Bihar</a>, <a href="home-k3s.html">Home k3s cluster</a>, <a href="../bitwarden.html">Secrets with Bitwarden</a></li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../servers/stalwart-client-ip.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../servers/stalwart-token-policy.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../servers/stalwart-client-ip.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../servers/stalwart-token-policy.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+    </div>
+    </body>
+</html>

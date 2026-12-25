@@ -1,0 +1,590 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Stalwart client IPs and auto-ban - Infrastructure Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="James Reilly&#x27;s personal fleet (native dotfiles units) and the TunaOS infrastructure it administers">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" href="../highlight.css">
+        <link rel="stylesheet" href="../tomorrow-night.css">
+        <link rel="stylesheet" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root to javascript -->
+        <script>
+            var path_to_root = "../";
+            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                var theme = localStorage.getItem('mdbook-theme');
+                var sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            var theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            var sidebar = null;
+            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+            }
+            sidebar_toggle.checked = sidebar === 'visible';
+            html.classList.remove('sidebar-visible');
+            html.classList.add("sidebar-" + sidebar);
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Infrastructure Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles" title="Git repository" aria-label="Git repository">
+                            <i id="git-repository-button" class="fa fa-github"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles/edit/master/src/servers/stalwart-client-ip.md" title="Suggest an edit" aria-label="Suggest an edit">
+                            <i id="git-edit-button" class="fa fa-edit"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <h1 id="stalwart-client-ips-and-auto-ban"><a class="header" href="#stalwart-client-ips-and-auto-ban">Stalwart client IPs and auto-ban</a></h1>
+<p>Decision record for <a href="https://github.com/hanthor/dotfiles/issues/511">#511</a>, written
+2026-12-24. <strong>Nothing here is applied yet</strong>, so #511 stays open until the steps in
+<a href="#rollout">Rollout</a> are done. Statements about Stalwart are from its v1.3.1 source and
+<a href="https://stalw.art/docs/server/auto-ban/">auto-ban documentation</a>.</p>
+<p>Stalwart is the identity provider at <code>https://id.reilly.asia</code>. It runs on bihar in
+namespace <code>identity</code>. Its manifest is not on this branch: see
+<code>home-k3s/bihar/stalwart.yaml</code> on <code>feat/bihar-life-stack</code>. Listeners, allowed IPs
+and webhooks are in Stalwart's own registry, not in a manifest.</p>
+<h2 id="current-trust-model-2026-12-17"><a class="header" href="#current-trust-model-2026-12-17">Current trust model (2026-12-17)</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>Path</th><th>Reaches Stalwart as</th><th>Client address that Stalwart sees</th></tr></thead><tbody>
+<tr><td>Public: spindle Caddy, PROXY v2, <code>tailscale serve --tcp=8446</code></td><td>listener <code>http-proxy</code>, 8081</td><td>the real one, from the PROXY header</td></tr>
+<tr><td>Tailnet: <code>tailscale serve --https=8445</code></td><td>listener <code>http</code>, 8080</td><td>the node gateway, <code>10.42.0.1</code></td></tr>
+<tr><td>Tailnet: <code>id.home.reilly.asia</code> through the <code>home-proxy</code> pod</td><td>listener <code>http</code>, 8080</td><td>the pod address of <code>home-proxy</code></td></tr>
+<tr><td>Kubelet probe</td><td>listener <code>http</code>, 8080</td><td>the node gateway</td></tr>
+</tbody></table>
+</div>
+<ul>
+<li><code>http-proxy</code> accepts PROXY headers from <code>10.42.0.0/16</code>. On such a connection
+Stalwart checks bans against the address in the header, not against the proxy.</li>
+<li><code>AllowedIp 10.42.0.0/16</code> exempts all pods and the node gateway from bans <strong>and from
+the HTTP rate limits</strong>. It was added after a <code>portScanning</code> ban of <code>10.42.0.1</code>
+stopped sign-in for everyone and failed the kubelet probes.</li>
+</ul>
+<p>What is wrong with this:</p>
+<ol>
+<li>Password guessing from any tailnet device or pod is not limited or banned.</li>
+<li>Any pod can send a false PROXY header to 8081. So can any tailnet device, and any
+pod on karnataka, through port 8446. A false <code>127.0.0.1</code> also gets around the
+<a href="stalwart-dcr.html#what-the-block-leaves-open">registration block</a>.</li>
+<li>The kubelet and <code>tailscale serve</code> share one source address. While real clients use
+8080 through the gateway, no allowlist can separate them from the probe.</li>
+</ol>
+<h2 id="decision-1-check-exposure-with-a-script"><a class="header" href="#decision-1-check-exposure-with-a-script">Decision 1: check exposure with a script</a></h2>
+<p><a href="https://github.com/hanthor/dotfiles/blob/master/scripts/stalwart-exposure-audit.sh"><code>scripts/stalwart-exposure-audit.sh</code></a>
+is read-only. It looks for:</p>
+<ul>
+<li>NodePorts, host ports and other published objects in <code>identity</code>, and also in
+<code>home-proxy</code>, because its Caddy forwards to listener 8080.</li>
+<li>Firewalld zones that open 8080, 8081, 8445 or 8446 to a listener, or forward a port
+to Stalwart. <code>tailscale serve</code> passes 8445 to 8080 and 8446 to 8081, so an open 8446
+lets the LAN send a false PROXY header. The script reads ports, services, protocols,
+source ports and rich rules.</li>
+<li>A firewalld zone that the pod network shares with an uplink, or an uplink zone with
+target <code>ACCEPT</code>. Both can forward LAN traffic directly to the pods. An interface that no
+zone names counts as in the default zone, in the runtime and in the permanent settings.
+Bridges for local containers and VMs (Docker, Podman, libvirt, LXC, Incus) are not
+uplinks. An interface or source that the script does not know is one.</li>
+<li>Tailscale Funnel.</li>
+</ul>
+<pre><code class="language-bash"># on bihar
+sudo scripts/stalwart-exposure-audit.sh --only host
+# on a machine with the cluster's kubeconfig (bihar is only an agent)
+scripts/stalwart-exposure-audit.sh --only cluster --context karnataka-k3s
+</code></pre>
+<p><strong>A listener on a tailnet address is not safe from the LAN.</strong> Linux accepts a packet for
+any of its addresses on any interface. A LAN machine with a static route to
+<code>100.103.44.48</code> through bihar can reach port 8446 there if the LAN's zone allows it, and
+the tailnet policy does not see that traffic. The script reports this as an exposure.</p>
+<p>Then probe from a Linux machine on bihar's LAN, <strong>with Tailscale off</strong>. The routes also
+test the tailnet address and the Service address:</p>
+<pre><code class="language-bash">lan=&lt;bihar LAN IP&gt;; svc=&lt;stalwart ClusterIP&gt;; ts=100.103.44.48
+sudo ip route add $ts/32 via $lan; sudo ip route add $svc/32 via $lan
+nc -zvw3 $lan 22; nc -zvw3 $ts 22        # control: SSH must connect
+for a in $lan $ts $svc; do
+  for p in 8080 8081 8445 8446; do nc -zvw3 $a $p; done   # each must fail
+done
+sudo ip route del $ts/32; sudo ip route del $svc/32
+</code></pre>
+<p>If SSH does not connect to an address, the other results for it prove nothing: use another
+port that the LAN's zone allows as the control. The Service address has no control. If it
+answers, the <a href="#who-can-connect">NetworkPolicy</a> must close it: probe again after step 3
+of the <a href="#rollout">rollout</a>.</p>
+<p>Exit status 0 is a pass, 1 is an exposure, and 3 means that it could not check. Read
+each <code>NOTE</code> line also: it shows an open port with no listener that the LAN can reach,
+a forward to another host, or a zone or rule for local containers or VMs. Do not change
+a zone that Docker or libvirt manages because of a <code>NOTE</code>. The script does not check
+which pods can connect; the <a href="stalwart-dcr.html#close-the-loopback-gap">pod check</a> does.
+Do not use firewalld alone as proof: kube-proxy handles a NodePort before the
+firewalld input rules.</p>
+<h2 id="decision-2-proxy-protocol-on-the-tailnet-path"><a class="header" href="#decision-2-proxy-protocol-on-the-tailnet-path">Decision 2: PROXY protocol on the tailnet path</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>Option</th><th>Result</th></tr></thead><tbody>
+<tr><td>Keep the current setup</td><td>Simple, and no self-ban. The three faults above stay.</td></tr>
+<tr><td><strong>Caddy on bihar with PROXY protocol (chosen)</strong></td><td>Real tailnet addresses in logs, rate limits and bans. One more hop must be correct.</td></tr>
+<tr><td><code>Http.clientIpSource</code> from a forwarding header</td><td>Rejected: it is one setting for all HTTP listeners, and 8080 would believe a header from any pod.</td></tr>
+</tbody></table>
+</div>
+<p>The Caddy for <code>*.home.reilly.asia</code> is the <code>home-proxy</code> pod. <strong><code>proxy_protocol v2</code> on
+its upstream is not sufficient.</strong> Tailscale runs there in userspace mode, so Caddy
+sees each client as <code>127.0.0.1</code>, and Stalwart never bans loopback. Tailscale must
+send the address to Caddy first:</p>
+<ol>
+<li>
+<p>In the <code>tailscale</code> container, set <code>TS_SERVE_CONFIG</code> to a file with this content.
+The Tailscale version must support <code>ProxyProtocol</code> (v1.106.8 does).</p>
+<pre><code class="language-json">{"TCP": {"443": {"TCPForward": "127.0.0.1:443", "ProxyProtocol": 2}}}
+</code></pre>
+</li>
+<li>
+<p>In the Caddyfile, accept the header from loopback only, turn off HTTP/3 and the admin
+API, and send the address to Stalwart:</p>
+<pre><code>{
+  admin off
+  servers :443 {
+    protocols h1 h2
+    listener_wrappers {
+      proxy_protocol {
+        allow 127.0.0.1/32
+      }
+      tls
+    }
+  }
+}
+# in the *.home.reilly.asia site
+handle @id {
+  reverse_proxy stalwart.identity.svc:8081 {
+    transport http {
+      proxy_protocol v2
+    }
+  }
+}
+</code></pre>
+<p>Merge this with the global options that are there now. Keep the <code>servers</code> block without
+an address: the <code>:8448</code> server for <code>mcp.reilly.asia</code> still uses its <code>trusted_proxies</code>.</p>
+<p><strong>Userspace mode also hands the other tailnet traffic to loopback</strong>, and <code>TCPForward</code>
+covers only TCP port 443:</p>
+<ul>
+<li><code>protocols h1 h2</code>: Caddy serves HTTP/3 (UDP 443) by default and advertises it with
+<code>Alt-Svc</code>. Those requests get no PROXY header, so Stalwart would see <code>127.0.0.1</code>: never
+banned, and refused on <code>/admin</code> and <code>/jmap</code> by the hardening's 403 rule.</li>
+<li><code>admin off</code>: Caddy's admin API listens on loopback, port 2019. By how userspace mode
+works, a tailnet device that may reach that port can change the whole proxy, and that is
+probably so today. This was not tried. Without the API, <code>caddy reload</code> does not work:
+restart the Deployment to load a new Caddyfile.</li>
+</ul>
+</li>
+<li>
+<p>Replace the fallback on 8445, which goes to 8080, with one that sends the header:</p>
+<pre><code class="language-bash">sudo tailscale serve --https=8445 off
+sudo tailscale serve --bg --tls-terminated-tcp=8445 --proxy-protocol=2 tcp://&lt;stalwart ClusterIP&gt;:8081
+</code></pre>
+</li>
+</ol>
+<p>After this, only the kubelet uses 8080.</p>
+<h3 id="narrowed-allowlist"><a class="header" href="#narrowed-allowlist">Narrowed allowlist</a></h3>
+<p>Replace <code>AllowedIp 10.42.0.0/16</code> with <strong>one <code>/32</code>: the kubelet probe source</strong>. That is
+the <code>cni0</code> address of the node that runs Stalwart. Do not copy <code>10.42.0.1</code> from
+above: bihar joined karnataka's cluster on 2026-12-19, and each node has its own pod
+range. Read it on bihar:</p>
+<pre><code class="language-bash">ip -4 -o addr show cni0
+</code></pre>
+<ul>
+<li>The proxies need no entry. Do not put them in <code>SystemSettings.proxyTrustedNetworks</code>:
+that list applies to all listeners and exempts its members from bans.</li>
+<li>Keep the trusted range of <code>http-proxy</code> at <code>10.42.0.0/16</code>, because pod addresses
+change. Restrict <a href="#who-can-connect">who can connect</a> instead.</li>
+<li>If Stalwart moves to another node, change the entry to that node's <code>cni0</code> address.</li>
+</ul>
+<h3 id="who-can-connect"><a class="header" href="#who-can-connect">Who can connect</a></h3>
+<p>A client can write its own PROXY header on two ways to 8081, and each needs its own rule.</p>
+<p><strong>1. Directly, from a pod: a NetworkPolicy.</strong> This is the only policy for Stalwart. Pods
+get 8081 from <code>home-proxy</code> and nothing else, so no pod reaches 8080:</p>
+<pre><code class="language-yaml">apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: stalwart-from-home-proxy-only
+  namespace: identity
+spec:
+  podSelector:
+    matchLabels:
+      app: stalwart
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: home-proxy
+          podSelector:
+            matchLabels:
+              app: home-proxy
+      ports:
+        - port: 8081
+</code></pre>
+<ul>
+<li><strong>It replaces <code>stalwart-no-pods-on-proxy-port</code></strong>, which an earlier version of
+<a href="stalwart-dcr.html#close-the-loopback-gap">Stalwart: open client registration</a> gave. If
+that one is applied, remove it in the same change. It blocks <code>home-proxy</code> on 8081. And
+policies add up, so while it stays, 8080 is open to every pod.</li>
+<li>Apply it <strong>together with</strong> the move of <code>home-proxy</code> to 8081 (step 3 of the rollout).
+Earlier, it cuts off <code>home-proxy</code>, which still uses 8080. Later, a policy that is
+already there can block 8081.</li>
+<li>The kubelet probe and <code>tailscale serve</code> (8445 and 8446) come from the node itself. k3s
+always lets a node reach its own pods, so they should keep working. Test them.</li>
+</ul>
+<p><strong>2. Through bihar's port 8446: the tailnet policy.</strong> Only spindle may reach
+<code>100.103.44.48:8446</code>. The NetworkPolicy does not help here, because Stalwart sees its own
+node. Follow <a href="stalwart-dcr.html#close-the-loopback-gap">the tailnet access rule</a>, and note:</p>
+<ul>
+<li>Tailscale rules only allow. A rule for spindle does nothing while a wider rule still
+covers the port, so narrow the wider rule.</li>
+<li>Leave out <strong>karnataka and bihar</strong> also, not only personal devices. Pods on karnataka,
+which runs the pull-request builds, reach the tailnet through their node.</li>
+<li>Pods on bihar never enter the tailnet when they connect to bihar's own address (8445 and
+8446). Only bihar's firewall stops them there.</li>
+</ul>
+<p><strong>Two more ways write the header themselves</strong>, so a client cannot send a false one. They are
+<code>tailscale serve</code> on 8445 and the <code>home-proxy</code> pod, which serves <code>https://id.home.reilly.asia</code>
+and also answers other pods on its pod address:</p>
+<ul>
+<li>A pod that connects straight to the <code>home-proxy</code> pod reaches Stalwart with its own pod
+address. It can be banned, and after step 6 of the rollout both
+<a href="stalwart-admin-hardening.html">administrator locks</a> refuse it.</li>
+<li>A connection to <code>https://id.home.reilly.asia</code> from a pod on either node, or to 8445 from a pod on karnataka,
+goes through the tailnet connection of that pod's node. <code>home-proxy</code> is a tailnet node of its own, so this includes
+bihar pods on that URL. Stalwart sees the node's tailnet address (karnataka's, or bihar's <code>100.103.44.48</code>),
+and both locks allow it. Leave karnataka out of 8445 in the tailnet's access rules, unless you sign in from
+it. That does not close <code>id.home.reilly.asia</code>, which is <strong>left open for both</strong>: a rule on <code>home-proxy:443</code>
+would also cut the two nodes off from the other <code>*.home.reilly.asia</code> services.</li>
+</ul>
+<h2 id="decision-3-alert-on-each-ban"><a class="header" href="#decision-3-alert-on-each-ban">Decision 3: alert on each ban</a></h2>
+<p>Stalwart's own <code>Alert</code> object needs an Enterprise license, so use a <code>WebHook</code>.</p>
+<div class="table-wrapper"><table><thead><tr><th></th><th></th></tr></thead><tbody>
+<tr><td>Trigger</td><td><code>security.scan-ban</code>, <code>security.authentication-ban</code>, <code>security.abuse-ban</code>, <code>security.loiter-ban</code></td></tr>
+<tr><td>Threshold</td><td>One event. The default limits (for example 100 failed sign-ins per day) are already the threshold.</td></tr>
+<tr><td>Priority</td><td>5 (urgent) if the address is internal: <code>10.42.0.0/16</code>, or the tailnet ranges <code>100.64.0.0/10</code> and <code>fd7a:115c:a1e0::/48</code>. Otherwise 2 (low), because public scanners are banned routinely.</td></tr>
+<tr><td>Destination</td><td>The fleet's ntfy topic: Bitwarden item <code>ntfy-topic</code>, as for <a href="../roles/systemd.html"><code>notify-failure</code></a></td></tr>
+<tr><td>Delay</td><td>Seconds: <code>throttle</code> is 1 s.</td></tr>
+</tbody></table>
+</div>
+<p>Leave out <code>security.ip-blocked</code>: it fires on every refused connection.</p>
+<p>The webhook object, with the topic filled in out of band and <strong>never in git</strong>. ntfy
+<a href="https://docs.ntfy.sh/publish/#message-templating">templates</a> make the message, so
+no relay is necessary:</p>
+<pre><code class="language-json">{
+  "url": "https://ntfy.sh/&lt;topic&gt;",
+  "eventsPolicy": "include",
+  "events": {
+    "security.scan-ban": true,
+    "security.authentication-ban": true,
+    "security.abuse-ban": true,
+    "security.loiter-ban": true
+  },
+  "httpHeaders": {
+    "X-Template": "yes",
+    "X-Title": "Stalwart auto-ban",
+    "X-Message": "{{range .events}}{{.type}} {{end}}- see BlockedIp in Stalwart",
+    "X-Priority": "{{$p := 2}}{{range .events}}{{$ip := toString .data.remoteIp}}{{if regexMatch \"^(10[.]42[.]|100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])[.]|fd7a:115c:a1e0:)\" $ip}}{{$p = 5}}{{end}}{{end}}{{$p}}"
+  }
+}
+</code></pre>
+<p>The message shows no address, because an ntfy topic can be guessed. But the ntfy
+server does receive the full event, with the banned address. If that is not
+acceptable, put a relay in the cluster that sends only the message.</p>
+<p>A webhook is not a health check. If Stalwart itself is down, no event is sent.</p>
+<h2 id="rollout"><a class="header" href="#rollout">Rollout</a></h2>
+<p>Personal services are applied by Flux from the private <code>hanthor/home-cluster</code>. Make
+manifest changes there, not with <code>kubectl apply</code>. Keep this order: <strong>if you narrow the
+allowlist before step 3 works, a ban of the gateway can stop sign-in for everyone
+again.</strong></p>
+<ol>
+<li>Run the audit and the LAN probe (decision 1). Close what they find first,
+except an answer from the Service address, which step 3 closes. Also run the
+<a href="stalwart-dcr.html#close-the-loopback-gap">two false-header checks</a> once now, and keep
+the results: a port that answers now and gives <code>000</code> in step 5 proves that the rules
+work.</li>
+<li>Create the webhook, then test it. Post a sample event to the topic with the same
+headers for each address. <code>10.42.0.1</code> and <code>100.103.44.48</code> must give priority 5.
+<code>203.0.113.9</code> and <code>100.20.0.1</code> (public, although it starts with <code>100.</code>) must give 2.</li>
+<li>First do <a href="#before-step-3-keep-the-administrator-in">Before step 3</a>, or this step can lock
+the administrator out. In <strong>one change</strong>, move <code>home-proxy</code> to 8081, apply the
+<a href="#who-can-connect">NetworkPolicy</a>, and remove <code>stalwart-no-pods-on-proxy-port</code> if it is
+there. <code>id.home.reilly.asia</code> can fail for a moment while this rolls out. Then save
+the output of <code>tailscale serve status --json</code> on bihar, and change the 8445 fallback there.
+Make sure that:
+<ul>
+<li>
+<p><code>kubectl -n identity get networkpolicy</code> lists only <code>stalwart-from-home-proxy-only</code>.</p>
+</li>
+<li>
+<p>HTTP/3 is off. From a tailnet device, this prints a <code>200</code> line and no <code>alt-svc</code> line:</p>
+<pre><code class="language-bash">curl -sS -D - -o /dev/null https://id.home.reilly.asia/.well-known/openid-configuration |
+  grep -iE '^(HTTP|alt-svc)'
+</code></pre>
+<p>A browser can remember the old <code>Alt-Svc</code> for 30 days. It should fall back to TCP, so also
+do the sign-ins below in a browser that used the site before, and check the logged address.</p>
+</li>
+<li>
+<p>The admin API is off. From a tailnet device, this gives <code>000</code>:</p>
+<pre><code class="language-bash">curl -s -m 10 -o /dev/null -w '%{http_code}\n' -H 'Host: localhost:2019' \
+  http://&lt;home-proxy tailnet IP&gt;:2019/config/
+</code></pre>
+</li>
+<li>
+<p>The Stalwart pod stays <code>Ready</code>, and public sign-in works.</p>
+</li>
+<li>
+<p>You can sign in at <code>https://id.home.reilly.asia/account</code> and at
+<code>https://bihar.manatee-basking.ts.net:8445/account</code>, and Stalwart logs the tailnet
+address of your device on listener <code>http-proxy</code> for both.</p>
+</li>
+<li>
+<p><code>admin@reilly.asia</code> can sign in at <code>https://bihar.manatee-basking.ts.net:8445/admin</code> in a
+private window and the pages load data, and <code>stalwart-cli query Account</code> works on that
+address. Do not start step 4 before this works: step 4 needs it.</p>
+</li>
+</ul>
+</li>
+<li>Add the kubelet <code>/32</code> to <code>AllowedIp</code>. Then remove <code>10.42.0.0/16</code>, and run the
+<code>ReloadSettings</code> action.</li>
+<li>Limit port 8446 to spindle in the tailnet policy. Make sure that the pod stays <code>Ready</code>
+and that public sign-in works. Then run the
+<a href="stalwart-dcr.html#close-the-loopback-gap">false-header checks</a>. A rule that has no effect
+shows no other sign. Each of these must fail to connect (<code>000</code>):
+<ul>
+<li>8446, from a tailnet device that is not spindle.</li>
+<li>8446, from a pod on karnataka and from a pod on bihar.</li>
+<li>8081 and 8080, from a pod outside <code>home-proxy</code>, on both nodes.</li>
+</ul>
+</li>
+<li>If the administrator hardening is applied, remove <code>10.42.0.0/16</code> from the <code>allowedIps</code> of the
+administrator and of its API keys. Nothing uses it now. Keep the other four entries, and sign
+in on 8445 again.</li>
+</ol>
+<h3 id="before-step-3-keep-the-administrator-in"><a class="header" href="#before-step-3-keep-the-administrator-in">Before step 3: keep the administrator in</a></h3>
+<p><strong>First, web UI sign-in must work on every URL that the rollout uses.</strong> Stalwart refuses it on a
+hostname whose OAuth clients are not registered, and only
+<a href="stalwart-admin-hardening.html#0-prepare-operator">step 0 of the administrator hardening</a> registers them.
+Do that step now, <strong>also if you do not apply the rest of the hardening</strong>. If you did it before
+<code>id.home.reilly.asia</code> was in its list, create the two clients that are missing. Then sign in as
+<code>admin@reilly.asia</code>, in a private window, on each of these. This is the baseline: a sign-in that fails
+now says nothing about the rollout, so repair it before step 3. On the first two, open <code>/account</code> also.</p>
+<ul>
+<li><code>https://bihar.manatee-basking.ts.net:8445/admin</code></li>
+<li><code>https://id.home.reilly.asia/admin</code></li>
+<li><code>http://localhost:18080/admin</code>, the <a href="stalwart-admin-hardening.html#undo-and-rescue">port-forward rescue</a></li>
+</ul>
+<p><strong>Then check the two locks.</strong> Step 3 moves port 8445 and <code>id.home.reilly.asia</code> from listener <code>http</code>
+to <code>http-proxy</code>, and Stalwart then sees the device's tailnet address, not <code>10.42.0.0/16</code>. The
+<a href="stalwart-admin-hardening.html">administrator hardening</a> has two locks that look at exactly this.
+Look at the live values, not at whether you think that it is applied:</p>
+<pre><code class="language-bash">stalwart-cli query Account --fields name,credentials --json | jq -c 'select(.name == "admin") | .credentials'
+stalwart-cli query ApiKey --fields id,description,allowedIps --json   # the keys of the account that you use
+stalwart-cli get Http --fields allowedEndpoints --json
+</code></pre>
+<div class="table-wrapper"><table><thead><tr><th>Lock</th><th>Safe for step 3</th><th>If not</th></tr></thead><tbody>
+<tr><td><code>allowedIps</code> of the administrator's password, and of each API key or app password</td><td>Empty, or it holds <code>100.64.0.0/10</code> <strong>and</strong> <code>fd7a:115c:a1e0::/48</code></td><td>Do <a href="stalwart-admin-hardening.html#3-refuse-the-administrator-from-public-addresses-operator">step 3 of the hardening</a> again. It sets both, and keeps <code>10.42.0.0/16</code> for the time until step 6 and for a rollback.</td></tr>
+<tr><td>The 403 rule for <code>admin</code>, <code>jmap</code>, <code>scim</code> and <code>metrics</code> on <code>http-proxy</code></td><td>Not there, or it has <code>is_ip_in_cidr</code> for the same two ranges</td><td>Do <a href="stalwart-admin-hardening.html#4-close-the-admin-paths-on-the-public-listener-operator">step 4 of the hardening</a> again. It replaces the old rule.</td></tr>
+</tbody></table>
+</div>
+<p>Either lock alone is sufficient to refuse the administrator. If neither is set, the locks need no change,
+but the sign-ins above are still necessary. Apply the locks later only with the steps as they are now on
+that page. Keep one signed-in admin session open during step 3.</p>
+<h3 id="rollback"><a class="header" href="#rollback">Rollback</a></h3>
+<p>Keep this order:</p>
+<ol>
+<li>
+<p>Add <code>AllowedIp 10.42.0.0/16</code> again and run <code>ReloadSettings</code>.</p>
+</li>
+<li>
+<p>If you did step 6, put <code>10.42.0.0/16</code> back in the <code>allowedIps</code> of the administrator and of its
+API keys. Without it, the old path on 8080 refuses them.</p>
+</li>
+<li>
+<p>Revert the change of step 3 as a whole: without its NetworkPolicy, the old Caddyfile works on
+8080 again, but keep <code>admin off</code>. Put the old 8445 fallback back too, with the target that you
+saved in step 3:</p>
+<pre><code class="language-bash">sudo tailscale serve --tls-terminated-tcp=8445 off
+sudo tailscale serve --bg --https=8445 &lt;saved target, on port 8080&gt;
+</code></pre>
+</li>
+<li>
+<p>Sign in as the administrator on 8445.</p>
+</li>
+</ol>
+<p>Leave the tailnet ranges in <code>allowedIps</code> and in the 403 rule. They do no harm on the old path, and
+the next attempt needs them.</p>
+<p>If you are locked out, use <code>kubectl -n identity port-forward</code>: loopback is never banned, and both
+locks allow it. Delete the <code>BlockedIp</code> entry there, then run <code>ReloadBlockedIps</code>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../servers/stalwart-upgrade.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../servers/stalwart-admin-hardening.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../servers/stalwart-upgrade.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../servers/stalwart-admin-hardening.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+    </div>
+    </body>
+</html>
