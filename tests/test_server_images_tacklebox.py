@@ -222,15 +222,30 @@ def build(stub_env, tmp_path):
     write_stub(bindir, "sudo", 'exec "$@"\n')
     write_stub(bindir, "git", f'if [[ $3 == rev-parse ]]; then echo {pin}; fi\n')
     write_stub(bindir, "go", 'while [[ $1 != -o ]]; do shift; done; echo binary > "$2"\n')
-    write_stub(bindir, "skopeo", f'echo "$2" >> "{tmp_path}/skopeo.log"\n')
+    write_stub(bindir, "skopeo", f'echo "$2" >> "{tmp_path}/skopeo.log"\n'
+               f'echo "${{3#containers-storage:}}" >> "{tmp_path}/root-images"\n')
     # cp --archive keeps symlinks, so the test sees the stage as Tacklebox would.
     write_stub(bindir, "podman", f"""
+store="{tmp_path}/root-images"
+touch "$store"
+if [[ $1 == images ]]; then
+    grep '^localhost/tbox-live-custom:' "$store" || true
+    exit 0
+fi
+if [[ $1 == image && $2 == rm ]]; then
+    for ref in "${{@:3}}"; do
+        [[ $ref == -* ]] || sed -i "\\|^$ref$|d" "$store"
+    done
+    exit 0
+fi
 if [[ $1 == save ]]; then
     cp -R "$FAKE_IMAGES/${{6#localhost/home-k8s-}}" "$5"
 fi
 while [[ $# -gt 0 ]]; do
     if [[ $1 == --iso ]]; then
         cp --archive "$(dirname "$2")" "{captured}"
+        echo localhost/tbox-live-custom:made-by-this-build >> "$store"
+        [[ -z ${{FAIL_BUILD:-}} ]] || exit 1
         echo iso > "$2"
     fi
     shift
@@ -300,6 +315,61 @@ def test_build_stops_on_a_dangling_payload(build, payloads, tmp_path):
     assert result.returncode != 0
     assert not stage.exists()
     assert not (tmp_path / "bihar.iso").exists()
+
+
+# --- the server-installer recipe that CI acceptance calls ----------------------
+
+@pytest.mark.parametrize("ref", ["ghcr.io/hanthor/home-k8s-bihar:testing", "registry.example/bihar:next"])
+def test_build_tracks_the_given_target_ref(build, payloads, tmp_path, ref):
+    result, stage = build("--target-ref", ref, "--payloads", str(payloads[0]), "bihar",
+                          str(tmp_path / "bihar.iso"))
+    assert result.returncode == 0, result.stderr
+    assert json.loads((stage / "bihar" / "media-input.json").read_text())["targetImgref"] == ref
+    choice, = json.loads((tmp_path / "bihar.iso.provenance.json").read_text())["choices"]
+    assert choice["targetImgref"] == ref
+
+
+@pytest.mark.parametrize("ref, profile", [("", "bihar"), ("ghcr.io/hanthor/x:testing", "all")])
+def test_unusable_target_ref_is_refused(no_privilege_env, payloads, ref, profile):
+    result = subprocess.run(
+        ["bash", str(SCRIPT), "--dry-run", "--target-ref", ref, "--payloads", str(payloads[0]), profile],
+        env=no_privilege_env, capture_output=True, text=True)
+    assert result.returncode == 2
+    assert "--target-ref" in result.stderr
+
+
+@pytest.mark.skipif(shutil.which("just") is None, reason="just not installed")
+@pytest.mark.parametrize("recipe, script, expected", [
+    ("server-installer", "build-tacklebox-installer.sh",
+     ["--target-ref", "registry.example/a b:testing", "bihar", "out dir/bihar.iso", "testing"]),
+    ("server-installer-legacy", "build-installer.sh",
+     ["bihar", "registry.example/a b:testing", "out dir/bihar.iso", "testing"]),
+])
+def test_installer_recipes(tmp_path, recipe, script, expected):
+    shutil.copy(REPO / "Justfile", tmp_path / "Justfile")
+    (tmp_path / "server-images").mkdir()
+    shutil.copytree(REPO / "scripts", tmp_path / "scripts")  # the Justfile's variables run these
+    shutil.copy(REPO / "inventory.yml", tmp_path / "inventory.yml")
+    write_stub(tmp_path / "server-images", script, "printf '%s\\n' \"$@\"\n")
+    result = subprocess.run(
+        ["just", "-f", str(tmp_path / "Justfile"), recipe, "bihar",
+         "registry.example/a b:testing", "out dir/bihar.iso"],
+        capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == expected
+
+
+# --- root-storage cleanup ------------------------------------------------------
+
+@pytest.mark.parametrize("fail", ["", "1"])
+def test_build_removes_only_the_root_images_it_created(build, payloads, tmp_path, fail):
+    store = tmp_path / "root-images"
+    unrelated = ["localhost/tbox-live-custom:older", "ghcr.io/tuna-os/other:latest"]
+    store.write_text("".join(f"{ref}\n" for ref in unrelated))
+    result, _ = build("--payloads", str(payloads[0]), "bihar", str(tmp_path / "bihar.iso"),
+                      FAIL_BUILD=fail)
+    assert (result.returncode != 0) is bool(fail), result.stderr
+    assert store.read_text().splitlines() == unrelated
 
 
 # --- customize-live.sh refuses a payload it cannot embed -----------------------
