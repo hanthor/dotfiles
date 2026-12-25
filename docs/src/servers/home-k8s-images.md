@@ -62,9 +62,9 @@ Download dated ISO releases from [GitHub Releases](https://github.com/hanthor/do
 
 ### Large release media
 
-GitHub limits each release asset to less than 2 GiB. The proposal is to keep
-publishing on GitHub Releases and split larger files with
-`server-images/split-release.py`. **The publication workflow does not call it yet.**
+GitHub limits each release asset to less than 2 GiB. Publication stays on GitHub
+Releases, and the workflow splits larger files with
+`server-images/split-release.py`. No publication run has used this step yet.
 
 - `SHA256SUMS` keeps the checksum of each whole, accepted file. The script
   refuses a file that does not match it, and checks that the parts restore it.
