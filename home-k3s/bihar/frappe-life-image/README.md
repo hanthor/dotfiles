@@ -8,15 +8,17 @@ these pins on this branch, so bump them by hand.
 `build.sh` compares the pins with what the live site runs, before it builds anything. It runs:
 
 ```sh
-kubectl --context karnataka-k3s -n life exec deploy/frappe -c backend -- bench version
+kubectl --context bihar -n life exec deploy/frappe -c backend -- bench version
 ```
 
 It stops if a pin is older than the live version, if a live app has no pin (`life_hub`, built from
 this repo, is ignored), or if it cannot read the versions. Never go to an older version than the one
 the live site has migrated to, for any app. Raise the pin instead.
 
-The machine that runs `build.sh` needs a kubeconfig with the `karnataka-k3s` context. bihar opts out
-of the fleet `kube` unit, so there you may need to supply a kubeconfig, or name the context it has:
+`build.sh` runs on bihar and uses the `bihar` context from bihar's `~/.kube/config`. bihar holds its
+own `bihar`, `its1` and `wds1` contexts there and opts out of the fleet `kube` unit with
+`skip_kube: true`, so the user running the build needs a kubeconfig that can exec into
+`deploy/frappe` in namespace `life`. To read the live site through another context:
 
 - `LIFE_KUBE_CONTEXT=<context> ./build.sh` reads the live site through another context.
 - `SKIP_VERSION_CHECK=1 ./build.sh` skips the check. Use it only for a fresh install with no live

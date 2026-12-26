@@ -25,7 +25,7 @@ APPS
 
 # A pin older than the live site would run old code against a migrated database: stop before building.
 check_live_versions() {
-  local context=${LIFE_KUBE_CONTEXT:-karnataka-k3s} live app version rest pinned seen_frappe='' bad=''
+  local context=${LIFE_KUBE_CONTEXT:-bihar} live app version rest pinned seen_frappe='' bad=''
   local hint="Set LIFE_KUBE_CONTEXT to the kubeconfig context of the life site's cluster, or SKIP_VERSION_CHECK=1 if there is no live site."
   local -A pins=([frappe]=$FRAPPE_BRANCH)
   while read -r app version; do

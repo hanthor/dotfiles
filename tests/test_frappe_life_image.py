@@ -155,7 +155,7 @@ def test_builds_when_no_pin_is_older_than_the_live_site(kit, tmp_path, versions)
     build.env["LIVE_VERSIONS"] = live(**versions)
     build()
     assert (tmp_path / "kubectl.log").read_text() == (
-        "--context karnataka-k3s -n life exec deploy/frappe -c backend -- bench version\n"
+        "--context bihar -n life exec deploy/frappe -c backend -- bench version\n"
     )
 
 
