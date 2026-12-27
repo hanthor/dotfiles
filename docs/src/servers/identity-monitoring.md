@@ -19,8 +19,10 @@ It fails unless:
   tailnet, as it does on karnataka;
 - the TLS certificates of the issuer and the Life Hub do not expire within
   14 days. A host that gives no certificate is not reported again here: the probes
-  above already report it as unreachable. The URLs may have a port, a path or
-  a bracketed IPv6 host.
+  above already report it as unreachable. A certificate that `openssl` cannot read
+  is a failure. The URLs may have a port (an empty port is 443), a path or a
+  bracketed IPv6 host. An IP address is sent without SNI. A `user:password@` in a
+  URL is used for the probes but left out of every failure message and alert.
 
 A failed run exits 1. It sends an alert at the first failure, then at most every
 6 hours while the failure lasts. The time of the last alert is in

@@ -38,6 +38,16 @@ state=${XDG_STATE_HOME:-${HOME:-}/.local/state}/check-identity/alerted
 repeat_after=21600
 failures=()
 
+# shown URL: the URL without its user:password@, for messages. A failure goes
+# to the alert (ntfy.sh by default) and to the journal.
+shown() {
+  local rest authority
+  [[ "$1" == *://* ]] || { printf '%s' "$1"; return; }
+  rest=${1#*://}
+  authority=${rest%%[/?#]*}
+  printf '%s://%s%s' "${1%%://*}" "${authority##*@}" "${rest#"$authority"}"
+}
+
 # The retries absorb a short network fault, so that it does not cause an alert.
 fetch() {
   curl -sS --connect-timeout 5 --max-time 15 --retry 2 --retry-connrefused "$@"
@@ -46,7 +56,7 @@ fetch() {
 check_discovery() {
   local url="$issuer/.well-known/openid-configuration" document
   if ! document=$(fetch -f "$url"); then
-    failures+=("discovery document unreachable: $url")
+    failures+=("discovery document unreachable: $(shown "$url")")
     return
   fi
   # Every endpoint must be below the issuer: a wrong proxy header makes
@@ -56,24 +66,24 @@ check_discovery() {
       ([.authorization_endpoint, .token_endpoint, .userinfo_endpoint, .jwks_uri]
         | all(type == "string" and startswith($issuer + "/")))
     ' <<<"$document" >/dev/null 2>&1; then
-    failures+=("discovery document invalid (JSON, issuer or endpoints): $url")
+    failures+=("discovery document invalid (JSON, issuer or endpoints): $(shown "$url")")
   fi
 }
 
 check_health() {
   local url="${health%/}/healthz/$1" status
   status=$(fetch -o /dev/null -w '%{http_code}' "$url")
-  [ "$status" = 200 ] || failures+=("HTTP ${status:-000} from $url")
+  [ "$status" = 200 ] || failures+=("HTTP ${status:-000} from $(shown "$url")")
 }
 
 check_life_hub() {
   local url="$life_hub/api/method/ping" document
   if ! document=$(fetch -f "$url"); then
-    failures+=("life hub unreachable: $url")
+    failures+=("life hub unreachable: $(shown "$url")")
     return
   fi
   jq -e '.message == "pong"' <<<"$document" >/dev/null 2>&1 ||
-    failures+=("life hub answered, but not pong: $url")
+    failures+=("life hub answered, but not pong: $(shown "$url")")
 }
 
 # check_cert_setup: reads IDENTITY_CERT_WARN_DAYS into cert_secs (0 skips the
@@ -99,8 +109,10 @@ check_cert_setup() {
 
 # check_cert URL: warns when the TLS certificate of an https URL expires within
 # IDENTITY_CERT_WARN_DAYS. A host that gives no certificate is skipped: the
-# other checks already report that it is unreachable. The URL may have a
-# user@, a port, a path, a query and a bracketed IPv6 host.
+# other checks already report that it is unreachable. A certificate that
+# openssl cannot read is a failure. The URL may have a user@, a port (an empty
+# one is 443), a path, a query and a bracketed IPv6 host. An IP address gets no
+# SNI: it is not a valid server name.
 check_cert() {
   local hostport host port rest cert sni=()
   [ "$cert_secs" -gt 0 ] || return 0
@@ -120,13 +132,16 @@ check_cert() {
     host=${hostport%%:*}
     port=443
     [[ "$hostport" != *:* ]] || port=${hostport##*:}
-    sni=(-servername "$host")
+    [ -n "$port" ] || port=443
+    [[ "$host" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || sni=(-servername "$host")
     hostport="$host:$port"
   fi
   cert=$(timeout 15 openssl s_client -connect "$hostport" "${sni[@]}" \
     </dev/null 2>/dev/null | sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p')
   [ -n "$cert" ] || return 0
-  if ! openssl x509 -noout -checkend 0 <<<"$cert" >/dev/null 2>&1; then
+  if ! openssl x509 -noout <<<"$cert" >/dev/null 2>&1; then
+    failures+=("could not read the certificate of $hostport")
+  elif ! openssl x509 -noout -checkend 0 <<<"$cert" >/dev/null 2>&1; then
     failures+=("certificate of $hostport has expired")
   elif ! openssl x509 -noout -checkend "$cert_secs" <<<"$cert" >/dev/null 2>&1; then
     failures+=("certificate of $hostport expires within $cert_warn_days days")
@@ -197,7 +212,7 @@ check_cert "$issuer"
 
 if [ ${#failures[@]} -eq 0 ]; then
   rm -f "$state"
-  echo "check-identity: $issuer OK"
+  echo "check-identity: $(shown "$issuer") OK"
   exit 0
 fi
 

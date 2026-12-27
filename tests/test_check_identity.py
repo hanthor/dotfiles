@@ -41,7 +41,7 @@ esac
 
 # `openssl s_client` prints a certificate unless NO_CERT is set. `openssl x509
 # -checkend N` fails like the real one: CERT is "ok", "expiring" (valid now,
-# but not N seconds from now) or "expired".
+# but not N seconds from now), "expired" or "unparseable" (x509 cannot read it).
 OPENSSL = r"""
 case "$1" in
   s_client)
@@ -50,6 +50,9 @@ case "$1" in
     printf 'CONNECTED\n-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n' ;;
   x509)
     cat >/dev/null
+    [ "$CERT" != unparseable ] || exit 1
+    [ "$2" = -noout ] || exit 2
+    [ -n "$3" ] || exit 0  # only parsing
     [ "$3" = -checkend ] || exit 2
     case "$CERT:$4" in
       ok:*|expiring:0) exit 0 ;;
@@ -340,6 +343,13 @@ def test_invalid_warn_days_alone_fails_the_run(check):
     ("https://user:pw@hub.example:8443/x", "hub.example:8443", "hub.example"),
     ("https://hub.example?x=1:2", "hub.example:443", "hub.example"),
     ("https://hub.example#frag", "hub.example:443", "hub.example"),
+    ("https://hub.example:", "hub.example:443", "hub.example"),
+    ("https://hub.example:/x", "hub.example:443", "hub.example"),
+    ("https://[::1]:", "[::1]:443", None),
+    ("https://10.0.0.1:8443", "10.0.0.1:8443", None),
+    ("https://10.0.0.1", "10.0.0.1:443", None),
+    ("https://10.0.0.1:/x", "10.0.0.1:443", None),
+    ("https://1.example:8443", "1.example:8443", "1.example"),
 ])
 def test_certificate_host_and_port_come_from_the_url(check, url, connect, servername):
     r, _, _ = check(LIFE_HUB_URL=url)
@@ -350,3 +360,41 @@ def test_certificate_host_and_port_come_from_the_url(check, url, connect, server
     if servername:
         assert line.endswith(f"-servername {servername}")
     assert "pw" not in line
+
+
+@pytest.mark.parametrize("days", ["", "1", "30"])
+def test_unreadable_certificate_is_reported_not_called_expired(check, days):
+    r, alerts, _ = check(CERT="unparseable", **({"IDENTITY_CERT_WARN_DAYS": days} if days else {}))
+    assert r.returncode == 1
+    assert r.stderr.count("could not read the certificate of") == 2
+    assert "id.reilly.asia:443" in alerts
+    assert "expired" not in r.stderr + alerts
+    assert "expires within" not in r.stderr + alerts
+    assert alert_count(alerts) == 1
+
+
+@pytest.mark.parametrize("env", [
+    {"LIFE_HUB_URL": "https://user:pw@hub.example:8443/", "PING_RC": "7"},
+    {"LIFE_HUB_URL": "https://user:pw@hub.example:8443/", "PING": "<html>"},
+    {"LIFE_HUB_URL": "https://user:pw@hub.example/a?x=y@z", "PING_RC": "7"},
+    {"IDENTITY_ISSUER": "https://user:pw@id.example"},
+    {"IDENTITY_ISSUER": "https://user:pw@id.example", "DISCOVERY_RC": "7"},
+    {"IDENTITY_ISSUER": "https://user:pw@id.example", "READY": "503"},
+    {"IDENTITY_HEALTH_URL": "https://user:pw@tailnet.example:8445/", "READY": "503"},
+    {"LIFE_HUB_URL": "https://user:pw@hub.example", "CERT": "expired"},
+    {"LIFE_HUB_URL": "https://user:pw@hub.example", "CERT": "unparseable"},
+])
+def test_password_in_a_url_is_not_in_the_output_or_the_alert(check, env):
+    r, alerts, _ = check(**env)
+    assert r.returncode == 1
+    assert alerts
+    for text in (r.stdout, r.stderr, alerts):
+        assert "pw" not in text
+        assert "user:" not in text
+    if "READY" in env:  # the URL is still named, without its userinfo
+        assert "/healthz/ready" in alerts
+
+
+def test_failure_text_keeps_the_path_and_query_of_the_url(check):
+    r, alerts, _ = check(LIFE_HUB_URL="https://user:pw@hub.example:8443/a?x=y@z", PING_RC="7")
+    assert "life hub unreachable: https://hub.example:8443/a?x=y@z/api/method/ping" in alerts
