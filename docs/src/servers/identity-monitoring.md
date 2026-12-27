@@ -19,7 +19,8 @@ It fails unless:
   tailnet, as it does on karnataka;
 - the TLS certificates of the issuer and the Life Hub do not expire within
   14 days. A host that gives no certificate is not reported again here: the probes
-  above already report it as unreachable.
+  above already report it as unreachable. The URLs may have a port, a path or
+  a bracketed IPv6 host.
 
 A failed run exits 1. It sends an alert at the first failure, then at most every
 6 hours while the failure lasts. The time of the last alert is in
@@ -33,7 +34,7 @@ nothing. If no alert path accepts an alert, the next run tries again.
 | `IDENTITY_HEALTH_URL` | Other base URL for the health probes. Set it empty to skip them. |
 | `IDENTITY_ISSUER` | Other issuer to check. |
 | `LIFE_HUB_URL` | Other base URL of the Life Hub (default `https://life.home.reilly.asia`). Set it empty to skip the probe and its certificate check. |
-| `IDENTITY_CERT_WARN_DAYS` | Alert when a certificate expires within this many days (default 14). `0` or empty skips the certificate check. It needs `openssl`. |
+| `IDENTITY_CERT_WARN_DAYS` | Alert when a certificate expires within this many days (default 14). `0` or empty skips the certificate check. A value that is not a whole number (such as `7d`) is a failure, and a leading zero is decimal (`08` is 8). The check needs `openssl` and `timeout` on the `PATH`; if one is missing, the run fails and says so. |
 
 ## Timer
 

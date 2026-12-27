@@ -4,6 +4,7 @@ curl is stubbed. It serves the discovery document and the health status from
 the environment, and records every alert (a request with its URL on stdin).
 """
 import json
+import shutil
 import subprocess
 
 import pytest
@@ -84,6 +85,7 @@ def check(stub_env, tmp_path):
 
     run.certs = lambda: certs.read_text().splitlines() if certs.exists() else []
     run.home = env["HOME"]
+    run.bindir = bindir
     return run
 
 
@@ -275,3 +277,76 @@ def test_non_https_url_is_not_checked_for_a_certificate(check):
     r, _, _ = check(LIFE_HUB_URL="http://bihar:8080", CERT="expired")
     assert r.returncode == 1  # the issuer certificate only
     assert len(check.certs()) == 1
+
+
+@pytest.fixture
+def path_without_openssl(check, tmp_path):
+    """A PATH with the curl stub and the tools the script needs, but no openssl."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name in ("bash", "sed", "timeout", "cat", "head", "date", "rm", "mkdir", "jq", "uname"):
+        (tools / name).symlink_to(shutil.which(name))
+    for name in ("curl", "hostname"):
+        (tools / name).symlink_to(check.bindir / name)
+    return str(tools)
+
+
+def test_missing_openssl_is_reported_once(check, path_without_openssl):
+    r, alerts, _ = check(PATH=path_without_openssl)
+    assert r.returncode == 1
+    assert r.stderr.count("openssl not found") == 1
+    assert "openssl not found" in alerts
+    assert alert_count(alerts) == 1
+    r, _, _ = check(PATH=path_without_openssl, IDENTITY_CERT_WARN_DAYS="0")
+    assert r.returncode == 0, r.stderr  # no certificate check, so no openssl needed
+
+
+@pytest.mark.parametrize("days", ["08", "014", "0014"])
+def test_leading_zero_warn_days_are_decimal_not_octal(check, days):
+    r, alerts, _ = check(CERT="expiring", IDENTITY_CERT_WARN_DAYS=days)
+    assert r.returncode == 1
+    assert "value too great" not in r.stderr
+    assert r.stderr.count(f"expires within {int(days)} days") == 2
+    assert alert_count(alerts) == 1
+
+
+@pytest.mark.parametrize("days", ["00", "000"])
+def test_zeros_skip_the_certificate_check(check, days):
+    r, _, _ = check(CERT="expired", IDENTITY_CERT_WARN_DAYS=days)
+    assert r.returncode == 0, r.stderr
+    assert check.certs() == []
+
+
+@pytest.mark.parametrize("days", ["7d", "-1", "1.5", "abc", " 7", "99999999999999999999"])
+def test_invalid_warn_days_is_an_alert_and_the_rest_still_runs(check, days):
+    r, alerts, probes = check(IDENTITY_CERT_WARN_DAYS=days, READY="503")
+    assert r.returncode == 1
+    assert "IDENTITY_CERT_WARN_DAYS" in r.stderr
+    assert "IDENTITY_CERT_WARN_DAYS" in alerts
+    assert "/healthz/ready" in alerts  # the other checks are not skipped
+    assert check.certs() == []
+    assert alert_count(alerts) == 1
+
+
+def test_invalid_warn_days_alone_fails_the_run(check):
+    r, alerts, _ = check(IDENTITY_CERT_WARN_DAYS="7d")
+    assert r.returncode == 1
+    assert "7d" in alerts
+
+
+@pytest.mark.parametrize("url, connect, servername", [
+    ("https://[::1]:8443/", "[::1]:8443", None),
+    ("https://[::1]", "[::1]:443", None),
+    ("https://user:pw@hub.example:8443/x", "hub.example:8443", "hub.example"),
+    ("https://hub.example?x=1:2", "hub.example:443", "hub.example"),
+    ("https://hub.example#frag", "hub.example:443", "hub.example"),
+])
+def test_certificate_host_and_port_come_from_the_url(check, url, connect, servername):
+    r, _, _ = check(LIFE_HUB_URL=url)
+    assert r.returncode == 0, r.stderr
+    line = check.certs()[-1]
+    assert line.startswith(f"s_client -connect {connect}")
+    assert ("-servername" in line) == (servername is not None)
+    if servername:
+        assert line.endswith(f"-servername {servername}")
+    assert "pw" not in line
