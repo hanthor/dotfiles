@@ -3,11 +3,11 @@
 These are proposed bootable K3s images, not the current OS or workloads of either machine. bihar and karnataka run stock Bluefin (`ghcr.io/projectbluefin/utah:testing`) with k3s installed on the host from [`home-k3s/`](https://github.com/hanthor/dotfiles/tree/master/home-k3s); the `server-images` CI still builds these images. Treat this page as a design for a future rebuild, and verify image provenance and physical recovery before any future installation or switch.
 
 The Utah-based images built in CI; the starter ISO was about 5.94 GiB.
-Acceptance allows media up to 8 GiB, but the publication workflow still
-rejects release assets of 2 GiB or more ([issue #351](https://github.com/hanthor/dotfiles/issues/351)).
-No Utah build has been published: do not treat the existing dated releases as
-accepted Utah builds. See [Large release media](#large-release-media) for the
-proposed way past the limit.
+Acceptance and export allow media up to 8 GiB. The publication workflow splits
+larger files into parts below 2 GiB with `server-images/split-release.py` (see
+[Large release media](#large-release-media)). No publication run has used this
+step yet. No Utah build has been published: do not treat the existing dated
+releases as accepted Utah builds.
 In [CI](https://github.com/hanthor/dotfiles/actions/runs/40605226540), the
 starter installer completed, but its installed VM never presented a serial
 login within ten minutes; installation and cluster acceptance did not pass.
@@ -162,8 +162,8 @@ unsigned systemd-boot chain. Live media runs with SELinux permissive, as the
 released ISOs do; the payload keeps enforcing mode.
 
 Each ISO gets a `.provenance.json` file with its SHA-256, the source pins and the
-payload digests. Still to do: multi-boot and noVNC acceptance, the 2 GiB release
-asset limit, then removal of the old scripts.
+payload digests. Still to do: multi-boot and noVNC acceptance, then removal of
+the old scripts.
 
 ### Container Registry
 
