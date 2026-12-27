@@ -12,6 +12,7 @@ from conftest import REPO, write_stub
 
 SCRIPT = REPO / "scripts" / "check-identity.sh"
 ISSUER = "https://id.reilly.asia"
+LIFE_HUB = "https://life.home.reilly.asia"
 GOOD = {
     "issuer": ISSUER,
     "authorization_endpoint": f"{ISSUER}/login",
@@ -29,7 +30,30 @@ case "$url" in
     printf '%s' "$DISCOVERY" ;;
   */healthz/live) echo "$url" >> "$PROBE_LOG"; printf '%s' "$LIVE" ;;
   */healthz/ready) echo "$url" >> "$PROBE_LOG"; printf '%s' "$READY" ;;
+  */api/method/ping)
+    echo "$url" >> "$PROBE_LOG"
+    [ "$PING_RC" = 0 ] || exit "$PING_RC"
+    printf '%s' "$PING" ;;
   *) { printf '%s\n' "$@"; cat; } >> "$ALERT_LOG"; exit "$ALERT_RC" ;;
+esac
+"""
+
+# `openssl s_client` prints a certificate unless NO_CERT is set. `openssl x509
+# -checkend N` fails like the real one: CERT is "ok", "expiring" (valid now,
+# but not N seconds from now) or "expired".
+OPENSSL = r"""
+case "$1" in
+  s_client)
+    echo "$*" >> "$CERT_LOG"
+    [ -z "$NO_CERT" ] || exit 1
+    printf 'CONNECTED\n-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n' ;;
+  x509)
+    cat >/dev/null
+    [ "$3" = -checkend ] || exit 2
+    case "$CERT:$4" in
+      ok:*|expiring:0) exit 0 ;;
+      *) exit 1 ;;
+    esac ;;
 esac
 """
 
@@ -39,14 +63,18 @@ def check(stub_env, tmp_path):
     """run(**env) -> (result, alerts, probed URLs)."""
     bindir, env = stub_env
     write_stub(bindir, "curl", CURL)
+    write_stub(bindir, "openssl", OPENSSL)
     write_stub(bindir, "hostname", "echo testhost\n")
     alerts, probes = tmp_path / "alerts", tmp_path / "probes"
+    certs = tmp_path / "certs"
     for name in ("NTFY_TOPIC", "NTFY_SERVER", "DISCORD_WEBHOOK_URL",
-                 "IDENTITY_ISSUER", "IDENTITY_HEALTH_URL", "NOTIFY_ENV", "XDG_STATE_HOME"):
+                 "IDENTITY_ISSUER", "IDENTITY_HEALTH_URL", "LIFE_HUB_URL",
+                 "IDENTITY_CERT_WARN_DAYS", "NO_CERT", "NOTIFY_ENV", "XDG_STATE_HOME"):
         env.pop(name, None)
     env.update(PROBE_LOG=str(probes), ALERT_LOG=str(alerts), ALERT_RC="0",
                DISCOVERY=json.dumps(GOOD), DISCOVERY_RC="0",
-               LIVE="200", READY="200", NTFY_TOPIC="t0pic")
+               LIVE="200", READY="200", NTFY_TOPIC="t0pic", CERT_LOG=str(certs),
+               PING=json.dumps({"message": "pong"}), PING_RC="0", CERT="ok")
 
     def run(**extra):
         r = subprocess.run(["bash", str(SCRIPT)], env={**env, **extra},
@@ -54,6 +82,7 @@ def check(stub_env, tmp_path):
         return (r, alerts.read_text() if alerts.exists() else "",
                 probes.read_text().split() if probes.exists() else [])
 
+    run.certs = lambda: certs.read_text().splitlines() if certs.exists() else []
     run.home = env["HOME"]
     return run
 
@@ -63,7 +92,8 @@ def test_healthy_passes_without_alert(check):
     assert r.returncode == 0, r.stderr
     assert alerts == ""
     assert probes == [f"{ISSUER}/.well-known/openid-configuration",
-                      f"{ISSUER}/healthz/live", f"{ISSUER}/healthz/ready"]
+                      f"{ISSUER}/healthz/live", f"{ISSUER}/healthz/ready",
+                      f"{LIFE_HUB}/api/method/ping"]
 
 
 @pytest.mark.parametrize("document", [
@@ -100,11 +130,12 @@ def test_unhealthy_probe_fails_and_alerts(check, probe, status):
 def test_health_url_can_be_changed_or_skipped(check):
     r, _, probes = check(IDENTITY_HEALTH_URL="https://tailnet.example:8445/")
     assert r.returncode == 0
-    assert probes[1:] == ["https://tailnet.example:8445/healthz/live",
-                          "https://tailnet.example:8445/healthz/ready"]
+    assert probes[1:3] == ["https://tailnet.example:8445/healthz/live",
+                           "https://tailnet.example:8445/healthz/ready"]
     r, _, probes = check(IDENTITY_HEALTH_URL="", LIVE="000", READY="000")
     assert r.returncode == 0
-    assert len(probes) == 4
+    assert probes[4:] == [f"{ISSUER}/.well-known/openid-configuration",
+                          f"{LIFE_HUB}/api/method/ping"]  # no health probes
 
 
 def test_discord_webhook_gets_json_and_is_not_in_argv_or_output(check):
@@ -169,3 +200,78 @@ def test_undelivered_alert_is_retried_by_the_next_run(check, undelivered):
     r, alerts, _ = check(READY="503")
     assert r.returncode == 1
     assert alert_count(alerts) == alert_count(before) + 1 + (1 if "ALERT_RC" in undelivered else 0)
+
+
+def test_life_hub_url_can_be_changed_or_skipped(check):
+    r, _, probes = check(LIFE_HUB_URL="https://hub.example:8443/")
+    assert r.returncode == 0, r.stderr
+    assert probes[-1] == "https://hub.example:8443/api/method/ping"
+    assert "-connect hub.example:8443" in " ".join(check.certs())
+    r, _, probes = check(LIFE_HUB_URL="", PING_RC="7")
+    assert r.returncode == 0, r.stderr
+    assert not any("/api/method/ping" in p for p in probes[4:])
+    assert len(check.certs()) == 3  # two before, then the issuer only
+
+
+@pytest.mark.parametrize("env", [
+    {"PING_RC": "7"},
+    {"PING": "<html>502</html>"},
+    {"PING": json.dumps({"message": "nope"})},
+    {"PING": ""},
+])
+def test_bad_life_hub_fails_and_alerts(check, env):
+    r, alerts, _ = check(**env)
+    assert r.returncode == 1
+    assert "life hub" in r.stderr
+    assert f"{LIFE_HUB}/api/method/ping" in alerts
+    assert alert_count(alerts) == 1
+
+
+@pytest.mark.parametrize("state, text", [
+    ("expiring", "expires within 14 days"),
+    ("expired", "has expired"),
+])
+def test_expiring_certificate_fails_and_alerts(check, state, text):
+    r, alerts, _ = check(CERT=state)
+    assert r.returncode == 1
+    # Both the issuer and the life hub certificates are checked.
+    assert r.stderr.count(text) == 2
+    assert "id.reilly.asia:443" in alerts
+    assert "life.home.reilly.asia:443" in alerts
+    assert alert_count(alerts) == 1
+
+
+def test_certificate_warning_period_is_set_by_days(check):
+    r, alerts, _ = check(CERT="expiring", IDENTITY_CERT_WARN_DAYS="30")
+    assert r.returncode == 1
+    assert "expires within 30 days" in alerts
+
+
+def test_valid_certificate_is_checked_with_sni(check):
+    r, alerts, _ = check()
+    assert r.returncode == 0, r.stderr
+    assert alerts == ""
+    assert check.certs() == [
+        "s_client -connect id.reilly.asia:443 -servername id.reilly.asia",
+        "s_client -connect life.home.reilly.asia:443 -servername life.home.reilly.asia"]
+
+
+def test_unreachable_host_does_not_also_warn_about_its_certificate(check):
+    r, alerts, _ = check(NO_CERT="1", CERT="expired", DISCOVERY_RC="7", PING_RC="7")
+    assert r.returncode == 1
+    assert "unreachable" in r.stderr
+    assert "certificate" not in r.stderr + alerts
+
+
+@pytest.mark.parametrize("days", ["0", ""])
+def test_cert_warn_days_zero_or_empty_skips_the_check(check, days):
+    r, alerts, _ = check(CERT="expired", IDENTITY_CERT_WARN_DAYS=days)
+    assert r.returncode == 0, r.stderr
+    assert alerts == ""
+    assert check.certs() == []
+
+
+def test_non_https_url_is_not_checked_for_a_certificate(check):
+    r, _, _ = check(LIFE_HUB_URL="http://bihar:8080", CERT="expired")
+    assert r.returncode == 1  # the issuer certificate only
+    assert len(check.certs()) == 1

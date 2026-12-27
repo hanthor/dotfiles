@@ -13,7 +13,13 @@ It fails unless:
 - `/.well-known/openid-configuration` is valid JSON, its `issuer` is
   `https://id.reilly.asia`, and the authorization, token, userinfo and JWKS endpoints
   are below that issuer;
-- `/healthz/live` and `/healthz/ready` answer 200.
+- `/healthz/live` and `/healthz/ready` answer 200;
+- the Life Hub answers `/api/method/ping` with `{"message": "pong"}`. The Life Hub
+  (`https://life.home.reilly.asia`) is tailnet-only, so the check must run on the
+  tailnet, as it does on karnataka;
+- the TLS certificates of the issuer and the Life Hub do not expire within
+  14 days. A host that gives no certificate is not reported again here: the probes
+  above already report it as unreachable.
 
 A failed run exits 1. It sends an alert at the first failure, then at most every
 6 hours while the failure lasts. The time of the last alert is in
@@ -26,6 +32,8 @@ nothing. If no alert path accepts an alert, the next run tries again.
 | `DISCORD_WEBHOOK_URL` | Optional Discord webhook. It is a secret: keep it in Bitwarden, not in git. |
 | `IDENTITY_HEALTH_URL` | Other base URL for the health probes. Set it empty to skip them. |
 | `IDENTITY_ISSUER` | Other issuer to check. |
+| `LIFE_HUB_URL` | Other base URL of the Life Hub (default `https://life.home.reilly.asia`). Set it empty to skip the probe and its certificate check. |
+| `IDENTITY_CERT_WARN_DAYS` | Alert when a certificate expires within this many days (default 14). `0` or empty skips the certificate check. It needs `openssl`. |
 
 ## Timer
 
@@ -53,5 +61,6 @@ false does not remove an installed timer: run
 - **Alert rules**, sent to the same path:
   - a spike in sign-in failures;
   - auto-ban events;
-  - certificate or route failures at spindle. The synthetic check finds a failure
-    that is present, but does not warn before a certificate expires.
+  - certificate and route failures at spindle that the synthetic check cannot see
+    from outside (it already finds a present failure and warns before a
+    certificate expires).

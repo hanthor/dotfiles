@@ -2,7 +2,8 @@
 # check-identity: synthetic check of the Stalwart identity provider.
 #
 # Fetches the public OpenID discovery document and probes /healthz/live and
-# /healthz/ready. On failure it exits 1 and sends a short alert: at the first
+# /healthz/ready. It probes the tailnet-only Life Hub too, and warns before the
+# TLS certificates of the issuer and the Life Hub expire. On failure it exits 1 and sends a short alert: at the first
 # failed run, then at most every 6 hours while the failure lasts. On success
 # it sends nothing and exits 0.
 #
@@ -10,18 +11,25 @@
 #   IDENTITY_ISSUER      issuer to check (default https://id.reilly.asia)
 #   IDENTITY_HEALTH_URL  base URL of the health probes (default: the issuer;
 #                        set it empty to skip them)
+#   LIFE_HUB_URL         base URL of the Life Hub, probed at /api/method/ping
+#                        (default https://life.home.reilly.asia; empty skips it)
+#   IDENTITY_CERT_WARN_DAYS  alert when a TLS certificate expires within this
+#                        many days (default 14; 0 or empty skips the check)
 #   NTFY_TOPIC, NTFY_SERVER  ntfy alert path. Without a topic, both are read
 #                        from NOTIFY_ENV (default ~/.config/notify-failure.env)
 #   DISCORD_WEBHOOK_URL  optional Discord webhook, used as well as ntfy
 #   XDG_STATE_HOME  holds check-identity/alerted, the time of the last alert
 #                        (default ~/.local/state)
 #
-# Requires curl and jq. Guide: docs/src/servers/identity-monitoring.md
+# Requires curl and jq, and openssl for the certificate check. Guide: docs/src/servers/identity-monitoring.md
 set -uo pipefail
 
 issuer=${IDENTITY_ISSUER:-https://id.reilly.asia}
 issuer=${issuer%/}
 health=${IDENTITY_HEALTH_URL-$issuer}
+life_hub=${LIFE_HUB_URL-https://life.home.reilly.asia}
+life_hub=${life_hub%/}
+cert_warn_days=${IDENTITY_CERT_WARN_DAYS-14}
 notify_env=${NOTIFY_ENV:-${HOME:-}/.config/notify-failure.env}
 state=${XDG_STATE_HOME:-${HOME:-}/.local/state}/check-identity/alerted
 repeat_after=21600
@@ -53,6 +61,42 @@ check_health() {
   local url="${health%/}/healthz/$1" status
   status=$(fetch -o /dev/null -w '%{http_code}' "$url")
   [ "$status" = 200 ] || failures+=("HTTP ${status:-000} from $url")
+}
+
+check_life_hub() {
+  local url="$life_hub/api/method/ping" document
+  if ! document=$(fetch -f "$url"); then
+    failures+=("life hub unreachable: $url")
+    return
+  fi
+  jq -e '.message == "pong"' <<<"$document" >/dev/null 2>&1 ||
+    failures+=("life hub answered, but not pong: $url")
+}
+
+# check_cert URL: warns when the TLS certificate of an https URL expires within
+# IDENTITY_CERT_WARN_DAYS. A host that gives no certificate is skipped: the
+# other checks already report that it is unreachable.
+check_cert() {
+  local hostport host port cert
+  [ -n "$cert_warn_days" ] && [ "$cert_warn_days" != 0 ] || return 0
+  if [[ ! "$cert_warn_days" =~ ^[0-9]+$ ]]; then
+    echo "check-identity: IDENTITY_CERT_WARN_DAYS is not a number: $cert_warn_days" >&2
+    return 0
+  fi
+  [[ "$1" == https://* ]] || return 0
+  hostport=${1#https://}
+  hostport=${hostport%%/*}
+  host=${hostport%%:*}
+  port=443
+  [[ "$hostport" == *:* ]] && port=${hostport##*:}
+  cert=$(timeout 15 openssl s_client -connect "$host:$port" -servername "$host" \
+    </dev/null 2>/dev/null | sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p')
+  [ -n "$cert" ] || return 0
+  if ! openssl x509 -noout -checkend 0 <<<"$cert" >/dev/null 2>&1; then
+    failures+=("certificate of $host:$port has expired")
+  elif ! openssl x509 -noout -checkend $((cert_warn_days * 86400)) <<<"$cert" >/dev/null 2>&1; then
+    failures+=("certificate of $host:$port expires within $cert_warn_days days")
+  fi
 }
 
 # post URL [CURL_ARG...]: the URL is a secret, so it goes to curl on stdin and
@@ -112,6 +156,9 @@ if [ -n "$health" ]; then
   check_health live
   check_health ready
 fi
+[ -z "$life_hub" ] || check_life_hub
+check_cert "$issuer"
+[ -z "$life_hub" ] || check_cert "$life_hub"
 
 if [ ${#failures[@]} -eq 0 ]; then
   rm -f "$state"
