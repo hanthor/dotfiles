@@ -30,6 +30,7 @@
 - [Servers]()
   - [Bihar](servers/bihar.md)
     - [Life hub and identity](servers/life-hub.md)
+    - [Upgrade Stalwart](servers/stalwart-upgrade.md)
   - [Karnataka](servers/karnataka.md)
   - [Home k3s & KubeStellar](servers/home-k3s.md)
   - [Hives hosting & failover](servers/hives.md)

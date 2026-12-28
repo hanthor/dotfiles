@@ -85,6 +85,14 @@
       "description": "Hive images: pinned by digest in hives/compose.<host>.yaml to match the hive binary mounted from the host, and the two must be upgraded together (docs/src/servers/hives.md). A newer image alone broke the hub on 2026-11-18, and the files are installed on bihar/karnataka by hand. Bump by hand.",
       "matchPackageNames": ["ghcr.io/hivecommons/hive", "ghcr.io/hivecommons/hive-hub"],
       "enabled": false
+    },
+    {
+      "description": "Stalwart (bihar identity provider, home-k3s/bihar/stalwart.yaml): upgrades can migrate the registry on first start, and only a PVC backup rolls them back. Never auto-merge; follow the runbook.",
+      "matchPackageNames": ["docker.io/stalwartlabs/stalwart"],
+      "automerge": false,
+      "prBodyNotes": [
+        "Back up the Stalwart PVCs first: follow `docs/src/servers/stalwart-upgrade.md` (backup, release notes, then apply by hand on bihar) before merging."
+      ]
     }
   ],
   "kubernetes": {
