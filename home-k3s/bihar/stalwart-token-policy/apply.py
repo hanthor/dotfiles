@@ -5,7 +5,8 @@ Guide: docs/src/servers/stalwart-token-policy.md ("Apply")
 
   apply.py --dry-run   print the wanted values; no server, CLI or credential
   apply.py             print the current values (the rollback record), change what
-                       differs, reload the settings, then read them again and check
+                       differs, reload the settings (on every run), then read them
+                       again and check
 
 stalwart-cli does the sign-in, from its own STALWART_* variables. Set STALWART_USER
 (it asks for the password at each command) or STALWART_TOKEN (an API key). With
@@ -52,7 +53,7 @@ def read_clients():
 
 
 def same(a, b):
-    """Equal, where a set may come as a list or as a map of its members."""
+    """Equal, where a set comes as a map of its members ({name: true}) or as a list."""
     def norm(v):
         if isinstance(v, dict) and v and all(x is True for x in v.values()):
             v = list(v)
@@ -63,12 +64,11 @@ def same(a, b):
 
 
 def update(label, target, current, values):
-    """Send only the fields that differ. Return whether there were any."""
+    """Send only the fields that differ."""
     changes = {k: v for k, v in values.items() if not same(current.get(k), v)}
     if changes:
         cli("update", *target, "--json", json.dumps(changes))
     print(f"{label}: {'set ' + ', '.join(changes) if changes else 'no change'}")
-    return bool(changes)
 
 
 def problems(want):
@@ -116,19 +116,19 @@ def main():
     print("Current values, for the rollback:")
     print(json.dumps({**current, "OAuthClient": clients}, indent=2))
 
-    changed = False
     for kind in ("OidcProvider", "Http"):
-        changed |= update(kind, [kind], current[kind], want[kind])
+        update(kind, [kind], current[kind], want[kind])
     for client_id, spec in want["OAuthClient"].items():
         row = clients.get(client_id)
         if row is None:
             print(f"OAuthClient {client_id}: not registered, skipped")
             continue
-        changed |= update(f"OAuthClient {client_id}", ["OAuthClient", row["id"]], row,
-                          {k: spec[k] for k in CLIENT_FIELDS})
+        update(f"OAuthClient {client_id}", ["OAuthClient", row["id"]], row,
+               {k: spec[k] for k in CLIENT_FIELDS})
 
-    if changed:
-        cli("create", "Action/ReloadSettings", "--json", "{}")
+    # Every run reloads: a run that stored the values but failed to reload leaves nothing
+    # to differ on the next one, and the server would keep the old limits.
+    cli("create", "Action/ReloadSettings", "--json", "{}")
 
     found = problems(want)
     if found:

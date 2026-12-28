@@ -30,16 +30,16 @@ WANTED = {
     "OAuthClient": {
         "frappe-life": {
             "description": "Frappe life hub (bihar)",
-            "grantTypes": ["authorizationCode", "refreshToken"],
-            "scopes": [],
-            "postLogoutRedirectUris": [],
+            "grantTypes": {"authorizationCode": True, "refreshToken": True},
+            "scopes": {},
+            "postLogoutRedirectUris": {},
             "redirectHost": "life.home.reilly.asia",
         },
         "spindle": {
             "description": "Matrix (reilly.asia)",
-            "grantTypes": ["authorizationCode", "refreshToken"],
-            "scopes": [],
-            "postLogoutRedirectUris": [],
+            "grantTypes": {"authorizationCode": True, "refreshToken": True},
+            "scopes": {},
+            "postLogoutRedirectUris": {},
             "redirectHost": "auth.reilly.asia",
         },
     },
@@ -63,11 +63,19 @@ elif verb == "update":
     target = state[kind]
     if not args[2].startswith("--"):
         target = target[args[2]]
-    target.update(json.loads(opt("--json")))
+    changes = json.loads(opt("--json"))
+    # The registry writes a set as a map of its members, never as a list.
+    for name in ("grantTypes", "scopes", "postLogoutRedirectUris", "redirectUris"):
+        if name in changes and not (isinstance(changes[name], dict)
+                                    and all(v is True for v in changes[name].values())):
+            sys.exit("invalid " + name + ": a set is a map {member: true}")
+    target.update(changes)
     if os.environ.get("IGNORE_UPDATES"):
         sys.exit(0)
 elif [verb, kind] == ["create", "Action/ReloadSettings"]:
     json.loads(opt("--json"))
+    if os.environ.get("FAIL_RELOAD"):
+        sys.exit("reload failed")
     sys.exit(0)
 else:
     sys.exit("unexpected: " + " ".join(args))
@@ -91,11 +99,12 @@ def server(tmp_path, stub_env):
         },
         "OAuthClient": {
             "a": {"clientId": "frappe-life", "description": "Frappe life hub (bihar)",
-                  "grantTypes": ["authorizationCode", "refreshToken", "deviceCode"],
-                  "scopes": [], "postLogoutRedirectUris": [], "logo": "",
-                  "redirectUris": ["https://life.home.reilly.asia/callback"]},
+                  "grantTypes": {"authorizationCode": True, "refreshToken": True,
+                                 "deviceCode": True},
+                  "scopes": {}, "postLogoutRedirectUris": {}, "logo": "",
+                  "redirectUris": {"https://life.home.reilly.asia/callback": True}},
             "c": {"clientId": "someone-else", "description": "Not ours",
-                  "grantTypes": ["deviceCode"], "scopes": ["full"]},
+                  "grantTypes": {"deviceCode": True}, "scopes": {"full": True}},
         },
     }))
     (tmp_path / "stub.py").write_text(STUB)
@@ -154,9 +163,9 @@ def test_apply_updates_only_the_differences_then_reloads_and_verifies(server):
             assert state[kind][field] == value
     assert state["OidcProvider"]["signatureAlgorithm"] == "es256"
     client = state["OAuthClient"]["a"]
-    assert client["grantTypes"] == ["authorizationCode", "refreshToken"]
-    assert client["redirectUris"] == ["https://life.home.reilly.asia/callback"]
-    assert state["OAuthClient"]["c"]["grantTypes"] == ["deviceCode"]
+    assert client["grantTypes"] == {"authorizationCode": True, "refreshToken": True}
+    assert client["redirectUris"] == {"https://life.home.reilly.asia/callback": True}
+    assert state["OAuthClient"]["c"]["grantTypes"] == {"deviceCode": True}
     assert "spindle: not registered" in r.stdout
     assert "OidcProvider: set accessTokenExpiry, refreshTokenExpiry, idTokenExpiry, userCodeExpiry" \
         in r.stdout
@@ -171,13 +180,52 @@ def test_apply_updates_only_the_differences_then_reloads_and_verifies(server):
     assert any(c.startswith("get") for c in calls[reload_at:])  # read again after the reload
 
 
-def test_a_second_run_changes_nothing(server):
+def test_a_second_run_changes_nothing_but_still_reloads(server):
     assert server.run().returncode == 0
     state, before = server.state(), len(server.calls())
     r = server.run()
     assert r.returncode == 0, r.stdout + r.stderr
-    assert not [c for c in server.calls()[before:] if c.split()[0] in ("update", "create")]
+    new = server.calls()[before:]
+    assert not [c for c in new if c.startswith("update")]
+    assert "create Action/ReloadSettings --json" in new
     assert server.state() == state
+
+
+def test_a_failed_reload_is_retried_by_the_next_run(server):
+    server.env["FAIL_RELOAD"] = "1"
+    r = server.run()
+    assert r.returncode == 1
+    assert "stalwart-cli create Action/ReloadSettings failed" in r.stderr
+    assert server.state()["Http"] == WANTED["Http"]  # stored, but not loaded
+    del server.env["FAIL_RELOAD"]
+    before = len(server.calls())
+    r = server.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    new = server.calls()[before:]
+    assert not [c for c in new if c.startswith("update")]
+    assert "create Action/ReloadSettings --json" in new
+
+
+def test_a_set_is_written_as_a_map_and_an_emptied_set_is_sent(server, tmp_path):
+    registry = tmp_path / "registry.json"
+    state = server.state()
+    state["OAuthClient"]["a"]["scopes"] = {"full": True}
+    state["OAuthClient"]["a"]["postLogoutRedirectUris"] = {"https://life.home.reilly.asia/": True}
+    registry.write_text(json.dumps(state))
+    r = server.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    client = server.state()["OAuthClient"]["a"]
+    assert client["scopes"] == {} and client["postLogoutRedirectUris"] == {}
+    assert "set grantTypes, scopes, postLogoutRedirectUris" in r.stdout
+
+
+def test_sets_that_match_in_any_order_are_left_alone(server, tmp_path):
+    registry = tmp_path / "registry.json"
+    state = server.state()
+    state["OAuthClient"]["a"]["grantTypes"] = {"refreshToken": True, "authorizationCode": True}
+    registry.write_text(json.dumps(state))
+    assert server.run().returncode == 0
+    assert "OAuthClient frappe-life: no change" in server.run().stdout
 
 
 def test_a_value_the_server_does_not_keep_is_reported(server):
@@ -191,12 +239,38 @@ def test_a_value_the_server_does_not_keep_is_reported(server):
 def test_a_foreign_redirect_host_is_reported_not_changed(server, tmp_path):
     registry = tmp_path / "registry.json"
     state = server.state()
-    state["OAuthClient"]["a"]["redirectUris"] = ["https://evil.example/cb"]
+    state["OAuthClient"]["a"]["redirectUris"] = {"https://evil.example/cb": True}
     registry.write_text(json.dumps(state))
     r = server.run()
     assert r.returncode == 3
     assert "redirectUris (only host life.home.reilly.asia)" in r.stderr
-    assert server.state()["OAuthClient"]["a"]["redirectUris"] == ["https://evil.example/cb"]
+    assert server.state()["OAuthClient"]["a"]["redirectUris"] == {"https://evil.example/cb": True}
+
+
+def test_an_empty_redirect_set_is_reported(server, tmp_path):
+    registry = tmp_path / "registry.json"
+    state = server.state()
+    state["OAuthClient"]["a"]["redirectUris"] = {}
+    registry.write_text(json.dumps(state))
+    r = server.run()
+    assert r.returncode == 3
+    assert "redirectUris (only host life.home.reilly.asia)" in r.stderr
+
+
+@pytest.mark.parametrize("logo,reported", [
+    ("https://example.test/logo.png", True),
+    ("data:image/png;base64,AAAA", False),
+    ("", False),
+])
+def test_a_logo_that_is_not_a_data_image_is_reported(server, tmp_path, logo, reported):
+    registry = tmp_path / "registry.json"
+    state = server.state()
+    state["OAuthClient"]["a"]["logo"] = logo
+    registry.write_text(json.dumps(state))
+    r = server.run()
+    assert r.returncode == (3 if reported else 0), r.stdout + r.stderr
+    assert ("OAuthClient frappe-life.logo" in r.stderr) is reported
+    assert server.state()["OAuthClient"]["a"]["logo"] == logo
 
 
 def test_cli_failure_stops_the_run(server, tmp_path):

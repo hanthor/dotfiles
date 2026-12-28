@@ -14,16 +14,16 @@
   "OAuthClient": {
     "frappe-life": {
       "description": "Frappe life hub (bihar)",
-      "grantTypes": ["authorizationCode", "refreshToken"],
-      "scopes": [],
-      "postLogoutRedirectUris": [],
+      "grantTypes": {"authorizationCode": true, "refreshToken": true},
+      "scopes": {},
+      "postLogoutRedirectUris": {},
       "redirectHost": "life.home.reilly.asia"
     },
     "spindle": {
       "description": "Matrix (reilly.asia)",
-      "grantTypes": ["authorizationCode", "refreshToken"],
-      "scopes": [],
-      "postLogoutRedirectUris": [],
+      "grantTypes": {"authorizationCode": true, "refreshToken": true},
+      "scopes": {},
+      "postLogoutRedirectUris": {},
       "redirectHost": "auth.reilly.asia"
     }
   }

@@ -155,9 +155,11 @@ The script `home-k3s/bihar/stalwart-token-policy/apply.py` does steps 1 to 3 bel
 `OAuthClient` corrections of the first manual step. Its values are in `policy.json` next to it.
 `--dry-run` prints them and needs no credential, CLI or network. Without it, the script prints the
 current values (keep that output for the rollback), sends only the fields that differ, reloads the
-settings after a change, and reads them again. It stops if neither `STALWART_USER` nor
-`STALWART_TOKEN` is set, so the CLI never opens a browser sign-in. It is safe to run again. A client
-that is not registered is skipped. Exit code 3 means that the server does not show a value, or that a
+settings on every run, and reads them again. It stops if neither `STALWART_USER` nor
+`STALWART_TOKEN` is set, so the CLI never opens a browser sign-in. It is safe to run again, and a
+run after a failed reload loads the stored values. A client that is not registered is skipped. The
+registry stores a set such as `grantTypes` as a map of its members, for example
+`{"authorizationCode": true}`, and an empty set as `{}`. The rollback output shows them that way. Exit code 3 means that the server does not show a value, or that a
 `redirectUris` host or `logo` is wrong: the script reports those and does not change them.
 
 ```bash
