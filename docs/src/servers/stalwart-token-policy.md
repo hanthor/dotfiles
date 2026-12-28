@@ -151,6 +151,28 @@ Use a tailnet machine with `stalwart-cli` 2.0.2 or later. Each command asks for 
 the Bitwarden item `id.reilly.asia (Stalwart admin)`. Do not put it on the command line. No browser
 or consent page opens. If one does, `STALWART_USER` is not set: deny the page and set it.
 
+The script `home-k3s/bihar/stalwart-token-policy/apply.py` does steps 1 to 3 below and the
+`OAuthClient` corrections of the first manual step. Its values are in `policy.json` next to it.
+`--dry-run` prints them and needs no credential, CLI or network. Without it, the script prints the
+current values (keep that output for the rollback), sends only the fields that differ, reloads the
+settings after a change, and reads them again. It stops if neither `STALWART_USER` nor
+`STALWART_TOKEN` is set, so the CLI never opens a browser sign-in. It is safe to run again. A client
+that is not registered is skipped. Exit code 3 means that the server does not show a value, or that a
+`redirectUris` host or `logo` is wrong: the script reports those and does not change them.
+
+```bash
+export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
+export STALWART_USER=admin@reilly.asia
+
+home-k3s/bihar/stalwart-token-policy/apply.py --dry-run
+home-k3s/bihar/stalwart-token-policy/apply.py
+```
+
+The script does not set Frappe's *Session Expiry*, end the Frappe sessions or do the [checks](#checks).
+The status above stays "decided, not applied" until an operator has done those and written the results.
+
+**Manual fallback**, the same changes by hand:
+
 ```bash
 export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
 export STALWART_USER=admin@reilly.asia
@@ -181,7 +203,7 @@ stalwart-cli create Action/ReloadSettings
 Keep the output of step 1 until the checks are done. Then, by hand:
 
 1. In the admin UI, correct the `OAuthClient` fields of `frappe-life` and `spindle`. Check 2 lists
-   the values.
+   the values. `apply.py` already sets all of them except `redirectUris` and `logo`.
 2. In Frappe, record *Session Expiry (idle timeout)* from System Settings, then set it to `24:00`.
 3. End the Frappe sessions that are open. Each session keeps the limit it got at sign-in, so an old
    one can continue with the old limit. This signs out all Frappe users:
