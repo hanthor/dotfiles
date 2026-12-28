@@ -71,7 +71,7 @@ ccleft_install() {
   [ -x "$HOME/go/bin/ccleft" ] && return 0
   command -v go >/dev/null 2>&1 || return 0
   # No tags: pinned to a main commit, bumped by Renovate (git-refs).
-  go install github.com/tuna-os/ccleft/cmd/ccleft@1eb770ec702bb32b571b5d25f3635a74ee2dd25d
+  go install github.com/tuna-os/ccleft/cmd/ccleft@1cf8e93c02d265af96bd1e6af49fcba201430241
 }
 
 routing_merge() {
