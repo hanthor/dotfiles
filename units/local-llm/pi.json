@@ -1,0 +1,20 @@
+{
+  "providers": {
+    "karnataka": {
+      "baseUrl": "http://karnataka.manatee-basking.ts.net:8737/v1",
+      "api": "openai-completions",
+      "apiKey": "none",
+      "models": [
+        {
+          "id": "qwen",
+          "name": "Qwen4 35B-A3B (Karnataka)",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 131072,
+          "maxTokens": 32768,
+          "compat": { "supportsDeveloperRole": false }
+        }
+      ]
+    }
+  }
+}
