@@ -81,6 +81,7 @@
 - [shell_atuin (chezmoi + unit)](roles/shell_atuin.md)
 - [shell_ai (unit)](roles/shell_ai.md)
 - [omp (unit)](roles/omp.md)
+- [local-llm (unit)](roles/local-llm.md)
 - [git (chezmoi)](roles/git.md)
 - [neovim (chezmoi)](roles/neovim.md)
 
