@@ -4,21 +4,30 @@
 #
 #   ./deploy.sh <vps-tailnet-ip-or-host> [ssh-user]  full deploy (idempotent)
 #   ./deploy.sh --render-only <dir>               write the rendered configs to <dir> and stop
+#   ./deploy.sh --render-only <dir> --stalwart    the same, plus Stalwart sign-in in spindle.toml (#501)
 #
 # A full deploy needs a host whose store is already in place (data/.restored); see README.md.
 # Secrets are read from the age-encrypted cluster-state into a private temp directory, then copied
-# into /srv/spindle (0700); they are never printed or committed. No ESS chart or workload runs here.
+# into /srv/spindle (0700); they are never printed or committed. The Stalwart client secret comes
+# from Bitwarden. No ESS chart or workload runs here.
 set -euo pipefail
 
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BK="${BACKUP_DIR:-$HOME/backups/tunaos-aws-2026-10-25}"
 STATE="$BK/cluster-state.himachal.tar.gz.age"
+STALWART_ITEM="spindle-stalwart-oidc" # Bitwarden login; password = secret of the OAuth client `spindle`
 export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
 
 render_only=""
 if [ "${1:-}" = "--render-only" ]; then render_only="${2:?usage: --render-only <dir>}"; fi
+stalwart=""
+if [ -n "$render_only" ] && [ $# -eq 3 ] && [ "$3" = "--stalwart" ]; then
+  stalwart=1
+elif [[ " $* " == *" --stalwart "* ]] || { [ -n "$render_only" ] && [ $# -gt 2 ]; }; then
+  echo "usage: --render-only <dir> [--stalwart]; --stalwart cannot deploy" >&2; exit 2
+fi
 vps="${1:-}"; user="${2:-ubuntu}"
-[ -n "$render_only" ] || [ -n "$vps" ] || { sed -n '2,10p' "$0"; exit 2; }
+[ -n "$render_only" ] || [ -n "$vps" ] || { sed -n '2,12p' "$0"; exit 2; }
 
 [ -f "$STATE" ] || { echo "missing $STATE" >&2; exit 1; }
 for t in age yq jq tar; do command -v "$t" >/dev/null || { echo "need $t" >&2; exit 1; }; done
@@ -48,6 +57,14 @@ cp "$KIT/compose.yaml" "$out/"
 cp "$KIT/spindle.base.toml" "$out/spindle.toml"
 # Caddy mounts the directory caddy-etc/ at /etc/caddy (#513).
 mkdir -p "$out/caddy-etc" && cp "$KIT/Caddyfile" "$out/caddy-etc/Caddyfile"
+if [ -n "$stalwart" ]; then
+  # Spindle stays the issuer and signs users in through Stalwart; its own password login stays on.
+  BW_SESSION="$("$KIT/../../../../scripts/bw-unlock.sh")" bw get password "$STALWART_ITEM" \
+    > "$out/stalwart-client.secret" || true
+  grep -q . "$out/stalwart-client.secret" ||
+    { rm -f "$out/spindle.toml"; echo "no password in Bitwarden item $STALWART_ITEM (new item? run bw sync)" >&2; exit 1; }
+  { printf '\n'; cat "$KIT/spindle.stalwart.toml"; } >> "$out/spindle.toml"
+fi
 python3 - "$out/spindle.toml" <<'PY'
 import sys, tomllib
 tomllib.load(open(sys.argv[1], "rb"))
