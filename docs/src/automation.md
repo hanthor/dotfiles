@@ -10,6 +10,7 @@ those machines unattended. Executable fleet changes require owner review.
 |---|---|---|
 | **Renovate** | minor/patch/digest bumps (pi npm deps, Go, GitHub Actions), weekly lockfile maintenance | yes, once CI is green |
 | **Renovate** (cluster) | image/chart bumps in `talos-k8s/`, grouped weekly, label `deploy-needed` | **no** — manifests are applied by hand, so a merge would only make git lie about the cluster |
+| **Renovate** (units) | the pinned `ccleft` commit in `units/omp.sh` and the font releases in `units/fonts.sh` and `units/bluefin.sh`, weekly | **no**, `units/` needs the owner's review |
 | **Hive** | **Off since December 2026**, see [Hives hosting](servers/hives.md). Its workflow and labels below still exist but no Hive opens PRs here | n/a |
 | **You** | review onboarding and other owned changes | admin bypass is available, but onboarding uses a PR |
 

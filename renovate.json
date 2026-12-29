@@ -114,7 +114,7 @@
     {
       "customType": "regex",
       "description": "ccleft has no tags: go install is pinned to a commit on main",
-      "managerFilePatterns": ["/^roles/omp/tasks/main\\.yml$/"],
+      "managerFilePatterns": ["/^units/omp\\.sh$/"],
       "matchStrings": ["go install github\\.com/tuna-os/ccleft/cmd/ccleft@(?<currentDigest>[a-f0-9]{40})"],
       "depNameTemplate": "tuna-os/ccleft",
       "packageNameTemplate": "https://github.com/tuna-os/ccleft",
@@ -124,7 +124,7 @@
     {
       "customType": "regex",
       "description": "JetBrains Mono Nerd Font release",
-      "managerFilePatterns": ["/^roles/shell_fonts/tasks/main\\.yml$/"],
+      "managerFilePatterns": ["/^units/fonts\\.sh$/"],
       "matchStrings": ["github\\.com/ryanoasis/nerd-fonts/releases/download/(?<currentValue>v[0-9.]+)/"],
       "depNameTemplate": "ryanoasis/nerd-fonts",
       "datasourceTemplate": "github-releases"
@@ -132,7 +132,7 @@
     {
       "customType": "regex",
       "description": "Inter font release (version is in the tag and the asset name)",
-      "managerFilePatterns": ["/^roles/bluefin_common/tasks/main\\.yml$/"],
+      "managerFilePatterns": ["/^units/bluefin\\.sh$/"],
       "matchStrings": ["github\\.com/rsms/inter/releases/download/v(?<currentValue>[0-9.]+)/Inter-[0-9.]+\\.zip"],
       "depNameTemplate": "rsms/inter",
       "datasourceTemplate": "github-releases",
@@ -142,7 +142,7 @@
     {
       "customType": "regex",
       "description": "JetBrains Mono font release (version is in the tag and the asset name)",
-      "managerFilePatterns": ["/^roles/bluefin_common/tasks/main\\.yml$/"],
+      "managerFilePatterns": ["/^units/bluefin\\.sh$/"],
       "matchStrings": [
         "github\\.com/JetBrains/JetBrainsMono/releases/download/v(?<currentValue>[0-9.]+)/JetBrainsMono-[0-9.]+\\.zip"
       ],

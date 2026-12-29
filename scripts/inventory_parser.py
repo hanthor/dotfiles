@@ -159,6 +159,7 @@ def register_host(name: str, mtype: str = "desktop", inv_path: str = "inventory.
     if len(host_sections) != 1:
         raise ValueError("inventory has no unambiguous supported all.hosts section")
 
+    # Historical key names, kept on purpose: see docs/src/ansible-migration.md.
     host_entry = f"    {name}:\n      ansible_host: localhost\n      ansible_connection: local\n"
     offset = host_sections[0].end()
     content = content[:offset] + host_entry + content[offset:]

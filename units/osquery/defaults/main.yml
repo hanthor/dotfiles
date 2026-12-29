@@ -1,6 +1,7 @@
 ---
 osquery_supported: true
 osquery_poller_enabled: false
+# Literal placeholder text from the template, not Ansible: see docs/src/ansible-migration.md.
 osquery_poller_state_dir: "{{ ansible_facts['env']['HOME'] }}/.local/state/fleet-osquery"
 osquery_poller_path: "{{ ansible_facts['env']['HOME'] }}/.local/bin:{{ ansible_env_path }}"
 osquery_version: "5.23.1"

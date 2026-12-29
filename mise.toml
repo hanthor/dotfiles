@@ -6,6 +6,10 @@ run = "scripts/run-units.sh"
 description = "omp: skills, Kiro plugin, routing, and the auth-broker client"
 file = "units/omp.sh"
 
+[tasks."unit:local-llm"]
+description = "local-llm: the karnataka Qwen provider for omp, pi and opencode"
+file = "units/local-llm.sh"
+
 [tasks."unit:chezmoi"]
 description = "chezmoi: shell, git, neovim and atuin config files from home/"
 file = "units/chezmoi.sh"

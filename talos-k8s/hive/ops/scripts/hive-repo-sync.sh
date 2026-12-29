@@ -179,7 +179,7 @@ Answer with ONLY the fleet name, lowercase, nothing else."
 }
 
 # ── Gather what every hive already manages ─────────────────────────────
-declare -A HPOD HSID HREPOS
+declare -A HPOD=() HSID=() HREPOS=()
 ALL_MANAGED=""
 for h in $(hive_names); do
   ns=$(hive_ns "$h")
@@ -242,7 +242,7 @@ fi
 
 echo
 echo "new repo(s):"
-declare -A ADD
+declare -A ADD=()
 while IFS= read -r r; do
   [ -z "$r" ] && continue
   target=$(classify_repo "$r") || target=""

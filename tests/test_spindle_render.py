@@ -18,7 +18,6 @@ KIT = "docs/src/servers/spindle-vps"
 BREW = 'export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"\n'
 ITEM = "spindle-stalwart-oidc"
 CLIENT_SECRET = 'stalwart-"client"-secret'
-MAS_SECRET = "mas-shared-secret"
 
 # The few yq calls deploy.sh makes: YAML to JSON, a two-file merge, and a parse check.
 YQ = f"""exec {sys.executable} - "$@" <<'PY'
@@ -63,28 +62,12 @@ printf '%s\\n' "$TEST_CLIENT_SECRET"
 ''')
 
     backup = tmp_path / "backup"
-    resources = {
-        "secrets": [
-            secret("ess-generated", MAS_SYNAPSE_SHARED_SECRET=MAS_SECRET, MAS_ENCRYPTION_SECRET="e",
-                   MAS_RSA_PRIVATE_KEY="r", MAS_ECDSA_PRIME256V1_PRIVATE_KEY="p",
-                   ELEMENT_CALL_LIVEKIT_SECRET="l"),
-            secret("ess-matrix-authentication-service", POSTGRES_PASSWORD="pg"),
-        ],
-        "configmaps": [{
-            "metadata": {"namespace": "ess", "name": "ess-matrix-authentication-service"},
-            "data": {"mas-config-underrides.yaml": "a: 1\n", "mas-config-overrides.yaml": "b: 2\n"},
-        }],
-    }
-    for name in ("s3/postgres/shutdown-export-2026-10-25/ess_ess-spindle-data.tar.gz",
-                 "s3/postgres/2026-10-25/mas.dump"):
-        (backup / name).parent.mkdir(parents=True)
-        (backup / name).touch()
+    backup.mkdir()
     with tarfile.open(backup / "cluster-state.himachal.tar.gz.age", "w:gz") as tar:
-        for name, items in resources.items():
-            body = json.dumps({"items": items}).encode()
-            info = tarfile.TarInfo(f"./resources/{name}.yaml")
-            info.size = len(body)
-            tar.addfile(info, io.BytesIO(body))
+        body = json.dumps({"items": [secret("ess-generated", ELEMENT_CALL_LIVEKIT_SECRET="l")]}).encode()
+        info = tarfile.TarInfo("./resources/secrets.yaml")
+        info.size = len(body)
+        tar.addfile(info, io.BytesIO(body))
 
     env.update(BACKUP_DIR=str(backup), BW_SESSION="test-session", TEST_CLIENT_SECRET=CLIENT_SECRET)
 
@@ -96,21 +79,13 @@ printf '%s\\n' "$TEST_CLIENT_SECRET"
     return run
 
 
-def test_default_render_keeps_delegated_auth_and_needs_no_bitwarden(deploy, tmp_path):
+def test_default_render_is_the_base_config_and_needs_no_bitwarden(deploy, tmp_path):
     out = tmp_path / "out"
     result = deploy("--render-only", out)
     assert result.returncode == 0, result.stderr
-    assert (out / "spindle.toml").read_text() == (REPO / KIT / "spindle.base.toml").read_text() + (
-        "\n[auth.delegated]\n"
-        'issuer = "https://auth.reilly.asia/"\n'
-        'introspection_endpoint = "http://mas:8080/oauth2/introspect"\n'
-        f'homeserver_secret = "{MAS_SECRET}"\n'
-    )
+    assert (out / "spindle.toml").read_text() == (REPO / KIT / "spindle.base.toml").read_text()
     assert {str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()} == {
-        "Caddyfile", "compose.yaml", "livekit.secret", "livekit.yaml", "spindle.toml", "mas/config.yaml",
-        "mas/secrets/MAS_ECDSA_PRIME256V1_PRIVATE_KEY", "mas/secrets/MAS_ENCRYPTION_SECRET",
-        "mas/secrets/MAS_RSA_PRIVATE_KEY", "mas/secrets/MAS_SYNAPSE_SHARED_SECRET",
-        "mas/secrets/POSTGRES_PASSWORD",
+        "Caddyfile", "compose.yaml", "livekit.secret", "livekit.yaml", "spindle.toml",
     }
     assert not deploy.bw_log.exists()
 
@@ -145,8 +120,7 @@ def test_stalwart_render_signs_in_through_stalwart(deploy, tmp_path):
     secret_file = out / "stalwart-client.secret"
     assert secret_file.read_text().rstrip("\n") == CLIENT_SECRET
     assert secret_file.stat().st_mode & 0o777 == 0o600
-    for leak in (CLIENT_SECRET, MAS_SECRET):
-        assert leak not in text + result.stdout + result.stderr
+    assert CLIENT_SECRET not in text + result.stdout + result.stderr
 
 
 @pytest.mark.parametrize("extra", [{"BW_SESSION": "wrong"}, {"TEST_CLIENT_SECRET": ""}])

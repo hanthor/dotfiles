@@ -49,7 +49,7 @@ if [ ! -f "$font" ]; then
     tmp="$(mktemp -d)" || return 1
     # Extract before touching the destination: a failed unzip must not leave the
     # Regular font behind as a false success marker on the next apply.
-    curl -fsSL https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip -o "$tmp/font.zip" \
+    curl -fsSL https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/JetBrainsMono.zip -o "$tmp/font.zip" \
       && mkdir "$tmp/extracted" \
       && unzip -oq "$tmp/font.zip" -d "$tmp/extracted" \
       && [ -f "$tmp/extracted/JetBrainsMonoNerdFont-Regular.ttf" ] \

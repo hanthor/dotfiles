@@ -81,7 +81,7 @@ person changes it by hand. Nothing checks health or fails over.
 - **spindle down:** there is no second public entrance to point to. Use the logins above.
   If spindle is rebuilt with a new address, change the record by hand.
 
-Keep the name `id.reilly.asia`. Passkeys and the OIDC issuer are bound to it.
+Keep the name `id.reilly.asia`. [Passkeys](stalwart-passkeys.md) and the OIDC issuer are bound to it.
 
 ## Decision: no cold standby on karnataka
 

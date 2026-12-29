@@ -15,13 +15,14 @@ Each step is independent: a failure prints `FAIL  <step>`, fails the unit, and t
 2. `skills synced`: copy `roles/pi/files/skills/` to `~/.omp/agent/skills/james/`; make `*.sh`/`*.mjs` executable. (`roles/pi` is skill source data, not an Ansible role.)
 3. `claude skill links`: symlink each skill directory into `~/.claude/skills/`.
 4. `kiro plugin`: `omp plugin install github:elkibalion/omp-kiro-provider` unless installed.
-5. `ccleft` (soft): `go install` the quota probe.
+5. `ccleft` (soft): `go install` the quota probe if it is missing, at a commit that Renovate bumps (it has no tags).
 6. `kiro.json`: `~/.config/omp/kiro.json` (kiro-cli ACP fallback on 401/403), creating `~/.config/omp`.
 7. `omp-route`: the quota-aware launcher at `~/.local/bin/omp-route`.
 8. `routing merged`: deep-merge `units/omp/routing.yml` into `~/.omp/agent/config.yml` with `yq` (lists replace).
-9. `broker url`: set `auth.broker.url`; config mode `0600`.
-10. `broker token`: set `auth.broker.token` from Bitwarden when the vault is unlocked. If no token ends up in the config the unit prints `PARTIAL: broker token not written ...`.
-11. `broker status` (soft): print `omp auth-broker status`.
+9. `workers-ai provider`: only when `CLOUDFLARE_ACCOUNT_ID` is set; see [Free waterfall](#free-waterfall).
+10. `broker url`: set `auth.broker.url`; config mode `0600`.
+11. `broker token`: set `auth.broker.token` from Bitwarden when the vault is unlocked. If no token ends up in the config the unit prints `PARTIAL: broker token not written ...`.
+12. `broker status` (soft): print `omp auth-broker status`.
 
 ## Auth broker
 
@@ -37,6 +38,18 @@ The token is written only when Bitwarden is unlocked; a locked vault or `--no-se
 To seed the token, run `just seed-omp-broker` on a client with the vault unlocked and SSH access to `ubuntu@100.113.75.88`. It reads the live token over SSH without rotating it and creates or updates the Bitwarden item. `OMP_AUTH_BROKER_SSH` overrides the SSH destination. Then run `just apply-tags omp` on each client and verify with `omp auth-broker status`. If the token is rotated on spindle, seed again and re-apply on the clients.
 
 `DEEPSEEK_API_KEY` and the other provider keys are exposed to the shell by the [`shell-ai` unit](shell_ai.md)'s secret files, not by this unit.
+
+## Free waterfall
+
+`units/omp/workers-ai.yml` defines a `workers-ai` provider (Cloudflare Workers AI) and a `free` role that starts on `glm-4.7-flash` and falls back to `gpt-oss-120b`. It is opt-in per host:
+
+```bash
+CLOUDFLARE_ACCOUNT_ID=<account id> just apply-tags omp   # once per host
+export CLOUDFLARE_API_TOKEN=<token>                      # in the shell omp runs from
+omp --model pi/free
+```
+
+The unit writes the account ID into the provider's `baseUrl` in `~/.omp/agent/models.yml` (mode `0600`, other providers kept). It never writes the token: the file holds only the name `CLOUDFLARE_API_TOKEN`. Later applies without `CLOUDFLARE_ACCOUNT_ID` leave the provider and chain as they are.
 
 ## Kiro authentication
 

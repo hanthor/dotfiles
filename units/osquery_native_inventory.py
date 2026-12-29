@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 
+# Historical inventory key names, kept on purpose: see docs/src/ansible-migration.md.
 FIELDS = ("ansible_host", "ansible_user", "ansible_ssh_user", "ansible_port",
           "ansible_ssh_port", "ansible_connection", "tailnet_name", "osquery_supported")
 NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")

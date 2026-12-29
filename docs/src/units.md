@@ -1,6 +1,6 @@
 # Units
 
-A unit is a Bash entrypoint in `units/` configuring one concern. Shared helpers in `units/lib.sh` let a unit record failed steps while continuing independent work. Native units replace the fleet playbook; their supporting scripts, templates and files are under `units/`, with chezmoi-managed files under `home/`.
+A unit is a Bash entrypoint in `units/` configuring one concern. Shared helpers in `units/lib.sh` let a unit record failed steps while continuing independent work. Native units replace the fleet playbook ([what replaced what](ansible-migration.md)); their supporting scripts, templates and files are under `units/`, with chezmoi-managed files under `home/`.
 
 ## Running units
 

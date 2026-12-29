@@ -68,7 +68,7 @@ return {
       ensure_installed = {
         "lua_ls", "pyright", "ruff", "gopls", "rust_analyzer",
         "ts_ls", "bashls", "yamlls", "jsonls", "taplo",
-        "dockerls", "ansiblels",
+        "dockerls",
       },
       automatic_enable = true,
     },
@@ -117,14 +117,12 @@ return {
         ts_ls = {},
         bashls = {},
         dockerls = {},
-        ansiblels = {},
         taplo = {},
         yamlls = {
           settings = {
             yaml = {
               schemas = {
                 ["https://json.schemastore.org/github-workflow.json"] = "/.github/workflows/*",
-                ["https://json.schemastore.org/ansible-playbook.json"] = "**/playbook*.yml",
               },
             },
           },

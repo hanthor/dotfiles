@@ -1,5 +1,7 @@
 import subprocess
 
+import pytest
+import yaml
 from conftest import REPO, write_stub
 
 
@@ -59,3 +61,7 @@ def test_different_binary_is_not_replaced_while_running(tmp_path, stub_env):
     assert calls == ["systemctl is-active --quiet k3s.service"]
 
 
+@pytest.mark.parametrize("kit", ["home-k3s", "home-k3s/karnataka"])
+def test_karnataka_server_encrypts_secrets_at_rest(kit):
+    config = yaml.safe_load((REPO / kit / "config.yaml").read_text())
+    assert config["secrets-encryption"] is True

@@ -26,6 +26,9 @@ disable:
   - traefik
   - servicelb
 write-kubeconfig-mode: "0600"
+# Encrypt Secrets in the datastore. On the existing cluster, run `k3s secrets-encrypt enable` BEFORE the
+# restart that picks this up, then rotate-keys: docs/src/servers/home-k3s.md, "Secrets encryption at rest".
+secrets-encryption: true
 # New local-path volumes (corral VM disks) on the second NVMe (vg1/tuna_ci_scratch), not the root disk.
 default-local-storage-path: /var/lib/tuna-ci-scratch/local-path
 

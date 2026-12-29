@@ -133,7 +133,6 @@ desktop_brews:
   - act
   - actionlint
   - aichat
-  - ansible
   - block-goose-cli
   - charmbracelet/tap/crush
   - cmake

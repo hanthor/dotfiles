@@ -64,6 +64,7 @@ if [ "${UNITS_CHECK:-0}" = 1 ] && [ ! -r "$profiles" ]; then
   note "FAIL  inspect Firefox Accounts profiles.ini"; exit 1
 fi
 venv="$(setting fxa_venv_path)" || { note "FAIL  Firefox Accounts venv setting"; exit 1; }
+# Literal placeholder text from the template, not Ansible: see docs/src/ansible-migration.md.
 venv="${venv//"{{ ansible_facts['env']['HOME'] }}"/$HOME}"
 case "$venv" in '~/'*) venv="$HOME/${venv#\~/}" ;; esac
 case "$venv" in *'{{'*|*'}}'*) note "FAIL  unsupported Firefox Accounts venv template"; exit 1 ;; esac

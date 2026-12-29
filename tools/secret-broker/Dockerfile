@@ -1,4 +1,4 @@
-# Multi-stage build for the secret-broker (in-cluster / Talos option, #49).
+# Multi-stage build for the secret-broker (in-cluster option, #49).
 # Produces a small static image. NOTE: for -source=bw the image must ALSO carry
 # the `bw` CLI (npm i -g @bitwarden/cli) — so a distroless-static base won't work
 # for the bw path; use a node-based runtime, or a k8s-secret source. With

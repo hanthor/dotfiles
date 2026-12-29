@@ -16,5 +16,5 @@ Git configuration with SSH commit signing, as chezmoi-managed files under `home/
 ## Key Settings
 
 - **Signing:** SSH (`ssh-ed25519` key) for all commits
-- **Allowed signers:** `~/.ssh/allowed_signers` is written by the `ssh_keys` role from the fleet machine keys in Bitwarden
+- **Allowed signers:** `~/.ssh/allowed_signers` is written by `units/ssh-keys.sh` from the fleet machine keys in Bitwarden
 - **Delta:** Git diff viewer (`git-delta`) for side-by-side diffs

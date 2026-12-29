@@ -11,7 +11,7 @@ CI, Konflux, Corral and hive-lite. Since late 2026-10 it runs Bluefin, not Talos
 | OS | Bluefin `ghcr.io/projectbluefin/utah:testing` |
 | Tailnet | `karnataka` / `100.66.158.127` |
 | Access | `ssh james@karnataka` (passwordless sudo). |
-| Ansible | Yes: [`host_vars/karnataka.yml`](https://github.com/hanthor/dotfiles/blob/master/host_vars/karnataka.yml) |
+| Dotfiles units | Yes: [`host_vars/karnataka.yml`](https://github.com/hanthor/dotfiles/blob/master/host_vars/karnataka.yml) |
 
 ## k3s
 
