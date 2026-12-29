@@ -1,4 +1,4 @@
-# Standalone Spindle + MAS + Postgres + LiveKit + lk-jwt-service + Caddy; no ESS chart/runtime.
+# Standalone Spindle (built-in OIDC) + LiveKit + lk-jwt-service + Caddy; no ESS chart/runtime.
 # Secrets are rendered by deploy.sh from the encrypted cluster-state; none are committed.
 name: spindle
 services:
@@ -9,7 +9,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy:/data
-    depends_on: [spindle, mas, matrixrtc-auth, livekit]
+    depends_on: [spindle, matrixrtc-auth, livekit]
 
   spindle:
     # Release image (amd64+arm64); see README and upgrade-to-main.md.
@@ -56,34 +56,6 @@ services:
     cpus: 0.25
     mem_limit: 256m
 
-  postgres:
-    image: docker.io/library/postgres:16
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD_FILE: /run/secrets/pg_superuser
-    secrets: [pg_superuser]
-    volumes:
-      - ./pg:/var/lib/postgresql/data
-      - ./import:/import:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      retries: 20
-    mem_limit: 2g
-
-  mas:
-    image: ghcr.io/element-hq/matrix-authentication-service:1.29.0
-    restart: unless-stopped
-    command: ["server", "--no-migrate", "--config", "/config/config.yaml"]
-    volumes:
-      - ./mas:/config:ro
-    depends_on:
-      postgres: {condition: service_healthy}
-    mem_limit: 512m
-
 secrets:
-  pg_superuser:
-    file: ./pg_superuser.secret
   livekit_secret:
     file: ./livekit.secret

@@ -37,7 +37,7 @@ sequenceDiagram
     participant P as Your phone
     participant TS as Tailscale admin
     participant B as secret-broker (tailnet)
-    participant BW as Bitwarden Secrets Manager
+    participant BW as Bitwarden vault (bw CLI)
 
     Note over N,TS: Phase 0 — join the tailnet
     N->>N: just tailscale-qr (renders login QR)
@@ -50,7 +50,7 @@ sequenceDiagram
     P->>B: just broker-pending (see stableID + fingerprint)
     P->>B: just broker-approve <stableID> (match fingerprint)
     N->>B: GET /v1/secrets (retry)
-    B->>BW: bws get (only this node's policy refs)
+    B->>BW: bw sync, then bw get (only this node's policy refs)
     BW-->>B: secret values
     B-->>N: 200 + least-privilege secrets
 ```
@@ -68,7 +68,7 @@ couldn't SSH anywhere" incident — there'd be no `authorized_keys` to fall out 
 | Phase | What | Status |
 |-------|------|--------|
 | **0** | QR tailnet join — `just tailscale-qr` renders the `tailscale up` login URL as a console QR; scan + approve on phone. | **Done** |
-| **1** | Identity broker — a tailnet-only service ([`tools/secret-broker`](https://github.com/hanthor/dotfiles/tree/master/tools/secret-broker)) that issues per-node least-privilege secrets from Bitwarden Secrets Manager, gated on unforgeable StableNodeID + operator approval (mirrors Tailscale device approve). | **Code-complete** — deny-path unit-tested; live run pending (needs TS authkey + BWS token per the runbook) |
+| **1** | Identity broker — a tailnet-only service ([`tools/secret-broker`](https://github.com/hanthor/dotfiles/tree/master/tools/secret-broker)) that issues per-node least-privilege secrets from the regular Bitwarden vault (`bw` CLI, `-source=bw`), gated on unforgeable StableNodeID + operator approval (mirrors Tailscale device approve). | **Code-complete** — deny-path unit-tested; live run with real secrets pending the owner steps below |
 | **2** | Hardening — ACL restricting `tag:fleet`→broker port, wiring the client into onboarding once run live, richer per-node policy config. | Planned |
 
 ### Phase 0 (implemented)
@@ -97,11 +97,22 @@ just broker-request              # on the NEW node — now returns its secrets
 
 Authorization is scoped to the **StableNodeID** (unforgeable), never hostname;
 approval is per-node (no time-window race); secrets come per-node least-privilege
-from **Bitwarden Secrets Manager** (read-scoped machine-account token, no vault
-master password). Full design, security model, blast-radius note, and the
-**operator runbook** for the live setup (mint TS authkey, provision the BWS
-project/token, systemd unit, ACL) live in
+from the regular **Bitwarden vault**: the broker runs with `-source=bw` and reads
+through the `bw` CLI, logged in as a separate account that can see only one
+collection. That account's master password lives on the broker host. Full design,
+security model, blast-radius note, and the **operator runbook** are in
 [`tools/secret-broker/README.md`](https://github.com/hanthor/dotfiles/tree/master/tools/secret-broker).
+The broker's target host is **karnataka** (a systemd unit on the host, outside
+k3s), with spindle as the fallback.
+
+**The live run is pending these owner steps:**
+
+1. In the Bitwarden web vault, create a free organization with a
+   `fleet-onboarding` collection and move the onboarding items into it.
+2. Create a second account that is a member of only that collection, and store its
+   email and master password in your vault as `secret-broker-bw`.
+3. Approve the broker's tailnet login from your phone when it first starts.
+
 The client recipes are **manual/opt-in** — deliberately not wired into
 `just apply`/onboarding until the flow has been run live once.
 

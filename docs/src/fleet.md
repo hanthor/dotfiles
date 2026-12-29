@@ -27,7 +27,7 @@ Internet ─▶ Cloudflare ─▶ spindle (Oracle, Frankfurt): Caddy, Matrix, Li
 | **bihar** | Home server (Intel, 62 GB) | Bluefin utah:testing | k3s agent: Life Hub, caches, builds | [Bihar](servers/bihar.md) |
 | **spindle** | Oracle A1 VM, eu-frankfurt-1 (2 ARM cores, 12 GB) | Ubuntu 24.04 | Public front door (Caddy, `92.5.82.232`), Matrix (`reilly.asia`), LiveKit, OMP auth broker | [Spindle VPS](servers/spindle-vps/README.md) |
 | **corral**, **home-proxy**, **life-mcp** | Tailnet nodes of cluster services | n/a | `corral-web`, the home proxy, the Life Hub MCP server | [Home k3s cluster](servers/home-k3s.md) |
-| **pixel-9a** (`termux`) | Phone | Android + Termux | Ansible `termux` host. Not checked on 2026-12-22 | [Inventory](inventory.md) |
+| **pixel-9a** (`termux`) | Phone | Android + Termux | Inventory host `termux`. Not checked on 2026-12-22 | [Inventory](inventory.md) |
 
 The AI maintainer for the `tuna-os` repositories is
 [hive-lite](https://github.com/tuna-os/hive-lite), on karnataka. The

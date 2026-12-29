@@ -25,7 +25,7 @@
 //
 // Verification status: builds + vets; the pure gating logic is unit-tested
 // (broker_test.go). Not run end-to-end — a live run needs a TS_AUTHKEY and a
-// real BWS token, provisioned per the README runbook.
+// logged-in `bw` account, provisioned per the README runbook.
 package main
 
 import (

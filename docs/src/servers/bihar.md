@@ -12,17 +12,19 @@ is archived.
 | Network | **WiFi** (`wlp3s0`). Not on the same LAN as karnataka. |
 | Tailnet | `bihar` / `100.103.44.48` (`bihar.manatee-basking.ts.net`) |
 | Access | `ssh james@bihar` (passwordless sudo through `/etc/sudoers.d/zz-james`) |
-| Ansible | Yes: [`host_vars/bihar.yml`](https://github.com/hanthor/dotfiles/blob/master/host_vars/bihar.yml), `skip_pipewire_audio: true` |
+| Dotfiles units | Yes: [`host_vars/bihar.yml`](https://github.com/hanthor/dotfiles/blob/master/host_vars/bihar.yml), `skip_pipewire_audio: true` |
 
 ## Roles
 
 1. **k3s agent.** Since 2026-12-19 this host runs `k3s-agent.service`, not its own
    k3s server. It has the taint `tuna-os/slow-link=true:NoSchedule`: a pod runs here
    only if it tolerates it. See [Home k3s cluster](home-k3s.md).
-2. **Services** (2026-12-22): the Life Hub (`life`), `identity`, `home-proxy`, the
+2. **Services** (2026-12-22): the Life Hub (`life`), `identity` (Stalwart, see
+   [Upgrade Stalwart](stalwart-upgrade.md)), `home-proxy`, the
    image cache (`registry-cache`) and the build cache (`build-cache`). `identity` is
    Stalwart; the runbook to lock down its administrator, not applied yet, is
    [Stalwart administrator hardening](stalwart-admin-hardening.md).
+   Which service signs in how: [Single sign-on](bihar-sso.md).
 3. **Builds:** most Konflux builds for utah-packages, and pull-request checks.
 4. **ERPNext** under rootful podman compose (`erpnext-*`), and `systemd-caddy`.
 
@@ -46,8 +48,22 @@ in `/var/srv/hives`. See [Hives hosting](hives.md).
   This setting is necessary because cluster services depend on this host.
 - Dotfiles bootstrap fixes for a new bootc host are in
   [hanthor/dotfiles#385](https://github.com/hanthor/dotfiles/pull/385).
-- Bitwarden phase 2 is not done yet. Run `just apply -e skip_pipewire_audio=true` from an
-  interactive terminal.
+- Bitwarden phase 2 is not done yet. Run `just apply` from an
+  interactive terminal (`skip_pipewire_audio` is already set in `host_vars`).
+
+## Disk encryption
+
+Not recorded yet whether `/var` is encrypted. Check on the host: a `crypt` device above the
+`/var` file system means LUKS.
+
+```bash
+lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINTS
+```
+
+It matters here because `/var` holds the Stalwart and Life Hub volumes and copies of
+karnataka's etcd snapshots, and [Secrets encryption](home-k3s.md#secrets-encryption-at-rest)
+does not protect them if the disk is stolen. If `/var` is not encrypted, add LUKS at the next
+reinstall, with TPM2 unlock: this host must start again after a power cut with nobody there.
 
 ## Timers
 

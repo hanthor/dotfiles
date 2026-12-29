@@ -54,6 +54,8 @@ def test_secrets_round_trip_and_modes(env):
     assert "set -gx FORGEJO_TOKEN 'forge123'" in fish.read_text()
     assert "2706eda5-e8ad-43df-9838-b4e00167e95d" in fish.read_text()
     assert NASTY not in r.stdout + r.stderr
+    for path in (sh, fish):
+        assert path.read_text().startswith("# Managed by dotfiles (units/shell-ai.sh) — DO NOT EDIT\n")
 
 
 def test_missing_item_still_writes_the_others(env):

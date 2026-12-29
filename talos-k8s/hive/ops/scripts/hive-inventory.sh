@@ -181,7 +181,8 @@ else
   NOTES="$NOTES openai:unreadable"
 fi
 
-rows=$(grep -c . "$TMP" 2>/dev/null || echo 0)
+# grep -c prints 0 and exits 1 on no match: a "|| echo 0" would yield "0\n0".
+rows=$(grep -c . "$TMP" 2>/dev/null); rows=${rows:-0}
 # An empty collection is NEVER published over a good cache. A consumer that
 # gates rung emission on this file would refuse every model and strand the
 # whole fleet — the failure mode has to be "keep yesterday's inventory", not

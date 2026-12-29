@@ -1,0 +1,36 @@
+{
+  "media_name": "HOME_K8S_LIVE",
+  "size": "32G",
+  "shared_store": {
+    "format": "ext4",
+    "compression": "release"
+  },
+  "kargs": [
+    "enforcing=0",
+    "console=tty0",
+    "console=ttyS0,115200n8"
+  ],
+  "bootable_environments": [
+    {
+      "id": "starter",
+      "image": "localhost/home-k8s-starter:testing",
+      "title": "Install starter (no Kubernetes role)",
+      "live_customize": ["starter/customize-live.sh"],
+      "modes": ["live"]
+    },
+    {
+      "id": "bihar",
+      "image": "localhost/home-k8s-bihar:testing",
+      "title": "Install bihar (K3s server)",
+      "live_customize": ["bihar/customize-live.sh"],
+      "modes": ["live"]
+    },
+    {
+      "id": "karnataka",
+      "image": "localhost/home-k8s-karnataka:testing",
+      "title": "Install karnataka (K3s agent)",
+      "live_customize": ["karnataka/customize-live.sh"],
+      "modes": ["live"]
+    }
+  ]
+}

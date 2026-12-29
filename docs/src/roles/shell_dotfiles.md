@@ -31,7 +31,7 @@ Put it under `home/` using chezmoi names: `dot_` for a leading dot, `.tmpl` suff
 
 | Alias | Expands to |
 |-------|-----------|
-| `dots` | `cd ~/.local/share/dotfiles && just apply-nosecrets` (git pull + `--skip-tags secrets`) |
+| `dots` | `cd ~/.local/share/dotfiles && just apply-nosecrets` (git pull + `scripts/run-units.sh --no-secrets`) |
 | `dots-apply` | `cd ~/.local/share/dotfiles && git pull --ff-only && just apply` (full, with BW unlock) |
 | `dots-edit` | open the repo in `$EDITOR` |
 

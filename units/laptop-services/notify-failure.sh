@@ -3,7 +3,7 @@
 #
 # Run by notify-failure@.service, which units reach through
 # OnFailure=notify-failure@%n.service. NTFY_TOPIC / NTFY_SERVER come from
-# ~/.config/notify-failure.env (written by the systemd role from the
+# ~/.config/notify-failure.env (written by units/resilience.sh from the
 # Bitwarden item `ntfy-topic`). With no topic it only logs, and it always
 # exits 0: a broken notifier must never become a second failed unit.
 #

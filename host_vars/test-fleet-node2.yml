@@ -5,5 +5,5 @@
 is_desktop: false
 is_laptop: false
 machine_profile: vm-test
-# machine_profile: vm-test skips all desktop + service roles.
+# machine_profile: vm-test skips all desktop + service units.
 user_login: james

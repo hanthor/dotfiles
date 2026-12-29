@@ -1,4 +1,7 @@
 ---
+# The `ansible_*` connection keys are only names now: nothing here runs Ansible.
+# scripts/tailnet.py, scripts/osquery-fleet.py and units/ssh-fleet.py read them.
+# See docs/src/ansible-migration.md.
 all:
   hosts:
     # `tailnet_name`: the host's MagicDNS name when it isn't the inventory
@@ -20,7 +23,7 @@ all:
       ansible_connection: ssh
     # Raw Termux/Android layer on the phone (tailnet node name "pixel-9a").
     # Android/bionic libc — no root, no systemd, no Homebrew. Package
-    # management goes through the termux_packages role, gated on this group.
+    # management goes through units/termux-packages.sh, gated on this group.
     termux:
       ansible_host: 100.115.116.35
       ansible_port: 8022

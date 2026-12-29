@@ -1,0 +1,16 @@
+{
+  "providers": {
+    "karnataka": {
+      "name": "Karnataka",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://karnataka.manatee-basking.ts.net:8737/v1", "apiKey": "none" },
+      "models": {
+        "qwen": {
+          "name": "Qwen4 35B-A3B",
+          "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 131072, "output": 32768 }
+        }
+      }
+    }
+  }
+}

@@ -362,8 +362,8 @@ jobs:
           }
           (release / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
           for path in release.iterdir():
-              if path.stat().st_size >= 2 * 1024**3:
-                  raise SystemExit(f"::error::Release asset exceeds GitHub's per-asset size limit: {path.name}")
+              if path.stat().st_size >= 8 * 1024**3:
+                  raise SystemExit(f"::error::Release file exceeds the 8 GiB media limit: {path.name}")
           PY
           (cd "$release" && sha256sum -- * > SHA256SUMS)
 
@@ -410,6 +410,11 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: source
+          persist-credentials: false
+
       - name: Download only accepted release artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -527,6 +532,12 @@ jobs:
           done
           # Exclude the previous checksum file from its own replacement.
           sha256sum -- *.iso *.oci.tar *.json *.txt > SHA256SUMS
+
+      - name: Split media above the release asset limit
+        run: |
+          df -h .
+          python3 ../source/server-images/split-release.py .
+          df -h .
 
       - name: Create the immutable public prerelease
         run: |

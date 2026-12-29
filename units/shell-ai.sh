@@ -54,7 +54,7 @@ if [ -z "$deepseek$forgejo$tavily$meta$kiro" ]; then
 fi
 
 secrets_sh() {
-  echo '# Managed by dotfiles playbook — DO NOT EDIT'
+  echo '# Managed by dotfiles (units/shell-ai.sh) — DO NOT EDIT'
   echo 'export OMP_KIRO_CONFIG="$HOME/.config/omp/kiro.json"'
   [ -z "$deepseek" ] || printf 'export DEEPSEEK_API_KEY=%s\n' "$(shq "$deepseek")"
   [ -z "$forgejo" ] || printf 'export FORGEJO_TOKEN=%s\n' "$(shq "$forgejo")"
@@ -64,7 +64,7 @@ secrets_sh() {
 }
 
 secrets_fish() {
-  echo '# Managed by dotfiles playbook — DO NOT EDIT'
+  echo '# Managed by dotfiles (units/shell-ai.sh) — DO NOT EDIT'
   [ -z "$deepseek" ] || printf 'set -gx DEEPSEEK_API_KEY %s\n' "$(fishq "$deepseek")"
   [ -z "$forgejo" ] || printf 'set -gx FORGEJO_TOKEN %s\n' "$(fishq "$forgejo")"
   [ -z "$tavily" ] || printf 'set -gx TAVILY_API_KEY %s\n' "$(fishq "$tavily")"

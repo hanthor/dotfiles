@@ -161,7 +161,7 @@ func (r *registry) listPending(caller identity) ([]pendingReq, error) {
 
 // ── SecretSource ──────────────────────────────────────────────────────────
 // Returns the least-privilege secret set for an authorized node. Implementations
-// live in sources.go (stub for the spike; bws-backed for production).
+// live in sources.go (stub for the spike; bw-backed for production).
 
 type SecretSource interface {
 	SecretsFor(id identity) (map[string]string, error)

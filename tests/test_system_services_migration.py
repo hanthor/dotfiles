@@ -1,6 +1,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from conftest import REPO, write_stub
 from unit_helpers import calls
 
@@ -173,3 +175,65 @@ def test_retired_vps_and_skip_systemd_never_touch_services(stub_env, tmp_path):
     result = run(program, {**env, "DOTFILES_MACHINE": "server"})
     assert result.returncode == 0 and "SKIPPED" in result.stdout
     assert calls(env) == "" and not dropin.exists()
+
+
+def identity_setup(stub_env, tmp_path, variables):
+    bindir, env = stub_env
+    write_stub(bindir, "systemctl", '''echo "$*" >> "$HOME/calls"
+case "$1 $2" in
+  "--user is-enabled") echo enabled ;;
+  "--user is-active") echo active ;;
+esac
+''')
+    program, env, _ = setup_system_services(tmp_path, env, "server", variables, False)
+    (Path(env["DOTFILES_DIR"]) / "scripts").symlink_to(REPO / "scripts")
+    return program, env
+
+
+@pytest.mark.parametrize("variables", ["", "identity_check: false\n", "identity_check: true\nis_laptop: true\n"])
+def test_identity_check_is_not_installed_without_opt_in(stub_env, tmp_path, variables):
+    program, env = identity_setup(stub_env, tmp_path, variables)
+    result = run(program, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    home = Path(env["HOME"])
+    assert not (home / ".local/bin/check-identity").exists()
+    assert not (home / ".config/systemd/user/identity-check.timer").exists()
+    assert "identity-check" not in calls(env)
+
+
+def test_identity_check_timer_is_opt_in_idempotent_and_check_safe(stub_env, tmp_path):
+    program, env = identity_setup(stub_env, tmp_path, "identity_check: true\n")
+    home = Path(env["HOME"])
+    script = home / ".local/bin/check-identity"
+    units = home / ".config/systemd/user"
+    check = run(program, {**env, "UNITS_CHECK": "1"})
+    assert check.returncode == 0, check.stdout + check.stderr
+    assert f"would install {script}" in check.stdout
+    assert f"would install {units / 'identity-check.timer'}" in check.stdout
+    assert not script.exists() and not (units / "identity-check.service").exists()
+    assert "enable --now" not in calls(env)
+
+    result = run(program, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert script.read_text() == (REPO / "scripts/check-identity.sh").read_text()
+    assert script.stat().st_mode & 0o777 == 0o755
+    service = (units / "identity-check.service").read_text()
+    assert "Type=oneshot" in service
+    assert f"ExecStart={script}" in service.replace("%h", str(home))
+    assert "Environment=PATH=" in service and "/usr/bin" in service
+    assert "OnFailure" not in service
+    timer = (units / "identity-check.timer").read_text()
+    assert "OnCalendar=*:0/15" in timer and "RandomizedDelaySec=" in timer
+    assert "--user daemon-reload" in calls(env)
+    assert "--user enable --now identity-check.timer" in calls(env)
+
+    (home / "calls").unlink()
+    result = run(program, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "daemon-reload" not in calls(env)
+
+
+def test_only_karnataka_opts_into_the_identity_check():
+    opted = [p.stem for p in (REPO / "host_vars").glob("*.yml")
+             if "identity_check: true" in p.read_text()]
+    assert opted == ["karnataka"]

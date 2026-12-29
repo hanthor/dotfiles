@@ -56,6 +56,3 @@ coverage/
 .coverage
 htmlcov/
 .tox/
-
-# Ansible
-*.retry

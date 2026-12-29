@@ -1,6 +1,6 @@
 # Production runtime-base.toml from the ESS cluster (ConfigMap ess-spindle-bootstrap),
-# minus OTLP tracing (no collector on this host). deploy.sh appends the
-# [auth.delegated] block (issuer, introspection endpoint, homeserver_secret).
+# minus OTLP tracing (no collector on this host). Spindle signs users in itself
+# (built-in OIDC). deploy.sh ships this file as spindle.toml.
 [server]
 name = "reilly.asia"
 bind = "0.0.0.0:8008"
@@ -31,7 +31,9 @@ allow_internal = []
 bind = "0.0.0.0:9100"
 
 [auth]
-builtin_oidc = false
+builtin_oidc = true
+# Clients remember the issuer, so it keeps the host name that MAS had.
+oidc_issuer = "https://auth.reilly.asia/"
 
 [appservices]
 registrations = []

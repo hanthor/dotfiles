@@ -5,6 +5,6 @@
 is_desktop: false
 is_laptop: false
 machine_profile: vm-test
-# machine_profile: vm-test skips all desktop + service roles.
-# Test VMs use brew for atuin, but skip other brew-heavy roles
+# machine_profile: vm-test skips all desktop + service units.
+# Test VMs use brew for atuin, but skip other brew-heavy units
 user_login: james

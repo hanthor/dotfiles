@@ -1,3 +1,5 @@
+# Synthetic check of the Stalwart identity provider (it runs on bihar).
+identity_check: true
 extra_brews:
   - ublue-os/experimental-tap/rocm-smi-lib
 extra_authorized_keys:
