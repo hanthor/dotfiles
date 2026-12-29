@@ -23,6 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install tools
         run: |
@@ -48,6 +50,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Check JSON validity
         run: |
@@ -64,12 +68,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: false
 
-      - uses: extractions/setup-just@v4
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: '1.60.0'
 
       - name: pytest
         run: uvx --with pyyaml --with paramiko pytest -q tests
@@ -81,6 +89,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install native inventory dependency
         run: |
@@ -137,12 +147,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: package.json dependency set unchanged
         run: |
           f=roles/pi/files/package.json
-          base="origin/${{ github.base_ref }}"
+          base="origin/$GITHUB_BASE_REF"
           git diff --quiet "$base"...HEAD -- "$f" && { echo "untouched"; exit 0; }
           keys() { python3 -c 'import json,sys; d=json.load(sys.stdin); print(sorted({k for s in ("dependencies","devDependencies","optionalDependencies","peerDependencies") for k in d.get(s,{})}))'; }
           before=$(git show "$base:$f" | keys); after=$(keys < "$f")
@@ -153,9 +164,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: '1.60.0'
 
       - name: Validate Justfile
         run: just --justfile Justfile --list
@@ -167,6 +182,8 @@ jobs:
         working-directory: tools/secret-broker
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
