@@ -85,7 +85,7 @@ def test_default_render_is_the_base_config_and_needs_no_bitwarden(deploy, tmp_pa
     assert result.returncode == 0, result.stderr
     assert (out / "spindle.toml").read_text() == (REPO / KIT / "spindle.base.toml").read_text()
     assert {str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()} == {
-        "Caddyfile", "compose.yaml", "livekit.secret", "livekit.yaml", "spindle.toml",
+        "caddy-etc/Caddyfile", "compose.yaml", "livekit.secret", "livekit.yaml", "spindle.toml",
     }
     assert not deploy.bw_log.exists()
 
