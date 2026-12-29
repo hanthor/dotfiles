@@ -28,6 +28,7 @@ The shared unit library skips retired `matrix` and `telengana` before unit work.
 
 ## Other helpers
 
+- `scripts/backup-stalwart.sh` makes an encrypted off-host backup of the identity provider; `--check` fails and alerts when the newest backup is missing or stale. The backup stops Stalwart for a short time. See [Stalwart backup and restore](servers/stalwart-backup.md).
 - `scripts/sync-brews.sh` compares Homebrew's dumped formulae with `core_brews` and `desktop_brews` in `group_vars/all.yml` and adds missing formulae to `desktop_brews`; review its changes before committing.
 - The retired AWS `scripts/kubevirt-node` helper is preserved only at [`dcbbfbc`](https://github.com/hanthor/dotfiles/blob/dcbbfbc/scripts/kubevirt-node); its startup/shutdown commands are no longer available. Use the [current Karnataka K3s handbook](servers/talos-k8s/karnataka/README.md) for the independent local KubeVirt host.
 - `scripts/ess-render-values.py` reads sensitive ESS Helm values on stdin and writes transformed values to stdout for the former AWS cluster. It does not retrieve the vault item itself or configure the standalone OCI deployment. Do not write secret-bearing output to a tracked file.
