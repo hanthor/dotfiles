@@ -47,6 +47,10 @@ KUBECTL = r"""
 echo "$*" >> "$S/kubectl.log"
 shift 2  # -n NAMESPACE
 case "$*" in
+  "get --raw /readyz")
+    # "api-down" holds how many calls still fail.
+    left=$(cat "$S/api-down" 2>/dev/null || echo 0)
+    if [ "$left" -gt 0 ]; then echo $((left - 1)) > "$S/api-down"; exit 1; fi ;;
   "get deployment stalwart -o json")
     jq --argjson r "$(cat "$S/replicas")" '.spec.replicas = $r' "$S/deployment.json" ;;
   "scale deployment/stalwart --replicas="*)
@@ -290,6 +294,27 @@ def test_upload_failure_prunes_nothing_and_is_not_a_fresh_backup(box):
     alert, = box.alerts()
     assert "uploading" in alert and "SECRET" not in alert + r.stderr
     assert box.run("--check").returncode != 0
+
+
+def test_waits_for_the_cluster_api_after_a_reboot(box):
+    (box.state / "api-down").write_text("3")
+    r = box.run()
+    assert r.returncode == 0, r.stderr
+    log = box.read("kubectl.log")
+    assert log.count("/readyz") == 4
+    assert log.rindex("/readyz") < log.index("get deployment")
+    assert box.alerts() == []
+
+
+def test_api_that_never_answers_is_an_alert_and_touches_nothing(box):
+    (box.state / "api-down").write_text("1000000")
+    box.env["STALWART_BACKUP_API_WAIT_SECONDS"] = "1"
+    r = box.run()
+    assert r.returncode != 0
+    log = box.read("kubectl.log")
+    assert "deployment" not in log and "delete" not in log
+    alert, = box.alerts()
+    assert "waiting for the cluster API" in alert
 
 
 def test_server_already_down_is_left_alone(box):

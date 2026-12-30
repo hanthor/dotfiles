@@ -250,15 +250,22 @@ BACKUP_FIELDS = {
 
 
 def bw_stub(bindir, fields):
-    """A vault whose `stalwart-backup` item has these custom fields; None means no item."""
-    item = json.dumps({"fields": [{"name": k, "value": v} for k, v in (fields or {}).items()],
-                       "notes": "AGE-SECRET-KEY-sentinel"})
-    get = "exit 1" if fields is None else f"cat <<'JSON'\n{item}\nJSON"
+    """A vault with a `stalwart-backup` item holding these custom fields (None: no such item)
+    and the private key's item. Like the CLI, `get item NAME` and `list --search NAME`
+    match substrings, and `get item` fails when more than one item matches."""
+    vault = [{"name": "stalwart-backup age identity", "notes": "AGE-SECRET-KEY-sentinel",
+              "fields": [{"name": k, "value": "https://decoy.example/sentinel"} for k in BACKUP_FIELDS]}]
+    if fields is not None:
+        vault.append({"name": "stalwart-backup", "notes": None,
+                      "fields": [{"name": k, "value": v} for k, v in fields.items()]})
     write_stub(bindir, "bw", f'''echo "$*" >> "$HOME/bw-calls"
 case "$*" in
   "unlock --check") exit 0 ;;
-  "get item stalwart-backup") {get}
+  "list items --search stalwart-backup") cat <<'JSON'
+{json.dumps(vault)}
+JSON
   ;;
+  "get item stalwart-backup") echo "More than one result was found." >&2; exit 1 ;;
   *) exit 1 ;;
 esac
 ''')
@@ -325,6 +332,22 @@ def test_stalwart_backup_without_the_vault_keeps_the_env(stub_env, tmp_path, dis
     assert "left untouched" in result.stdout
 
 
+@pytest.mark.parametrize("fields,listing,warning", [
+    (BACKUP_FIELDS, "exit 1", "lookup failed"),
+    (BACKUP_FIELDS, "echo not-json", "lookup failed"),
+    (None, None, "item stalwart-backup not found"),
+    ({}, None, "STALWART_BACKUP_AGE_RECIPIENT missing or invalid"),
+], ids=["list-fails", "garbage", "no-item", "empty-item"])
+def test_stalwart_backup_env_warning_names_the_cause(stub_env, tmp_path, fields, listing, warning):
+    program, env = backup_setup(stub_env, tmp_path, fields=fields)
+    if listing:
+        write_stub(stub_env[0], "bw", f'[ "$1" = unlock ] && exit 0\n{listing}\n')
+    result = run(program, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert warning in result.stdout
+    assert not (Path(env["HOME"]) / ".config/stalwart-backup.env").exists()
+
+
 def test_stalwart_backup_env_from_bitwarden(stub_env, tmp_path):
     program, env = backup_setup(stub_env, tmp_path)
     home = Path(env["HOME"])
@@ -365,7 +388,10 @@ def test_stalwart_backup_units_are_idle_without_env_and_idempotent(stub_env, tmp
     backup = (units / "stalwart-backup.service").read_text()
     assert "ExecStart=%h/.local/bin/backup-stalwart.sh\n" in backup
     assert "TimeoutStopSec=360\n" in backup and "TimeoutStartSec=8h\n" in backup
-    assert "ExecStart=%h/.local/bin/backup-stalwart.sh --check\n" in (units / "stalwart-backup-check.service").read_text()
+    check = (units / "stalwart-backup-check.service").read_text()
+    assert "ExecStart=%h/.local/bin/backup-stalwart.sh --check\n" in check
+    # Catch-up runs after a reboot start together: the check must wait for the backup.
+    assert "After=stalwart-backup.service\n" in check.split("[Service]")[0]
     assert "OnCalendar=*-*-* 03:00" in (units / "stalwart-backup.timer").read_text()
     assert "OnCalendar=*-*-* 09:00" in (units / "stalwart-backup-check.timer").read_text()
 

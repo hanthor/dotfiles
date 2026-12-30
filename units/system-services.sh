@@ -296,7 +296,7 @@ deploy_backup() {
 # Written only from the Bitwarden item on a secret-enabled apply; otherwise an
 # existing file is left as it is. The values are never printed.
 backup_env_step() {
-  local env_file="$HOME/.config/stalwart-backup.env" session item name value pattern content=""
+  local env_file="$HOME/.config/stalwart-backup.env" session items item name value pattern content=""
   if [ "${UNITS_CHECK:-0}" = 1 ]; then
     if [ -f "$env_file" ]; then
       note "ok    $env_file present (contents not compared)"
@@ -312,7 +312,17 @@ backup_env_step() {
     note "SKIPPED: vault locked or --no-secrets; $env_file left untouched"
     return 0
   fi
-  item="$(BW_SESSION="$session" bw get item stalwart-backup 2>/dev/null)" || item=""
+  # By exact name: `bw get item` matches substrings and fails here, because the
+  # private key's item is named "stalwart-backup age identity".
+  if ! items="$(BW_SESSION="$session" bw list items --search stalwart-backup 2>/dev/null)" ||
+    ! item="$(printf '%s' "$items" | jq -c 'first(.[] | select(.name == "stalwart-backup")) // empty' 2>/dev/null)"; then
+    note "warn  Bitwarden lookup failed; $env_file left untouched"
+    return 0
+  fi
+  if [ -z "$item" ]; then
+    note "warn  Bitwarden item stalwart-backup not found; $env_file left untouched"
+    return 0
+  fi
   for name in STALWART_BACKUP_AGE_RECIPIENT STALWART_BACKUP_UPLOAD_URL DISCORD_WEBHOOK_URL; do
     value="$(printf '%s' "$item" | jq -r --arg n "$name" 'first(.fields[]? | select(.name == $n) | .value) // empty' 2>/dev/null)" || value=""
     # An age public key only, so that a private key is never written here. No

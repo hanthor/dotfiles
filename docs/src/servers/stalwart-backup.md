@@ -11,7 +11,8 @@ makes an encrypted copy elsewhere. Issue: [#505](https://github.com/hanthor/dotf
 
 ## What a backup does
 
-1. Scales `deployment/stalwart` to zero. `stalwart --export` needs the store's lock,
+1. Waits until the cluster API answers, for at most 15 minutes. Then it scales
+   `deployment/stalwart` to zero. `stalwart --export` needs the store's lock,
    so **sign-in is down** from here until the export ends.
 2. Starts the pod `stalwart-backup` with the live server's image, volumes and
    tolerations, copies `config.json` and exports the store.
@@ -46,6 +47,7 @@ kubectl -n identity scale deployment/stalwart --replicas=1
 | `STALWART_BACKUP_DIR` | `~/.local/share/stalwart-backups` | Local copies |
 | `STALWART_BACKUP_KEEP` | `7` | Number of local copies |
 | `STALWART_BACKUP_MAX_AGE_HOURS` | `26` | Limit for `--check` |
+| `STALWART_BACKUP_API_WAIT_SECONDS` | `900` | How long to wait for the cluster API before the run fails |
 | `STALWART_NAMESPACE` | `identity` | |
 
 Keep the age identity (the private key) in Bitwarden only, in the item `stalwart-backup age identity`. The machine that makes
@@ -64,7 +66,9 @@ bihar and the check still runs when bihar is down.
 | `stalwart-backup.timer` | 03:00 | `backup-stalwart.sh` |
 | `stalwart-backup-check.timer` | 09:00 | `backup-stalwart.sh --check`, a separate job: a backup that never starts cannot report its own failure |
 
-Both timers are `Persistent=true`. Both services are **skipped while
+Both timers are `Persistent=true`, so a run that was missed while karnataka was off
+starts at boot. The backup then waits for the cluster API, and a check that is due at
+the same time waits for the backup to finish. Both services are **skipped while
 `~/.config/stalwart-backup.env` does not exist**: Stalwart is not scaled down and no
 alert is sent. They use `~/.kube/config-karnataka-k3s` (from the [kube unit](../roles/kube.md)).
 The backup service has `TimeoutStartSec=8h`, and `TimeoutStopSec=360` so that a stopped

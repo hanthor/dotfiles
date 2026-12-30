@@ -1,5 +1,7 @@
 [Unit]
 Description=Check that a recent Stalwart backup exists
+# If both catch up after a reboot, check only when the backup has finished.
+After=stalwart-backup.service
 ConditionPathExists=%h/.config/stalwart-backup.env
 
 [Service]

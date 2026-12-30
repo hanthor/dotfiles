@@ -16,6 +16,7 @@
 #   STALWART_BACKUP_DIR            local copies [~/.local/share/stalwart-backups]
 #   STALWART_BACKUP_KEEP           local copies to keep [7]
 #   STALWART_BACKUP_MAX_AGE_HOURS  --check threshold [26]
+#   STALWART_BACKUP_API_WAIT_SECONDS  how long to wait for the cluster API [900]
 #   STALWART_NAMESPACE             [identity]
 set -euo pipefail
 umask 077
@@ -23,6 +24,7 @@ umask 077
 dir=${STALWART_BACKUP_DIR:-$HOME/.local/share/stalwart-backups}
 keep=${STALWART_BACKUP_KEEP:-7}
 max_age=${STALWART_BACKUP_MAX_AGE_HOURS:-26}
+api_wait=${STALWART_BACKUP_API_WAIT_SECONDS:-900}
 ns=${STALWART_NAMESPACE:-identity}
 deploy=stalwart
 pod=stalwart-backup
@@ -70,8 +72,10 @@ child=""
 bg() {
   timeout "$1" kubectl -n "$ns" "${@:2}" &
   child=$!
-  wait "$child"
+  local rc=0
+  wait "$child" || rc=$?
   child=""
+  return "$rc"
 }
 
 replicas="" down="" tmp="" partial="" pod_created=""
@@ -165,6 +169,15 @@ backup() {
   mkdir -p "$dir"
   exec 9>"$dir/.lock"
   flock -n 9 || { log "another backup is running"; exit 1; }
+
+  # A run that was missed while the host was off starts at boot, possibly before
+  # the API server (this host runs it) is ready.
+  step="waiting for the cluster API"
+  local deadline=$((SECONDS + api_wait))
+  until bg 30 get --raw /readyz >/dev/null; do
+    [ "$SECONDS" -lt "$deadline" ] || { log "no answer after $api_wait s"; exit 1; }
+    sleep 10
+  done
 
   step="reading the Stalwart deployment"
   local spec selector name file sum
