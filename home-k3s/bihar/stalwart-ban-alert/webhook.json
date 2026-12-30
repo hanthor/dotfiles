@@ -1,0 +1,16 @@
+{
+  "url": "https://ntfy.sh/<topic>",
+  "eventsPolicy": "include",
+  "events": {
+    "security.scan-ban": true,
+    "security.authentication-ban": true,
+    "security.abuse-ban": true,
+    "security.loiter-ban": true
+  },
+  "httpHeaders": {
+    "X-Template": "yes",
+    "X-Title": "Stalwart auto-ban",
+    "X-Message": "{{range .events}}{{.type}} {{end}}- see BlockedIp in Stalwart",
+    "X-Priority": "{{$p := 2}}{{range .events}}{{$ip := toString .data.remoteIp}}{{if regexMatch \"^(10[.]42[.]|100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])[.]|fd7a:115c:a1e0:)\" $ip}}{{$p = 5}}{{end}}{{end}}{{$p}}"
+  }
+}
