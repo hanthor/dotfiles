@@ -1,7 +1,9 @@
+import json
 import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from conftest import REPO, write_stub
 from unit_helpers import calls
@@ -237,3 +239,146 @@ def test_only_karnataka_opts_into_the_identity_check():
     opted = [p.stem for p in (REPO / "host_vars").glob("*.yml")
              if "identity_check: true" in p.read_text()]
     assert opted == ["karnataka"]
+
+
+BACKUP_UNITS = ("stalwart-backup", "stalwart-backup-check")
+BACKUP_FIELDS = {
+    "STALWART_BACKUP_AGE_RECIPIENT": "age1sentinelrecipient",
+    "STALWART_BACKUP_UPLOAD_URL": "https://objects.example/p/sentinel-par/o/",
+    "DISCORD_WEBHOOK_URL": "https://discord.example/api/webhooks/1/sentinel-hook",
+}
+
+
+def bw_stub(bindir, fields):
+    """A vault whose `stalwart-backup` item has these custom fields; None means no item."""
+    item = json.dumps({"fields": [{"name": k, "value": v} for k, v in (fields or {}).items()],
+                       "notes": "AGE-SECRET-KEY-sentinel"})
+    get = "exit 1" if fields is None else f"cat <<'JSON'\n{item}\nJSON"
+    write_stub(bindir, "bw", f'''echo "$*" >> "$HOME/bw-calls"
+case "$*" in
+  "unlock --check") exit 0 ;;
+  "get item stalwart-backup") {get}
+  ;;
+  *) exit 1 ;;
+esac
+''')
+
+
+def backup_setup(stub_env, tmp_path, variables="stalwart_backup: true\n", fields=BACKUP_FIELDS):
+    bindir, env = stub_env
+    bw_stub(bindir, fields)
+    program, env = identity_setup(stub_env, tmp_path, variables)
+    env.pop("UNITS_NO_SECRETS", None)
+    return program, {**env, "BW_SESSION": "session"}
+
+
+@pytest.mark.parametrize("variables", ["", "stalwart_backup: false\n", "stalwart_backup: true\nis_laptop: true\n"])
+def test_stalwart_backup_is_not_installed_without_opt_in(stub_env, tmp_path, variables):
+    program, env = backup_setup(stub_env, tmp_path, variables)
+    result = run(program, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    home = Path(env["HOME"])
+    assert not (home / ".local/bin/backup-stalwart.sh").exists()
+    assert not list((home / ".config/systemd/user").glob("stalwart-backup*"))
+    assert not (home / ".config/stalwart-backup.env").exists()
+    assert not (home / "bw-calls").exists()
+    assert "stalwart" not in calls(env)
+
+
+@pytest.mark.parametrize("fields", [
+    None,
+    {k: v for k, v in BACKUP_FIELDS.items() if k != "DISCORD_WEBHOOK_URL"},
+    {**BACKUP_FIELDS, "STALWART_BACKUP_AGE_RECIPIENT": "AGE-SECRET-KEY-1SENTINEL"},
+    {**BACKUP_FIELDS, "STALWART_BACKUP_UPLOAD_URL": "https://x/sentinel\nEXTRA=1"},
+], ids=["no-item", "missing-field", "private-key", "newline"])
+def test_stalwart_backup_without_a_usable_item_writes_no_env(stub_env, tmp_path, fields):
+    program, env = backup_setup(stub_env, tmp_path, fields=fields)
+    home = Path(env["HOME"])
+    env_file = home / ".config/stalwart-backup.env"
+    result = run(program, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not env_file.exists()
+    assert "left untouched" in result.stdout
+    assert "sentinel" not in (result.stdout + result.stderr).lower()
+    assert "--user enable --now stalwart-backup.timer" in calls(env)
+
+    env_file.parent.mkdir(parents=True, exist_ok=True)
+    env_file.write_text("existing\n")
+    assert run(program, env).returncode == 0
+    assert env_file.read_text() == "existing\n"
+
+
+@pytest.mark.parametrize("disabled", ["no-secrets", "locked"])
+def test_stalwart_backup_without_the_vault_keeps_the_env(stub_env, tmp_path, disabled):
+    program, env = backup_setup(stub_env, tmp_path)
+    home = Path(env["HOME"])
+    env_file = home / ".config/stalwart-backup.env"
+    env_file.parent.mkdir(parents=True)
+    env_file.write_text("existing\n")
+    if disabled == "no-secrets":
+        env["UNITS_NO_SECRETS"] = "1"
+    else:
+        write_stub(stub_env[0], "bw", "exit 1\n")
+    result = run(program, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert env_file.read_text() == "existing\n"
+    assert "left untouched" in result.stdout
+
+
+def test_stalwart_backup_env_from_bitwarden(stub_env, tmp_path):
+    program, env = backup_setup(stub_env, tmp_path)
+    home = Path(env["HOME"])
+    env_file = home / ".config/stalwart-backup.env"
+    check = run(program, {**env, "UNITS_CHECK": "1"})
+    assert check.returncode == 0, check.stdout + check.stderr
+    assert f"would write {env_file}" in check.stdout
+    assert f"would install {home / '.local/bin/backup-stalwart.sh'}" in check.stdout
+    assert not env_file.exists() and not (home / ".local/bin/backup-stalwart.sh").exists()
+    assert not (home / "bw-calls").exists()
+    assert "enable --now" not in calls(env)
+
+    result = run(program, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert env_file.read_text() == "".join(f"{k}={v}\n" for k, v in BACKUP_FIELDS.items())
+    assert env_file.stat().st_mode & 0o777 == 0o600
+    assert "sentinel" not in result.stdout + result.stderr
+
+
+def test_stalwart_backup_units_are_idle_without_env_and_idempotent(stub_env, tmp_path):
+    program, env = backup_setup(stub_env, tmp_path, fields=None)
+    home = Path(env["HOME"])
+    units = home / ".config/systemd/user"
+    result = run(program, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    script = home / ".local/bin/backup-stalwart.sh"
+    assert script.read_text() == (REPO / "scripts/backup-stalwart.sh").read_text()
+    assert script.stat().st_mode & 0o777 == 0o755
+    for name in BACKUP_UNITS:
+        service = (units / f"{name}.service").read_text()
+        assert "ConditionPathExists=%h/.config/stalwart-backup.env\n" in service
+        assert "EnvironmentFile=%h/.config/stalwart-backup.env\n" in service
+        assert "Environment=KUBECONFIG=%h/.kube/config-karnataka-k3s\n" in service
+        assert "Environment=PATH=" in service and "/usr/bin" in service and "linuxbrew/bin" in service
+        assert "Type=oneshot" in service
+        assert "Persistent=true" in (units / f"{name}.timer").read_text()
+        assert f"--user enable --now {name}.timer" in calls(env)
+    backup = (units / "stalwart-backup.service").read_text()
+    assert "ExecStart=%h/.local/bin/backup-stalwart.sh\n" in backup
+    assert "TimeoutStopSec=360\n" in backup and "TimeoutStartSec=8h\n" in backup
+    assert "ExecStart=%h/.local/bin/backup-stalwart.sh --check\n" in (units / "stalwart-backup-check.service").read_text()
+    assert "OnCalendar=*-*-* 03:00" in (units / "stalwart-backup.timer").read_text()
+    assert "OnCalendar=*-*-* 09:00" in (units / "stalwart-backup-check.timer").read_text()
+
+    (home / "calls").unlink()
+    result = run(program, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "daemon-reload" not in calls(env)
+
+
+def test_only_karnataka_opts_into_the_stalwart_backup_and_gets_its_tools():
+    opted = [p.stem for p in (REPO / "host_vars").glob("*.yml")
+             if "stalwart_backup: true" in p.read_text()]
+    assert opted == ["karnataka"]
+    # karnataka is a server: the homebrew unit installs only the core lists there.
+    core = yaml.safe_load((REPO / "group_vars/all.yml").read_text())["core_brews"]
+    assert {"age", "jq", "kubernetes-cli"} <= set(core)

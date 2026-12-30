@@ -44,6 +44,7 @@ Common items consumed by units and scripts (the unit sources and their configura
 | `omp-auth-broker-token` | Login (password) | `omp` unit — broker client token (item configurable) |
 | `forgejo.manatee-basking.ts.net` | Login | `forgejo-registry` unit — Podman registry login |
 | `ntfy-topic` | Login (password) | `notify-failure` — ntfy topic for failure alerts, written to `~/.config/notify-failure.env` on a secret-enabled apply |
+| `stalwart-backup` (**to create**) | Login + custom fields `STALWART_BACKUP_AGE_RECIPIENT` (age **public** key), `STALWART_BACKUP_UPLOAD_URL`, `DISCORD_WEBHOOK_URL` | `system-services` unit — written to `~/.config/stalwart-backup.env` on karnataka by a secret-enabled apply; see [Stalwart backup](servers/stalwart-backup.md#remaining-steps) |
 | `spindle-stalwart-oidc` | Login (password) | `docs/src/servers/spindle-vps/deploy.sh --render-only <dir> --stalwart` — secret of the Stalwart OAuth client `spindle` |
 | `bw-api-key` | Login | `scripts/bw-resolve.sh` — `bw login --apikey` on a remote |
 | `James Bitwarden` | Login | `scripts/bw-resolve.sh` — non-interactive unlock on a remote |
@@ -54,6 +55,7 @@ These items are kept so that you can rebuild a lost host by hand. No unit reads 
 
 | Bitwarden Item | Type | Holds |
 |---------------|------|-------|
+| `stalwart-backup age identity` (**to create**) | Secure Note | The age private key that decrypts the [Stalwart backups](servers/stalwart-backup.md). Never written to a backup host |
 | `hive-github-app-hanthor-hive-agent` | Secure Note | School's GitHub App: App ID, installation ID, PEM private key (the hub mounts the same key). See [Hive](cluster/hive.md#github-apps) |
 | `hive-github-app-tuna-reef-hive` | Secure Note | Reef's GitHub App: App ID, installation ID, PEM private key |
 | `hive-spindle-env` | Secure Note | The hives' `.env` (hub secret, dashboard token, omp broker token, provider keys). It was `/srv/hives/.env` on spindle and is now `/var/srv/hives/.env` on bihar and karnataka. The item name has not changed |

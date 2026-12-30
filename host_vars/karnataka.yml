@@ -1,5 +1,7 @@
 # Synthetic check of the Stalwart identity provider (it runs on bihar).
 identity_check: true
+# Nightly Stalwart backup; idle until the Bitwarden item stalwart-backup exists.
+stalwart_backup: true
 extra_brews:
   - ublue-os/experimental-tap/rocm-smi-lib
 extra_authorized_keys:

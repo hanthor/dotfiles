@@ -276,6 +276,67 @@ if [ "$(host_var identity_check false)" = true ]; then
     step "deploy identity check" false
   fi
 fi
+# Opt-in Stalwart backup and staleness check (docs/src/servers/stalwart-backup.md).
+# Both services are skipped until the env file below exists, so without the
+# secrets Stalwart is never scaled down and no alert is sent.
+install_backup_script() {
+  local src="$DOTFILES_DIR/scripts/backup-stalwart.sh" dest="$HOME/.local/bin/backup-stalwart.sh"
+  if [ "${UNITS_CHECK:-0}" = 1 ]; then check_file "$src" "$dest" 755; return; fi
+  install_if_changed "$src" "$dest" 0755
+}
+deploy_backup() {
+  local name
+  install_backup_script || return 1
+  for name in stalwart-backup stalwart-backup-check; do
+    render_service "$templates/$name.service.j2" "$tmp/$name.service" || return 1
+    install_unit "$tmp/$name.service" "$name.service" || return 1
+    install_unit "$templates/$name.timer.j2" "$name.timer" || return 1
+  done
+}
+# Written only from the Bitwarden item on a secret-enabled apply; otherwise an
+# existing file is left as it is. The values are never printed.
+backup_env_step() {
+  local env_file="$HOME/.config/stalwart-backup.env" session item name value pattern content=""
+  if [ "${UNITS_CHECK:-0}" = 1 ]; then
+    if [ -f "$env_file" ]; then
+      note "ok    $env_file present (contents not compared)"
+    elif [ "${UNITS_NO_SECRETS:-0}" = 1 ]; then
+      note "SKIPPED: secrets disabled; $env_file absent and left untouched"
+    else
+      note "would write $env_file from Bitwarden item stalwart-backup (secret-enabled apply only)"
+    fi
+    return 0
+  fi
+  session="$(bw_session)"
+  if [ -z "$session" ]; then
+    note "SKIPPED: vault locked or --no-secrets; $env_file left untouched"
+    return 0
+  fi
+  item="$(BW_SESSION="$session" bw get item stalwart-backup 2>/dev/null)" || item=""
+  for name in STALWART_BACKUP_AGE_RECIPIENT STALWART_BACKUP_UPLOAD_URL DISCORD_WEBHOOK_URL; do
+    value="$(printf '%s' "$item" | jq -r --arg n "$name" 'first(.fields[]? | select(.name == $n) | .value) // empty' 2>/dev/null)" || value=""
+    # An age public key only, so that a private key is never written here. No
+    # space, quote or backslash: systemd would read those differently.
+    pattern="^https://[^[:space:]\"'\\]+\$"
+    [ "$name" != STALWART_BACKUP_AGE_RECIPIENT ] || pattern='^age1[0-9a-z]+$'
+    if [[ ! "$value" =~ $pattern ]]; then
+      note "warn  Bitwarden item stalwart-backup: $name missing or invalid; $env_file left untouched"
+      return 0
+    fi
+    content+="$name=$value"$'\n'
+  done
+  printf '%s' "$content" | write_atomic "$env_file"
+}
+backup_ready=0
+if [ "$(host_var stalwart_backup false)" = true ]; then
+  if deploy_backup; then
+    backup_ready=1
+    note "ok    deploy Stalwart backup"
+  else
+    step "deploy Stalwart backup" false
+  fi
+  step "Stalwart backup env" backup_env_step
+fi
 if [ "$update_ready" = 1 ] && [ "$timer_ready" = 1 ]; then
   if ! remove_old_update_link; then
     step "remove obsolete graphical update link" false
@@ -284,7 +345,7 @@ if [ "$update_ready" = 1 ] && [ "$timer_ready" = 1 ]; then
     step "ensure user linger" ensure_timer_linger
   fi
 fi
-if [ "$identity_ready" = 1 ] && { [ "$update_ready" != 1 ] || [ "$timer_ready" != 1 ]; }; then
+if { [ "$identity_ready" = 1 ] || [ "$backup_ready" = 1 ]; } && { [ "$update_ready" != 1 ] || [ "$timer_ready" != 1 ]; }; then
   step "ensure user linger" ensure_timer_linger
 fi
 if [ "${UNITS_CHECK:-0}" = 1 ]; then
@@ -297,6 +358,10 @@ if [ "${UNITS_CHECK:-0}" = 1 ]; then
   fi
   if [ "$identity_ready" = 1 ]; then
     step "inspect identity check timer" check_enabled user identity-check.timer
+  fi
+  if [ "$backup_ready" = 1 ]; then
+    step "inspect Stalwart backup timer" check_enabled user stalwart-backup.timer
+    step "inspect Stalwart backup check timer" check_enabled user stalwart-backup-check.timer
   fi
   finish
 fi
@@ -314,5 +379,9 @@ if [ "$atuin_ready" = 1 ]; then
 fi
 if [ "$identity_ready" = 1 ]; then
   step "enable and start identity check timer" systemctl --user enable --now identity-check.timer
+fi
+if [ "$backup_ready" = 1 ]; then
+  step "enable and start Stalwart backup timer" systemctl --user enable --now stalwart-backup.timer
+  step "enable and start Stalwart backup check timer" systemctl --user enable --now stalwart-backup-check.timer
 fi
 finish
