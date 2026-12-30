@@ -16,12 +16,10 @@ name: Agent auto-merge
 # evict a pending hold run, so `queue` re-checks the label after enabling.
 
 on:
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] only calls the API; never checks out or runs PR code
     types: [opened, reopened, ready_for_review, synchronize, labeled, unlabeled]
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   hold:
@@ -29,6 +27,10 @@ jobs:
       !contains(fromJSON('["labeled","unlabeled"]'), github.event.action) ||
       (github.event.action == 'labeled' && github.event.label.name == 'hold')
     runs-on: ubuntu-latest
+    # gh pr merge needs contents: write; labels and comments need pull-requests: write.
+    permissions:
+      contents: write
+      pull-requests: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       PR: ${{ github.event.pull_request.number }}
@@ -49,6 +51,10 @@ jobs:
       (!contains(fromJSON('["labeled","unlabeled"]'), github.event.action) ||
        (github.event.action == 'unlabeled' && github.event.label.name == 'hold'))
     runs-on: ubuntu-latest
+    # gh pr merge needs contents: write; labels and comments need pull-requests: write.
+    permissions:
+      contents: write
+      pull-requests: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       PR: ${{ github.event.pull_request.number }}
