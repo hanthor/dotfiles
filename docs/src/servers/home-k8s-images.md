@@ -203,9 +203,99 @@ Both are public (no login required).
 
 The following is retained for planning and disposable testing, not a rollout instruction. Do not install, switch, reboot, or activate these profiles on Karnataka or other existing hosts: installation can wipe disks, and the proposed Karnataka agent conflicts with its current K3s server. Any future change requires a separately approved plan and independently verified backups. Preserve the historical Talos and AWS recovery material.
 
+### Writing the Installer ISO to a USB Stick
+
+The warning above covers this section too. **Writing to a physical USB stick and
+booting from it have not been validated, multi-boot media has not been booted,
+and the published releases still hold the older per-profile media.** A
+per-profile ISO is named `<profile>-installer.iso`. The commands use
+`bihar-installer.iso`; put your file's name in its place, and run them on a Linux
+machine from the directory that holds the ISO.
+
+1. **Verify the whole ISO** before writing it.
+   - For a release, download the ISO and `SHA256SUMS` from the same
+     [release](https://github.com/hanthor/dotfiles/releases), then run:
+
+     ```bash
+     sha256sum --check --ignore-missing SHA256SUMS
+     ```
+
+   - For a split release, download all the parts and `SHA256SUMS.parts` too.
+     Check the parts first, then reassemble and check the whole file as in
+     [Large release media](#large-release-media):
+
+     ```bash
+     sha256sum --check --ignore-missing SHA256SUMS.parts
+     ```
+
+   - For a locally built ISO, compare it with the `sha256` in the
+     `<iso>.provenance.json` beside it:
+
+     ```bash
+     echo "$(jq -r .sha256 bihar-installer.iso.provenance.json)  bihar-installer.iso" | sha256sum --check
+     ```
+
+   Continue only if the whole ISO reports `OK`.
+
+2. **Identify the stick.** Run these before you plug it in and again after. The
+   stick is the entry that is new. Check its model, serial, size and transport
+   (`usb`):
+
+   ```bash
+   lsblk -d -o NAME,MODEL,SERIAL,SIZE,TRAN
+   ls -l /dev/disk/by-id/usb-*
+   ```
+
+3. **Write to the whole device.** **This destroys everything on the target.**
+   Use the stick's `/dev/disk/by-id/usb-*` name for the whole device, never a
+   partition (a name ending in `-partN`). Replace `<your-usb-stick>` first; the
+   line fails as written.
+
+   ```bash
+   usb=/dev/disk/by-id/<your-usb-stick>
+   ```
+
+   Unmount the stick's partitions. The last command must show no mount points:
+
+   ```bash
+   lsblk -lnpo MOUNTPOINTS "${usb:?}" | sed '/^$/d' | xargs -r -d '\n' sudo umount
+   lsblk -o NAME,SIZE,MODEL,SERIAL,MOUNTPOINTS "${usb:?}"
+   ```
+
+   Then write:
+
+   ```bash
+   test -b "${usb:?}" && sudo dd if=bihar-installer.iso of="$usb" bs=4M status=progress conv=fsync
+   ```
+
+4. **Read it back.** This drops cached data and compares exactly the ISO's
+   length from the device. `USB matches` must appear:
+
+   ```bash
+   sudo blockdev --flushbufs "${usb:?}" &&
+     sudo cmp -n "$(stat -c %s bihar-installer.iso)" bihar-installer.iso "$usb" &&
+     echo 'USB matches'
+   ```
+
+5. **Set the firmware** of the machine you boot to UEFI, with Secure Boot
+   disabled.
+
+6. **Select the profile** on multi-boot media. The boot menu titles are:
+   - `Install starter (no Kubernetes role)`
+   - `Install bihar (K3s server)`
+   - `Install karnataka (K3s agent)`
+
+   `starter` is selected when the countdown ends, and installs nothing by itself.
+   Choose the entry for the profile you want, and set the matching hostname in
+   the installer. Per-profile media holds only its own profile.
+
+7. **Check the target disk** in the installer by model and serial before you
+   confirm. **Never select Karnataka's failing WD Black secondary disk.** Then
+   follow [From Installer ISO](#from-installer-iso).
+
 ### From Installer ISO
 
-1. **Boot the ISO** from USB stick (UEFI, Secure Boot must be disabled)
+1. **Boot the ISO** from [the USB stick](#writing-the-installer-iso-to-a-usb-stick) (UEFI, Secure Boot must be disabled)
 2. **At root console:**
    ```bash
    bootc-installer-tui
@@ -214,7 +304,7 @@ The following is retained for planning and disposable testing, not a rollout ins
 4. **Choose filesystem:** ext4 (default), xfs, or btrfs
 5. **Set hostname:** `bihar`, `karnataka`, or `starter` (selects the proposed K3s role)
 6. **Create admin user:** `nodeadmin` (or any name)
-7. **Confirm and install**
+7. **Check the target disk** by model and serial, then **confirm and install**
 
 The intended installed configuration includes:
 - Disk partitioning (EFI + /boot + root)
