@@ -228,14 +228,16 @@ machine from the directory that holds the ISO.
      sha256sum --check --ignore-missing SHA256SUMS.parts
      ```
 
-   - For a locally built ISO, compare it with the `sha256` in the
+   - For an ISO built locally with `just server-installer` or
+     `just server-tacklebox-installer`, compare it with the `sha256` in the
      `<iso>.provenance.json` beside it:
 
      ```bash
      echo "$(jq -r .sha256 bihar-installer.iso.provenance.json)  bihar-installer.iso" | sha256sum --check
      ```
 
-   Continue only if the whole ISO reports `OK`.
+   Continue only if the whole ISO reports `OK`. `just server-installer-legacy`
+   writes no checksum file, so there is nothing to compare its ISOs against.
 
 2. **Identify the stick.** Run these before you plug it in and again after. The
    stick is the entry that is new. Check its model, serial, size and transport
@@ -289,22 +291,49 @@ machine from the directory that holds the ISO.
    Choose the entry for the profile you want, and set the matching hostname in
    the installer. Per-profile media holds only its own profile.
 
-7. **Check the target disk** in the installer by model and serial before you
-   confirm. **Never select Karnataka's failing WD Black secondary disk.** Then
-   follow [From Installer ISO](#from-installer-iso).
+7. **Install** by following [From Installer ISO](#from-installer-iso). Identify
+   the target disk by its serial before you start the installer, which does not
+   show serial numbers. **Never select Karnataka's failing WD Black secondary
+   disk.**
 
 ### From Installer ISO
 
 1. **Boot the ISO** from [the USB stick](#writing-the-installer-iso-to-a-usb-stick) (UEFI, Secure Boot must be disabled)
-2. **At root console:**
+2. **At the root console, identify the target disk** before you start the
+   installer:
+
+   ```bash
+   lsblk -d -o NAME,MODEL,SERIAL,SIZE,TRAN
+   ```
+
+   Find the intended disk by its serial and note its `/dev` name (`/dev/` plus
+   `NAME`). The installer shows only the `/dev` name, size and model, so two
+   disks of the same model and size look alike in it. Run this again after every
+   boot, because `/dev` names can change. **Never select Karnataka's failing WD
+   Black secondary disk.**
+3. **Start the installer** and press Enter on the welcome screen:
+
    ```bash
    bootc-installer-tui
    ```
-3. **Select image:** Custom URL → `oci:/usr/share/home-k8s/payload`
-4. **Choose filesystem:** ext4 (default), xfs, or btrfs
-5. **Set hostname:** `bihar`, `karnataka`, or `starter` (selects the proposed K3s role)
-6. **Create admin user:** `nodeadmin` (or any name)
-7. **Check the target disk** by model and serial, then **confirm and install**
+
+4. **Network:** keep `Skip (use DHCP automatically)`; the image is on the media
+5. **OS image:** `Custom URL...` → `oci:/usr/share/home-k8s/payload`
+6. **Target disk:** pick the `/dev` name noted in step 2. The first disk in the
+   list is preselected, and the list can include the USB stick you booted from
+7. **Filesystem and hostname:** ext4 (default), xfs, or btrfs; set the hostname
+   to `bihar`, `karnataka`, or `starter`. It selects the proposed K3s role;
+   `starter` has none
+8. **Disk encryption:** choose whether to enable LUKS. With it, you must enter
+   the passphrase at every boot
+9. **User account:** create the admin user, `nodeadmin` (or any name)
+10. **SSH keys:** keep `Skip`; this installer does not pass them to the
+    installed system, so add keys after installation
+11. **Confirm:** check that `Disk` in the summary is the `/dev` name from step 2,
+    then choose `Install now`. This erases that disk. If it is another disk, quit
+    with Ctrl+C and start again
+12. **Finish:** at `Reboot now?`, choose `Stay in installer`, run
+    `systemctl poweroff`, remove the installation media, then power on
 
 The intended installed configuration includes:
 - Disk partitioning (EFI + /boot + root)
