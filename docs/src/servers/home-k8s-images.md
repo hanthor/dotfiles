@@ -288,8 +288,10 @@ machine from the directory that holds the ISO.
    - `Install karnataka (K3s agent)`
 
    `starter` is selected when the countdown ends, and installs nothing by itself.
-   Choose the entry for the profile you want, and set the matching hostname in
-   the installer. Per-profile media holds only its own profile.
+   The entry you choose, or the per-profile ISO, fixes the installed K3s role.
+   Per-profile media holds only its own profile. The hostname you type in the
+   installer only names the machine and cannot change the role; set it to match
+   the profile.
 
 7. **Install** by following [From Installer ISO](#from-installer-iso). Identify
    the target disk by its serial before you start the installer, which does not
@@ -322,8 +324,8 @@ machine from the directory that holds the ISO.
 6. **Target disk:** pick the `/dev` name noted in step 2. The first disk in the
    list is preselected, and the list can include the USB stick you booted from
 7. **Filesystem and hostname:** ext4 (default), xfs, or btrfs; set the hostname
-   to `bihar`, `karnataka`, or `starter`. It selects the proposed K3s role;
-   `starter` has none
+   to match the profile on the media: `bihar`, `karnataka`, or `starter`. It
+   only names the machine; the K3s role comes from the image
 8. **Disk encryption:** choose whether to enable LUKS. With it, you must enter
    the passphrase at every boot
 9. **User account:** create the admin user, `nodeadmin` (or any name)
@@ -337,14 +339,15 @@ machine from the directory that holds the ISO.
 
 The intended installed configuration includes:
 - Disk partitioning (EFI + /boot + root)
-- The proposed hostname-based K3s role (gated until explicit activation)
+- The K3s role of the installed profile (gated until explicit activation;
+  `starter` has none)
 - Tailscale daemon (unenrolled at install time)
 - SELinux enforcing mode
 
 Verify these against the specific installer and artifact; the proposed image's
 SELinux policy is not the current Utah/K3s configuration.
 
-After reboot, the node boots to **text console** (multi-user.target). K3s is gated (disabled) until you manually enable it.
+After reboot, the node boots to **text console** (multi-user.target). K3s is gated until you [activate it](#k3s-enablement).
 
 ### From OCI Archive (bootc switch)
 
@@ -406,28 +409,36 @@ sudo toggle-graphical --reboot
 
 ## K3s Enablement
 
-In the proposed images, K3s is **installed but gated (disabled)** at boot. These hostname roles do not describe the current Karnataka server:
+In the proposed images, K3s is **installed but gated**. Each profile's image
+fixes its role: the `bihar` and `karnataka` images carry their own K3s
+`config.yaml` and enable the role's service, but the service does not start
+until `/etc/rancher/k3s/activate` exists. The hostname does not select the role,
+and the K3s node name is set in `config.yaml`. These profiles do not describe the
+current Karnataka server:
 
-| Hostname | K3s Role | Service | Enabled at boot |
-|----------|----------|---------|-----------------|
+| Image profile | K3s Role | Service | Starts before activation |
+|---------------|----------|---------|--------------------------|
 | `bihar` | server (control plane) | `k3s@server.service` | No (gated) |
 | `karnataka` | agent (worker) | `k3s@agent.service` | No (gated) |
 | `starter` | (none) | — | — |
 
-To enable K3s on bihar (control plane):
+To activate K3s on a `bihar` install (control plane):
 
 ```bash
-sudo systemctl enable k3s@server.service
+sudo touch /etc/rancher/k3s/activate
 sudo systemctl start k3s@server.service
 
 # Wait for API server
 sudo systemctl status k3s@server.service
 ```
 
-To enable K3s on karnataka (worker):
+A `karnataka` install expects the server at `https://192.168.0.5:6443` and reads
+the cluster token from `/etc/rancher/k3s/token`. Copy the server's
+`/var/lib/rancher/k3s/server/node-token` to that file, readable by root only,
+then activate:
 
 ```bash
-sudo systemctl enable k3s@agent.service
+sudo touch /etc/rancher/k3s/activate
 sudo systemctl start k3s@agent.service
 ```
 
@@ -506,7 +517,10 @@ If missing, the image was built without those packages. Rebuild or wait for next
 ### K3s Won't Start
 
 ```bash
-# Check service status
+# The service is skipped until this file exists
+ls /etc/rancher/k3s/activate
+
+# Check service status (k3s@agent.service on karnataka)
 sudo systemctl status k3s@server.service
 sudo journalctl -u k3s@server.service -n 50
 
