@@ -203,29 +203,151 @@ Both are public (no login required).
 
 The following is retained for planning and disposable testing, not a rollout instruction. Do not install, switch, reboot, or activate these profiles on Karnataka or other existing hosts: installation can wipe disks, and the proposed Karnataka agent conflicts with its current K3s server. Any future change requires a separately approved plan and independently verified backups. Preserve the historical Talos and AWS recovery material.
 
+### Writing the Installer ISO to a USB Stick
+
+The warning above covers this section too. **Writing to a physical USB stick and
+booting from it have not been validated, multi-boot media has not been booted,
+and the published releases still hold the older per-profile media.** A
+per-profile ISO is named `<profile>-installer.iso`. The commands use
+`bihar-installer.iso`; put your file's name in its place, and run them on a Linux
+machine from the directory that holds the ISO.
+
+1. **Verify the whole ISO** before writing it.
+   - For a release, download the ISO and `SHA256SUMS` from the same
+     [release](https://github.com/hanthor/dotfiles/releases), then run:
+
+     ```bash
+     sha256sum --check --ignore-missing SHA256SUMS
+     ```
+
+   - For a split release, download all the parts and `SHA256SUMS.parts` too.
+     Check the parts first, then reassemble and check the whole file as in
+     [Large release media](#large-release-media):
+
+     ```bash
+     sha256sum --check --ignore-missing SHA256SUMS.parts
+     ```
+
+   - For an ISO built locally with `just server-installer` or
+     `just server-tacklebox-installer`, compare it with the `sha256` in the
+     `<iso>.provenance.json` beside it:
+
+     ```bash
+     echo "$(jq -r .sha256 bihar-installer.iso.provenance.json)  bihar-installer.iso" | sha256sum --check
+     ```
+
+   Continue only if the whole ISO reports `OK`. `just server-installer-legacy`
+   writes no checksum file, so there is nothing to compare its ISOs against.
+
+2. **Identify the stick.** Run these before you plug it in and again after. The
+   stick is the entry that is new. Check its model, serial, size and transport
+   (`usb`):
+
+   ```bash
+   lsblk -d -o NAME,MODEL,SERIAL,SIZE,TRAN
+   ls -l /dev/disk/by-id/usb-*
+   ```
+
+3. **Write to the whole device.** **This destroys everything on the target.**
+   Use the stick's `/dev/disk/by-id/usb-*` name for the whole device, never a
+   partition (a name ending in `-partN`). Replace `<your-usb-stick>` first; the
+   line fails as written.
+
+   ```bash
+   usb=/dev/disk/by-id/<your-usb-stick>
+   ```
+
+   Unmount the stick's partitions. The last command must show no mount points:
+
+   ```bash
+   lsblk -lnpo MOUNTPOINTS "${usb:?}" | sed '/^$/d' | xargs -r -d '\n' sudo umount
+   lsblk -o NAME,SIZE,MODEL,SERIAL,MOUNTPOINTS "${usb:?}"
+   ```
+
+   Then write:
+
+   ```bash
+   test -b "${usb:?}" && sudo dd if=bihar-installer.iso of="$usb" bs=4M status=progress conv=fsync
+   ```
+
+4. **Read it back.** This drops cached data and compares exactly the ISO's
+   length from the device. `USB matches` must appear:
+
+   ```bash
+   sudo blockdev --flushbufs "${usb:?}" &&
+     sudo cmp -n "$(stat -c %s bihar-installer.iso)" bihar-installer.iso "$usb" &&
+     echo 'USB matches'
+   ```
+
+5. **Set the firmware** of the machine you boot to UEFI, with Secure Boot
+   disabled.
+
+6. **Select the profile** on multi-boot media. The boot menu titles are:
+   - `Install starter (no Kubernetes role)`
+   - `Install bihar (K3s server)`
+   - `Install karnataka (K3s agent)`
+
+   `starter` is selected when the countdown ends, and installs nothing by itself.
+   The entry you choose, or the per-profile ISO, fixes the installed K3s role.
+   Per-profile media holds only its own profile. The hostname you type in the
+   installer only names the machine and cannot change the role; set it to match
+   the profile.
+
+7. **Install** by following [From Installer ISO](#from-installer-iso). Identify
+   the target disk by its serial before you start the installer, which does not
+   show serial numbers. **Never select Karnataka's failing WD Black secondary
+   disk.**
+
 ### From Installer ISO
 
-1. **Boot the ISO** from USB stick (UEFI, Secure Boot must be disabled)
-2. **At root console:**
+1. **Boot the ISO** from [the USB stick](#writing-the-installer-iso-to-a-usb-stick) (UEFI, Secure Boot must be disabled)
+2. **At the root console, identify the target disk** before you start the
+   installer:
+
+   ```bash
+   lsblk -d -o NAME,MODEL,SERIAL,SIZE,TRAN
+   ```
+
+   Find the intended disk by its serial and note its `/dev` name (`/dev/` plus
+   `NAME`). The installer shows only the `/dev` name, size and model, so two
+   disks of the same model and size look alike in it. Run this again after every
+   boot, because `/dev` names can change. **Never select Karnataka's failing WD
+   Black secondary disk.**
+3. **Start the installer** and press Enter on the welcome screen:
+
    ```bash
    bootc-installer-tui
    ```
-3. **Select image:** Custom URL → `oci:/usr/share/home-k8s/payload`
-4. **Choose filesystem:** ext4 (default), xfs, or btrfs
-5. **Set hostname:** `bihar`, `karnataka`, or `starter` (selects the proposed K3s role)
-6. **Create admin user:** `nodeadmin` (or any name)
-7. **Confirm and install**
+
+4. **Network:** keep `Skip (use DHCP automatically)`; the image is on the media
+5. **OS image:** `Custom URL...` → `oci:/usr/share/home-k8s/payload`
+6. **Target disk:** pick the `/dev` name noted in step 2. The first disk in the
+   list is preselected, and the list can include the USB stick you booted from
+7. **Filesystem and hostname:** ext4 (default), xfs, or btrfs; set the hostname
+   to match the profile on the media: `bihar`, `karnataka`, or `starter`. It
+   only names the machine; the K3s role comes from the image
+8. **Disk encryption:** choose whether to enable LUKS. With it, you must enter
+   the passphrase at every boot
+9. **User account:** create the admin user, `nodeadmin` (or any name)
+10. **SSH keys:** keep `Skip`; this installer does not pass them to the
+    installed system, so add keys after installation
+11. **Confirm:** check that `Disk` in the summary is the `/dev` name from step 2,
+    then choose `Install now`. This erases that disk. If it is another disk, quit
+    with Ctrl+C and start again
+12. **Finish:** at `Reboot now?`, choose `Stay in installer`, run
+    `systemctl poweroff`, remove the installation media, then power on
 
 The intended installed configuration includes:
 - Disk partitioning (EFI + /boot + root)
-- The proposed hostname-based K3s role (gated until explicit activation)
+- The K3s role of the installed profile (gated until explicit activation;
+  `starter` has none)
 - Tailscale daemon (unenrolled at install time)
 - SELinux enforcing mode
 
 Verify these against the specific installer and artifact; the proposed image's
 SELinux policy is not the current Utah/K3s configuration.
 
-After reboot, the node boots to **text console** (multi-user.target). K3s is gated (disabled) until you manually enable it.
+After reboot, the node boots to **text console** (multi-user.target). K3s is gated until you [activate it](#k3s-enablement).
 
 ### From OCI Archive (bootc switch)
 
@@ -287,28 +409,36 @@ sudo toggle-graphical --reboot
 
 ## K3s Enablement
 
-In the proposed images, K3s is **installed but gated (disabled)** at boot. These hostname roles do not describe the current Karnataka server:
+In the proposed images, K3s is **installed but gated**. Each profile's image
+fixes its role: the `bihar` and `karnataka` images carry their own K3s
+`config.yaml` and enable the role's service, but the service does not start
+until `/etc/rancher/k3s/activate` exists. The hostname does not select the role,
+and the K3s node name is set in `config.yaml`. These profiles do not describe the
+current Karnataka server:
 
-| Hostname | K3s Role | Service | Enabled at boot |
-|----------|----------|---------|-----------------|
+| Image profile | K3s Role | Service | Starts before activation |
+|---------------|----------|---------|--------------------------|
 | `bihar` | server (control plane) | `k3s@server.service` | No (gated) |
 | `karnataka` | agent (worker) | `k3s@agent.service` | No (gated) |
 | `starter` | (none) | — | — |
 
-To enable K3s on bihar (control plane):
+To activate K3s on a `bihar` install (control plane):
 
 ```bash
-sudo systemctl enable k3s@server.service
+sudo touch /etc/rancher/k3s/activate
 sudo systemctl start k3s@server.service
 
 # Wait for API server
 sudo systemctl status k3s@server.service
 ```
 
-To enable K3s on karnataka (worker):
+A `karnataka` install expects the server at `https://192.168.0.5:6443` and reads
+the cluster token from `/etc/rancher/k3s/token`. Copy the server's
+`/var/lib/rancher/k3s/server/node-token` to that file, readable by root only,
+then activate:
 
 ```bash
-sudo systemctl enable k3s@agent.service
+sudo touch /etc/rancher/k3s/activate
 sudo systemctl start k3s@agent.service
 ```
 
@@ -387,7 +517,10 @@ If missing, the image was built without those packages. Rebuild or wait for next
 ### K3s Won't Start
 
 ```bash
-# Check service status
+# The service is skipped until this file exists
+ls /etc/rancher/k3s/activate
+
+# Check service status (k3s@agent.service on karnataka)
 sudo systemctl status k3s@server.service
 sudo journalctl -u k3s@server.service -n 50
 
