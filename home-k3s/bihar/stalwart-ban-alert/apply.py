@@ -10,6 +10,9 @@ Guide: docs/src/servers/stalwart-client-ip.md, decision 3
 The ntfy topic comes from NTFY_TOPIC only, and is never printed. stalwart-cli signs
 in from its own STALWART_* variables. Set STALWART_USER (it asks for the password at
 each command) or STALWART_TOKEN (an API key).
+
+Settings are reloaded after a change. Until a reload succeeds, a local marker file
+makes each later run on the same machine try it again.
 """
 import argparse
 import json
@@ -41,14 +44,20 @@ def topic():
     return value
 
 
-def cli(secret, *args):
+def reload_marker():
+    state = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state"
+    return Path(state) / "stalwart-ban-alert.reload-pending"
+
+
+def cli(secret, *args, hint=""):
     # Output is captured because an error can quote the object. The password prompt
     # still shows: stalwart-cli reads and writes it on the terminal device.
     result = subprocess.run(["stalwart-cli", *args], check=False, capture_output=True, text=True)
     errors = result.stderr.replace(secret, PLACEHOLDER)
     sys.stderr.write(errors)
     if result.returncode:
-        sys.exit(f"stalwart-cli {' '.join(args[:2])} failed; nothing after it was done")
+        message = f"stalwart-cli {' '.join(args[:2])} failed; nothing after it was done. {hint}"
+        sys.exit(message.rstrip())
     return result.stdout
 
 
@@ -80,18 +89,32 @@ def apply(secret):
     want = wanted()
     want["url"] = want["url"].replace(PLACEHOLDER, secret)
     current = find(secret, want["url"], want)
+    changes = {} if current is None else {k: v for k, v in want.items() if current.get(k) != v}
+    pending = reload_marker()
+    if current is None or changes:
+        # Before the write: a write can reach the server and still report a failure.
+        pending.parent.mkdir(parents=True, exist_ok=True)
+        pending.touch()
+
     if current is None:
         send(secret, ["create", "WebHook"], want)
         print("WebHook: created")
     else:
-        changes = {k: v for k, v in want.items() if current.get(k) != v}
         if changes:
             send(secret, ["update", "WebHook", current["id"]], changes)
         print(f"WebHook: {'set ' + ', '.join(changes) if changes else 'no change'}")
 
-    if current is None or changes:
-        cli(secret, "create", "Action/ReloadSettings", "--json", "{}")
+    if pending.exists():
+        cli(secret, "create", "Action/ReloadSettings", "--json", "{}",
+            hint="The WebHook may be saved but not loaded. Run this again on this "
+                 "machine: it still reloads.")
+        pending.unlink()
+        print("Settings: reloaded")
         current = find(secret, want["url"], want)
+    else:
+        print("Settings: not reloaded, nothing changed. If a run on another machine "
+              f"failed to reload, run: stalwart-cli --url {os.environ['STALWART_URL']} "
+              "create Action/ReloadSettings --json '{}'")
 
     if current is None or any(current.get(k) != v for k, v in want.items()):
         sys.exit("The WebHook read back from the server does not match webhook.json.")

@@ -259,13 +259,16 @@ Leave out `security.ip-blocked`: it fires on every refused connection.
 
 [`home-k3s/bihar/stalwart-ban-alert/apply.py`](https://github.com/hanthor/dotfiles/blob/master/home-k3s/bihar/stalwart-ban-alert/apply.py)
 creates the webhook below, or changes the fields that differ, and reads it back. It reloads
-settings only after a change, and does not touch other webhooks. Use a tailnet machine with
+settings only after a change, and does not touch other webhooks. The object also sets the
+defaults that delivery depends on: an existing webhook with `level` `error`, for example,
+gets no ban event. Use a tailnet machine with
 `stalwart-cli` 2.0.2 or later.
 
 ```bash
 cd home-k3s/bihar/stalwart-ban-alert
 ./apply.py --dry-run                 # the object, without the topic
 read -rsp 'ntfy topic: ' NTFY_TOPIC; echo; export NTFY_TOPIC   # Bitwarden item ntfy-topic
+export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
 export STALWART_USER=admin@reilly.asia   # asks for the password at each command
 ./apply.py && ./apply.py --test
 unset NTFY_TOPIC
@@ -274,12 +277,15 @@ unset NTFY_TOPIC
 - `NTFY_TOPIC` is the topic name, not a URL. The script never prints it, and gives the object
   to `stalwart-cli` in a temporary file (mode 0600), not as an argument.
 - `--test` posts to ntfy from your machine. It tests the headers, not Stalwart's delivery.
-- If only the reload fails, run `stalwart-cli create Action/ReloadSettings --json '{}'`. A second
-  run sees no change and does not reload.
+- If a run fails after it starts to write, run it again on the same machine. It reloads until
+  a reload succeeds (marker: `~/.local/state/stalwart-ban-alert.reload-pending`). From another
+  machine, run `stalwart-cli create Action/ReloadSettings --json '{}'`.
 - A new topic makes a second webhook. Delete the old one (`stalwart-cli query WebHook --fields id,url`
   prints the topics).
 - The field names and the CLI syntax were checked against the source of Stalwart v1.3.1 and
   `stalwart-cli` 2.0.2. Neither was run against a server.
+- The script does not check `EventTracingLevel` objects. One that sets a ban event below
+  `info`, or disables it, stops that alert.
 
 The webhook object, with the topic filled in out of band and **never in git**. ntfy
 [templates](https://docs.ntfy.sh/publish/#message-templating) make the message, so
@@ -288,6 +294,14 @@ no relay is necessary:
 ```json
 {
   "url": "https://ntfy.sh/<topic>",
+  "level": "info",
+  "lossy": false,
+  "throttle": 1000,
+  "discardAfter": 300000,
+  "timeout": 30000,
+  "httpAuth": {
+    "@type": "Unauthenticated"
+  },
   "eventsPolicy": "include",
   "events": {
     "security.scan-ban": true,

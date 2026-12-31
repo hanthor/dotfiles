@@ -32,6 +32,10 @@ with open(os.environ["CLI_LOG"], "a") as log:
     log.write(json.dumps(entry) + "\n")
 verb, kind = args[0], args[1]
 fail = os.environ.get("FAIL_VERB")
+once = os.environ.get("FAIL_ONCE")
+if once and once == kind and not os.path.exists(path + ".failed"):
+    open(path + ".failed", "w").close()
+    sys.exit("refused once")
 if verb == fail:
     # A server error can quote the value that it refused.
     print("refused: " + json.dumps(body if "--file" in args else state), file=sys.stderr)
@@ -67,7 +71,8 @@ def server(tmp_path, stub_env):
     (tmp_path / "stub.py").write_text(STUB)
     write_stub(bindir, "stalwart-cli", f'exec "{sys.executable}" "{tmp_path}/stub.py" "$@"\n')
     env.update(REGISTRY=str(registry), CLI_LOG=str(log), PYTHONDONTWRITEBYTECODE="1",
-               STALWART_USER="admin@example.test", NTFY_TOPIC=TOPIC)
+               STALWART_USER="admin@example.test", NTFY_TOPIC=TOPIC,
+               XDG_STATE_HOME=str(tmp_path / "state"))
     env.pop("STALWART_TOKEN", None)
 
     class Fake:
@@ -216,6 +221,58 @@ def test_disabled_webhook_is_not_a_success(server):
     assert r.returncode == 1
     assert "disabled" in r.stderr
     assert_topic_hidden(r, server)
+
+
+def test_a_failed_reload_is_retried_on_the_next_run(server):
+    server.env["FAIL_ONCE"] = "Action/ReloadSettings"
+    r = server.run()
+    assert r.returncode == 1
+    assert "again" in r.stderr
+    assert_topic_hidden(r, server)
+
+    before = len(server.calls())
+    r = server.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert server.writes(before) == [["create", "Action/ReloadSettings"]]
+
+    before = len(server.calls())
+    r = server.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert server.writes(before) == []
+
+
+def test_a_run_without_a_change_says_that_it_did_not_reload(server):
+    assert server.run().returncode == 0
+    r = server.run()
+    assert "not reloaded" in r.stdout
+    assert "create Action/ReloadSettings" in r.stdout
+    assert "--url https://bihar.manatee-basking.ts.net:8445" in r.stdout
+    assert_topic_hidden(r, server)
+
+
+# Each of these values, left on the server, would stop or hold back the alert.
+@pytest.mark.parametrize("field,value", [
+    ("level", "error"),
+    ("lossy", True),
+    ("throttle", 3600000),
+    ("discardAfter", 0),
+    ("timeout", 0),
+    ("httpAuth", {"@type": "Bearer", "bearerToken": {"@type": "Value", "secret": "*"}}),
+])
+def test_a_setting_that_stops_delivery_is_put_back(server, field, value):
+    good = record_object()
+    server.set({"mine": {"enable": True, **good, "url": f"https://ntfy.sh/{TOPIC}",
+                         field: value}})
+    r = server.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"set {field}" in r.stdout
+    assert server.state()["mine"][field] == good[field]
+    assert server.writes() == [["update", "WebHook"], ["create", "Action/ReloadSettings"]]
+
+
+def test_the_guide_gives_its_manual_commands_a_server_url(module):
+    block = RECORD.read_text().split("### Apply it")[1].split("```bash\n")[1].split("```")[0]
+    assert f"export STALWART_URL={module.DEFAULT_URL}\n" in block
 
 
 @pytest.fixture

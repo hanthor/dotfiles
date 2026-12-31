@@ -1,5 +1,13 @@
 {
   "url": "https://ntfy.sh/<topic>",
+  "level": "info",
+  "lossy": false,
+  "throttle": 1000,
+  "discardAfter": 300000,
+  "timeout": 30000,
+  "httpAuth": {
+    "@type": "Unauthenticated"
+  },
   "eventsPolicy": "include",
   "events": {
     "security.scan-ban": true,
