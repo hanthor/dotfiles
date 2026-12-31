@@ -1,0 +1,397 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Stalwart backup and restore - Infrastructure Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="James Reilly&#x27;s personal fleet (native dotfiles units) and the TunaOS infrastructure it administers">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" href="../highlight.css">
+        <link rel="stylesheet" href="../tomorrow-night.css">
+        <link rel="stylesheet" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root to javascript -->
+        <script>
+            var path_to_root = "../";
+            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                var theme = localStorage.getItem('mdbook-theme');
+                var sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            var theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            var sidebar = null;
+            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+            }
+            sidebar_toggle.checked = sidebar === 'visible';
+            html.classList.remove('sidebar-visible');
+            html.classList.add("sidebar-" + sidebar);
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Infrastructure Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles" title="Git repository" aria-label="Git repository">
+                            <i id="git-repository-button" class="fa fa-github"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles/edit/master/src/servers/stalwart-backup.md" title="Suggest an edit" aria-label="Suggest an edit">
+                            <i id="git-edit-button" class="fa fa-edit"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <h1 id="stalwart-backup-and-restore"><a class="header" href="#stalwart-backup-and-restore">Stalwart backup and restore</a></h1>
+<p>Stalwart (<code>id.reilly.asia</code>, namespace <code>identity</code>) holds every account, passkey and
+OAuth client. Its data is only on bihar's disk, in the PVCs <code>stalwart-config</code> and
+<code>stalwart-data</code>. <a href="https://github.com/hanthor/dotfiles/blob/master/scripts/backup-stalwart.sh"><code>scripts/backup-stalwart.sh</code></a>
+makes an encrypted copy elsewhere. Issue: <a href="https://github.com/hanthor/dotfiles/issues/505">#505</a>.</p>
+<blockquote>
+<p><strong>Status (2026-12-24): not scheduled yet, and no restore has been tested.</strong> Until
+both are done, do not count on this backup. <strong>RTO: not yet measured.</strong></p>
+</blockquote>
+<h2 id="what-a-backup-does"><a class="header" href="#what-a-backup-does">What a backup does</a></h2>
+<ol>
+<li>Scales <code>deployment/stalwart</code> to zero. <code>stalwart --export</code> needs the store's lock,
+so <strong>sign-in is down</strong> from here until the export ends.</li>
+<li>Starts the pod <code>stalwart-backup</code> with the live server's image, volumes and
+tolerations, copies <code>config.json</code> and exports the store.</li>
+<li>Scales Stalwart back up. This also happens when a step fails or the script is
+terminated. Only <code>SIGKILL</code> or a host crash can prevent it. If the export did not
+finish, the script first deletes the pod, because an export that still runs there
+keeps the lock and Stalwart cannot start. If the deletion fails, Stalwart is scaled
+up anyway and the alert gives the command to delete the pod.</li>
+<li>Copies the archive, compares checksums, encrypts it with <code>age</code> to a public key and
+uploads it.</li>
+<li>Only after the upload succeeds, keeps the newest 7 local copies and deletes the rest.</li>
+</ol>
+<p>An archive that was not uploaded has the suffix <code>.not-uploaded</code>. The staleness check
+does not count it.</p>
+<p>If Stalwart already has 0 replicas, the script stops and changes nothing. That is the
+state after a <code>SIGKILL</code> during an export, and the export can still hold the lock. To
+start Stalwart again, delete the pod first:</p>
+<pre><code class="language-bash">kubectl -n identity delete pod stalwart-backup --ignore-not-found --grace-period=1
+kubectl -n identity scale deployment/stalwart --replicas=1
+</code></pre>
+<h2 id="settings"><a class="header" href="#settings">Settings</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>Variable</th><th>Default</th><th></th></tr></thead><tbody>
+<tr><td><code>STALWART_BACKUP_AGE_RECIPIENT</code></td><td>required</td><td>age <strong>public</strong> key</td></tr>
+<tr><td><code>STALWART_BACKUP_UPLOAD_URL</code></td><td>required, secret</td><td>Write-only URL prefix (an Oracle pre-authenticated request that ends in <code>/o/</code>). The file name is appended</td></tr>
+<tr><td><code>DISCORD_WEBHOOK_URL</code></td><td>secret</td><td>Failures are posted here. Without it, they are only in the exit status and on stderr</td></tr>
+<tr><td><code>STALWART_BACKUP_DIR</code></td><td><code>~/.local/share/stalwart-backups</code></td><td>Local copies</td></tr>
+<tr><td><code>STALWART_BACKUP_KEEP</code></td><td><code>7</code></td><td>Number of local copies</td></tr>
+<tr><td><code>STALWART_BACKUP_MAX_AGE_HOURS</code></td><td><code>26</code></td><td>Limit for <code>--check</code></td></tr>
+<tr><td><code>STALWART_NAMESPACE</code></td><td><code>identity</code></td><td></td></tr>
+</tbody></table>
+</div>
+<p>Keep the age identity (the private key) in Bitwarden only. The machine that makes
+backups must not have it. Pre-authenticated requests expire: note the date in the
+Bitwarden item.</p>
+<h2 id="schedule"><a class="header" href="#schedule">Schedule</a></h2>
+<ul>
+<li><strong>Run it on karnataka, not bihar.</strong> The local copies are then already off bihar, and
+the check still runs when bihar is down.</li>
+<li>Run the backup nightly, and <code>backup-stalwart.sh --check</code> as a <strong>separate</strong> job some
+hours later. A backup job that never starts cannot report its own failure.</li>
+<li>Give the backup job at least 6 minutes between <code>SIGTERM</code> and <code>SIGKILL</code>, so that it can
+start Stalwart again: <code>terminationGracePeriodSeconds: 360</code> in a pod, or
+<code>TimeoutStopSec=360</code> in a systemd unit. The defaults (30 and 90 seconds) can be too short.</li>
+<li>It needs <code>kubectl</code>, <code>jq</code>, <code>age</code>, <code>curl</code>, <code>flock</code>, GNU coreutils and findutils.</li>
+<li>In the cluster, its service account needs these permissions in <code>identity</code>:
+<code>get</code>, <code>list</code> and <code>watch</code> on deployments; <code>get</code>, <code>patch</code> and <code>update</code> on
+<code>deployments/scale</code>; <code>get</code>, <code>list</code>, <code>watch</code>, <code>create</code> and <code>delete</code> on pods; <code>get</code> and
+<code>create</code> on <code>pods/exec</code>.</li>
+<li>If Flux manages <code>replicas</code>, a reconcile can start Stalwart during the backup. The
+store's lock protects the data, but the export can fail. Remove <code>replicas</code> from the
+manifest in git to prevent this.</li>
+</ul>
+<h2 id="restore-into-a-scratch-namespace"><a class="header" href="#restore-into-a-scratch-namespace">Restore into a scratch namespace</a></h2>
+<p>Do this as the drill, and write the time from step 1 to step 5 in the table below. The
+steps do not touch <code>identity</code>. Use a computer that has the archive, a kubeconfig for the
+cluster, <code>age</code>, <code>openssl</code> and <a href="https://stalw.art/docs/management/cli/"><code>stalwart-cli</code></a>.</p>
+<p>Steps 3 to 5 were tried on 2026-12-24 with the v1.3.1 binary and <code>stalwart-cli</code> 2.0.2 on
+one computer, with a small test store. The Kubernetes parts were not tried.</p>
+<ol>
+<li>
+<p>Get and decrypt the archive. The archive holds password hashes and keys, so use a
+private directory:</p>
+<pre><code class="language-bash">umask 077; work=$(mktemp -d); cd "$work"
+# copy stalwart-&lt;stamp&gt;.tar.age here, from Oracle or from the local copies
+# put the AGE-SECRET-KEY-… line from Bitwarden in id.txt
+age -d -i id.txt -o stalwart.tar stalwart-*.tar.age
+tar -xf stalwart.tar        # config.json and export/
+</code></pre>
+</li>
+<li>
+<p>Create the namespace, empty volumes and an idle pod. The network policy blocks all
+outgoing traffic, so the copy cannot send mail or renew certificates. Use the
+Stalwart version that made the backup:</p>
+<pre><code class="language-bash">kubectl create namespace stalwart-drill
+kubectl -n stalwart-drill apply -f - &lt;&lt;'YAML'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: no-egress}
+spec: {podSelector: {}, policyTypes: [Egress]}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: config}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: data}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 20Gi}}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: stalwart}
+spec:
+  securityContext: {runAsUser: 2000, runAsGroup: 2000, fsGroup: 2000}
+  containers:
+    - name: stalwart
+      image: docker.io/stalwartlabs/stalwart:v1.3.1
+      command: [sleep, infinity]
+      env:
+        - {name: STALWART_HOSTNAME, value: id.reilly.asia}
+        - {name: STALWART_PUBLIC_URL, value: https://id.reilly.asia}
+      volumeMounts:
+        - {name: config, mountPath: /etc/stalwart}
+        - {name: data, mountPath: /var/lib/stalwart}
+        - {name: restore, mountPath: /restore}
+  volumes:
+    - {name: config, persistentVolumeClaim: {claimName: config}}
+    - {name: data, persistentVolumeClaim: {claimName: data}}
+    - {name: restore, emptyDir: {}}
+YAML
+kubectl -n stalwart-drill wait --for=condition=Ready pod/stalwart --timeout=300s
+</code></pre>
+</li>
+<li>
+<p>Copy the files in and import them. The store must be empty: do not start the server
+before the import. <code>--import</code> reads every file in its directory, so <code>config.json</code>
+must not be in it:</p>
+<pre><code class="language-bash">kubectl -n stalwart-drill exec -i stalwart -- tar -C /restore -xf - &lt; stalwart.tar
+kubectl -n stalwart-drill exec stalwart -- cp /restore/config.json /etc/stalwart/config.json
+kubectl -n stalwart-drill exec stalwart -- \
+  stalwart --config /etc/stalwart/config.json --import /restore/export
+</code></pre>
+</li>
+<li>
+<p>Start the server in this terminal, with a temporary administrator <code>drill</code>. It exists
+only while this process runs. It is needed because the CLI cannot send a TOTP code,
+and <code>admin@reilly.asia</code> has one after the <a href="stalwart-admin-hardening.html">hardening</a>:</p>
+<pre><code class="language-bash">drill_pw=$(openssl rand -hex 16); echo "$drill_pw"
+kubectl -n stalwart-drill exec -it stalwart -- \
+  env STALWART_RECOVERY_ADMIN="drill:$drill_pw" stalwart --config /etc/stalwart/config.json
+</code></pre>
+<p>Never set this variable on the live server for a drill: this account skips TOTP and
+address limits.</p>
+</li>
+<li>
+<p>In a second terminal, forward the port:</p>
+<pre><code class="language-bash">kubectl -n stalwart-drill port-forward pod/stalwart 18080:8080
+</code></pre>
+<p>In a third terminal, check that the server is live and that the data is there. It can
+take half a minute to start. The CLI asks for the password that step 4 printed:</p>
+<pre><code class="language-bash">curl -fsS http://localhost:18080/healthz/live
+export STALWART_URL=http://localhost:18080 STALWART_USER=drill
+unset STALWART_TOKEN STALWART_PASSWORD
+stalwart-cli query Account --fields name,emailAddress,roles
+stalwart-cli query OAuthClient --fields clientId,description
+</code></pre>
+<p><strong>Check:</strong> both lists show the same entries as the live server had when the backup was
+made. The RTO clock stops here.</p>
+<p>Do not use the web UI for this check. Sign-in at <code>http://localhost:18080/admin</code> fails
+with <code>Unknown client id</code>, unless
+<a href="stalwart-admin-hardening.html#let-the-web-ui-sign-in-on-the-tailnet-and-rescue-urls">step 0 of the hardening</a>
+was done on the live server <strong>before the backup was made</strong>. If it was, you can also
+sign in there as <code>admin@reilly.asia</code>, with the TOTP code if that is on. Passkeys cannot
+be tested here, because they work only on <code>id.reilly.asia</code>.</p>
+</li>
+<li>
+<p>Clean up. This deletes the restored copy and the decrypted files:</p>
+<pre><code class="language-bash">kubectl delete namespace stalwart-drill
+cd / &amp;&amp; rm -rf "$work"
+</code></pre>
+</li>
+</ol>
+<div class="table-wrapper"><table><thead><tr><th>Drill date</th><th>Backup used</th><th>RTO</th></tr></thead><tbody>
+<tr><td>not done yet</td><td></td><td>not yet measured</td></tr>
+</tbody></table>
+</div>
+<p>For a real restore, use the same import with the <code>identity</code> manifests: keep
+<code>deployment/stalwart</code> at 0 replicas, import into <strong>new, empty</strong> PVCs with an idle pod as in
+step 2, delete that pod, then scale the deployment to 1. Leave out the network policy and
+the <code>drill</code> administrator. Check the sign-in at <code>https://id.reilly.asia/account</code>. If the
+hardening closed that page, sign in to a service that uses Stalwart. Keep the old PVCs until
+sign-in works.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../servers/stalwart-client-ip.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../servers/stalwart-admin-hardening.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../servers/stalwart-client-ip.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../servers/stalwart-admin-hardening.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+    </div>
+    </body>
+</html>

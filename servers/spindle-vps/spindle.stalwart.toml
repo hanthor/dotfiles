@@ -1,0 +1,21 @@
+# Sign-in through Stalwart (#501). `deploy.sh --render-only <dir> --stalwart` appends this to spindle.toml.
+[[auth.upstream_oidc]]
+# In the callback URL (https://auth.reilly.asia/upstream/callback/stalwart) and in every account link:
+# never rename.
+id = "stalwart"
+name = "reilly.asia SSO"
+# Compared literally with Stalwart's issuer: no trailing slash.
+issuer = "https://id.reilly.asia"
+client_id = "spindle"
+client_secret_file = "/etc/spindle/stalwart-client.secret"
+token_endpoint_auth_method = "client_secret_post"
+scopes = ["openid", "profile", "email"]
+# preferred_username and email are both the full address, which is never a valid localpart. `name` is the
+# account's description in Stalwart: set it to the wanted localpart before a new user's first sign-in.
+# Spindle refuses a name that is invalid (for example, with a space) or taken.
+localpart_claim = "name"
+displayname_claim = "name"
+fetch_userinfo = true
+# Existing accounts are linked by subject through the admin API. Stalwart says email_verified = true for
+# every account without a check, so an address must not be enough to get an existing account.
+link_existing_by_email = false

@@ -1,0 +1,353 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Upgrade Stalwart - Infrastructure Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="James Reilly&#x27;s personal fleet (native dotfiles units) and the TunaOS infrastructure it administers">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" href="../highlight.css">
+        <link rel="stylesheet" href="../tomorrow-night.css">
+        <link rel="stylesheet" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root to javascript -->
+        <script>
+            var path_to_root = "../";
+            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                var theme = localStorage.getItem('mdbook-theme');
+                var sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            var theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            var sidebar = null;
+            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+            }
+            sidebar_toggle.checked = sidebar === 'visible';
+            html.classList.remove('sidebar-visible');
+            html.classList.add("sidebar-" + sidebar);
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Infrastructure Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles" title="Git repository" aria-label="Git repository">
+                            <i id="git-repository-button" class="fa fa-github"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles/edit/master/src/servers/stalwart-upgrade.md" title="Suggest an edit" aria-label="Suggest an edit">
+                            <i id="git-edit-button" class="fa fa-edit"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <h1 id="upgrade-stalwart"><a class="header" href="#upgrade-stalwart">Upgrade Stalwart</a></h1>
+<p>Stalwart (<code>identity</code> namespace, on bihar) is the sign-in service at
+<code>https://id.reilly.asia</code>. Its settings, accounts and OAuth clients are in its own
+registry, in the PVC <code>stalwart-data</code>. The PVC <code>stalwart-config</code> holds <code>config.json</code>. A new
+version can convert the registry on its first start, and an older version may not be able
+to read the result. <strong>The backup is the only way back</strong>: changing the image tag back is
+not a rollback.</p>
+<p>Flux deploys Stalwart from the private <code>hanthor/home-cluster</code> repository, so a merge
+there starts the upgrade. Do steps 1 and 2 <strong>before</strong> you merge. Sign-in is down from
+step 2 to the end of step 3.</p>
+<p>Pin the image as <code>docker.io/stalwartlabs/stalwart:vX.Y.Z@sha256:…</code>, never <code>latest</code> or <code>v1</code>.
+No Renovate rule in this repository covers Stalwart yet. The deployed manifest is in
+<code>hanthor/home-cluster</code>, so the digest pin and the bump proposals belong there. A bump must
+not be auto-merged, and it needs the backup (step 2) first.</p>
+<h2 id="1-read-the-release-notes"><a class="header" href="#1-read-the-release-notes">1. Read the release notes</a></h2>
+<p>Read <strong>every</strong> <a href="https://github.com/stalwartlabs/stalwart/releases">release</a> between the
+running version and the new one. Look for:</p>
+<ul>
+<li><strong>"This release has been withdrawn"</strong>: do not install it. Go to the version it names.</li>
+<li><strong>"Upgrade instructions"</strong> at the top of a release: write down each action. Examples are
+new permissions for the default roles (one start with
+<code>STALWART_UPDATE_ROLE_PERMISSIONS=true</code>), a minimum WebUI version, or credentials that
+you must enter again.</li>
+<li><strong>Registry, settings or database changes</strong>: "migrated on first start", renamed or
+removed settings.</li>
+<li><strong>A new major version</strong>: it needs a data migration with its own procedure. Follow that
+procedure, not this page. See <a href="https://stalw.art/docs/install/upgrade">Stalwart's upgrade guide</a>.</li>
+</ul>
+<h2 id="2-back-up-the-pvcs"><a class="header" href="#2-back-up-the-pvcs">2. Back up the PVCs</a></h2>
+<p>The database (RocksDB) must be stopped for a file copy. Flux would start it again, so
+suspend Flux first. Use <strong>bash</strong> on a computer with the <code>karnataka-k3s</code> context and the
+<code>flux</code> command, and keep the shell open: steps 3 and 4 use its variables and functions.</p>
+<p>First look up the names and paths. This block changes nothing:</p>
+<pre><code class="language-bash">k() { kubectl --context karnataka-k3s "$@"; }
+f() { flux --context karnataka-k3s "$@"; }
+
+# The host directory of a PVC
+pvdir() {
+  local pv
+  pv=$(k -n identity get pvc "$1" -o jsonpath='{.spec.volumeName}') &amp;&amp; [ -n "$pv" ] &amp;&amp;
+    k get pv "$pv" -o jsonpath='{.spec.local.path}{.spec.hostPath.path}'
+}
+
+# Succeeds only when Flux is suspended and no Stalwart pod is left
+stop_stalwart() {
+  local pods
+  [ -n "$ks" ] &amp;&amp; [ -n "$data" ] &amp;&amp; [ -n "$config" ] &amp;&amp;
+    f suspend kustomization "$ks" &amp;&amp;
+    k -n identity scale deploy/stalwart --replicas=0 &amp;&amp;
+    k -n identity wait --for=delete pod -l app=stalwart --timeout=120s &amp;&amp;
+    pods=$(k -n identity get pod -l app=stalwart -o name) &amp;&amp; [ -z "$pods" ] ||
+    { echo "NOT STOPPED: do not touch the data"; return 1; }
+}
+
+# Applies what is merged in home-cluster and starts Stalwart
+start_stalwart() {
+  [ -n "$ks" ] &amp;&amp;
+    f reconcile source git home-cluster &amp;&amp;
+    f resume kustomization "$ks" &amp;&amp;
+    k -n identity scale deploy/stalwart --replicas=1 &amp;&amp;
+    k -n identity rollout status deploy/stalwart --timeout=10m ||
+    { echo "NOT STARTED"; return 1; }
+}
+
+# The Flux Kustomization that owns the Deployment
+ks=$(k -n identity get deploy stalwart -o jsonpath='{.metadata.labels.kustomize\.toolkit\.fluxcd\.io/name}')
+data=$(pvdir stalwart-data)
+config=$(pvdir stalwart-config)
+node=$(k -n identity get pod -l app=stalwart -o jsonpath='{.items[*].spec.nodeName}')
+image=$(k -n identity get deploy stalwart -o jsonpath='{.spec.template.spec.containers[0].image}')
+printf '%s\n' "Kustomization: $ks" "data: $data" "config: $config" "node: $node" "old image: $image"
+</code></pre>
+<p><strong>Do not continue unless</strong> all five values are there, <code>data</code> and <code>config</code> are two different
+directories, and the node is <code>bihar</code>. Write down the old image.</p>
+<p>Then stop Stalwart and copy the data. Sign-in is down from here. The commands are one
+chain, so the copy does not start when the stop fails:</p>
+<pre><code class="language-bash">dir=/var/backups/stalwart/$(date -u +%Y%m%dT%H%M%SZ)
+[ "$node" = bihar ] &amp;&amp; stop_stalwart &amp;&amp; ssh -n james@bihar "sudo sh -euc '
+  umask 077; mkdir -p $dir
+  tar --numeric-owner --acls --xattrs --selinux -C / -czf $dir/pvcs.tar.gz ${data#/} ${config#/}
+  tar -tzf $dir/pvcs.tar.gz ${data#/} ${config#/} &gt;/dev/null
+  du -sh $data $config $dir/pvcs.tar.gz'" &amp;&amp; echo "BACKUP OK: $dir"
+</code></pre>
+<p><strong>Do not continue unless</strong> the last line is <code>BACKUP OK</code> and the archive is not much smaller
+than the data directory. Without that line there is no backup to go back to: cancel. To
+cancel here, merge nothing, run <code>start_stalwart</code>, then do the checks in step 3. If it prints
+<code>NOT STARTED</code>, sign-in stays down and Flux can still be suspended: fix the error above that
+line and run it again.</p>
+<p>The archive contains password hashes, signing keys and client secrets. Keep it readable by
+root only, and never put it in git.</p>
+<h2 id="3-upgrade"><a class="header" href="#3-upgrade">3. Upgrade</a></h2>
+<p>Merge the change of the image in <code>hanthor/home-cluster</code>, with any manifest change from the
+release notes. Then:</p>
+<pre><code class="language-bash">start_stalwart
+</code></pre>
+<p>Do the actions from the release notes, then check:</p>
+<pre><code class="language-bash">k -n identity get deploy stalwart -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}' # the new version
+k -n identity logs deploy/stalwart | tail -50 # no migration or registry errors
+curl -fsS https://id.reilly.asia/.well-known/openid-configuration | jq -r .issuer # https://id.reilly.asia
+</code></pre>
+<ul>
+<li>Sign in to the admin page on the tailnet: the domain, the listeners <code>http</code> and
+<code>http-proxy</code>, and the OAuth clients are still there.</li>
+<li>Sign in to an application (the Life Hub) in a private window, with a passkey.</li>
+</ul>
+<p>If the new version does not start or a check fails, and the release notes do not help, roll
+back.</p>
+<h2 id="4-roll-back"><a class="header" href="#4-roll-back">4. Roll back</a></h2>
+<p>This loses every change made in Stalwart after the backup. Use the same shell. In a new
+one, run the first block of step 2 again (the node is empty when no pod runs) and set <code>dir</code>
+to the directory that <code>BACKUP OK</code> printed.</p>
+<ol>
+<li>
+<p>Stop Stalwart and restore <strong>both</strong> PVCs. The failed state is moved aside, not deleted.
+Again this is one chain: nothing moves when the stop fails.</p>
+<pre><code class="language-bash">failed=failed-$(date -u +%Y%m%dT%H%M%SZ)
+[ -n "$dir" ] &amp;&amp; stop_stalwart &amp;&amp; ssh -n james@bihar "sudo sh -euc '
+  tar -tzf $dir/pvcs.tar.gz ${data#/} ${config#/} &gt;/dev/null
+  test -d $data; test -d $config
+  mv $data $data.$failed; mv $config $config.$failed
+  tar --numeric-owner --acls --xattrs --selinux -C / -xpzf $dir/pvcs.tar.gz
+  ls -ldZ $data $config'" &amp;&amp; echo "RESTORE OK"
+</code></pre>
+<p><strong>Do not continue unless</strong> the last line is <code>RESTORE OK</code>. If the restore failed after the
+directories moved, remove a partly restored <code>data</code> or <code>config</code> directory, move the
+<code>*.failed-*</code> directories back to their old names, and run the block again.</p>
+</li>
+<li>
+<p>Revert the image change in <code>hanthor/home-cluster</code> and merge the revert. <strong>Do not resume
+Flux before this</strong>: it would start the new version on the restored data.</p>
+</li>
+<li>
+<p>Run <code>f reconcile source git home-cluster</code>. <strong>Do not continue unless</strong> the revision that it
+prints is the commit of the revert.</p>
+</li>
+<li>
+<p>Run <code>start_stalwart</code>, then the checks in step 3. The image must be the old one.</p>
+</li>
+</ol>
+<p>When sign-in has worked for some days, delete the <code>*.failed-*</code> directories and old
+backups on bihar by hand.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../servers/bihar.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../servers/stalwart-client-ip.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../servers/bihar.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../servers/stalwart-client-ip.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+    </div>
+    </body>
+</html>

@@ -1,0 +1,321 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Identity break-glass - Infrastructure Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="James Reilly&#x27;s personal fleet (native dotfiles units) and the TunaOS infrastructure it administers">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" href="../highlight.css">
+        <link rel="stylesheet" href="../tomorrow-night.css">
+        <link rel="stylesheet" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root to javascript -->
+        <script>
+            var path_to_root = "../";
+            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                var theme = localStorage.getItem('mdbook-theme');
+                var sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            var theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            var sidebar = null;
+            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+            }
+            sidebar_toggle.checked = sidebar === 'visible';
+            html.classList.remove('sidebar-visible');
+            html.classList.add("sidebar-" + sidebar);
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Infrastructure Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles" title="Git repository" aria-label="Git repository">
+                            <i id="git-repository-button" class="fa fa-github"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles/edit/master/src/servers/identity-break-glass.md" title="Suggest an edit" aria-label="Suggest an edit">
+                            <i id="git-edit-button" class="fa fa-edit"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <h1 id="identity-break-glass"><a class="header" href="#identity-break-glass">Identity break-glass</a></h1>
+<p>Stalwart (<code>https://id.reilly.asia</code>) is the identity provider for the owner's services. It
+needs two hosts: <a href="bihar.html">bihar</a> runs it (namespace <code>identity</code>), and
+<a href="spindle-vps/README.html">spindle</a> is its public entrance. If either is down, single sign-on
+(SSO) fails. This page says how to sign in without it. Issue:
+<a href="https://github.com/hanthor/dotfiles/issues/514">#514</a>.</p>
+<pre><code>browser ─▶ id.reilly.asia ─▶ spindle Caddy ─ PROXY v2 ─▶ bihar `tailscale serve --tcp=8446` ─▶ Stalwart
+tailnet ─▶ bihar.manatee-basking.ts.net:8445 ─▶ Stalwart (admin)
+</code></pre>
+<blockquote>
+<p><strong>Status (2026-12-24):</strong> written from the manifests, not from a drill. Nobody has tested
+these logins with a host switched off.</p>
+</blockquote>
+<h2 id="what-still-works"><a class="header" href="#what-still-works">What still works</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>Down</th><th>SSO</th><th>Frappe (on bihar)</th><th>Matrix (on spindle)</th><th>Stalwart admin (on bihar)</th></tr></thead><tbody>
+<tr><td>Stalwart only</td><td>no</td><td><code>Administrator</code></td><td>password login</td><td>no</td></tr>
+<tr><td>spindle</td><td>no</td><td><code>Administrator</code>, over the tailnet</td><td><strong>down</strong></td><td>tailnet path</td></tr>
+<tr><td>bihar</td><td>no</td><td><strong>down</strong></td><td>password login</td><td><strong>down</strong></td></tr>
+</tbody></table>
+</div>
+<p>A break-glass login replaces SSO, not the host. When bihar is down, no login brings Frappe
+back: repair bihar, or restore Frappe from its backup.</p>
+<h2 id="logins"><a class="header" href="#logins">Logins</a></h2>
+<p>The passwords are in Bitwarden, never here.</p>
+<div class="table-wrapper"><table><thead><tr><th>Service</th><th>Where</th><th>Account</th><th>Password</th></tr></thead><tbody>
+<tr><td>Frappe</td><td><code>https://life.home.reilly.asia/login</code>, or <code>https://bihar.manatee-basking.ts.net:8444/login</code> if <code>home-proxy</code> is down (tailnet)</td><td><code>Administrator</code></td><td>Secret <code>life/life-secrets</code>, key <code>admin-password</code>. <a href="#copy-the-frappe-password-to-bitwarden">Copy it to Bitwarden</a></td></tr>
+<tr><td>Matrix</td><td>Any Matrix client, homeserver <code>reilly.asia</code>. The Fern client runs on bihar, so use another one when bihar is down</td><td>The owner's Matrix account</td><td>Its Matrix password, not the SSO password</td></tr>
+<tr><td>Stalwart</td><td><code>https://bihar.manatee-basking.ts.net:8445/admin</code> (tailnet; spindle answers 404 for <code>/admin</code>)</td><td>Bitwarden item <code>id.reilly.asia (Stalwart admin)</code></td><td>The same item, with a TOTP code after the <a href="stalwart-admin-hardening.html">hardening</a></td></tr>
+</tbody></table>
+</div>
+<ul>
+<li>
+<p><strong>Keep Matrix password login on</strong>, also after Matrix gets SSO
+(<a href="https://github.com/hanthor/dotfiles/issues/501">#501</a>). It is the only way in when
+bihar is down.</p>
+</li>
+<li>
+<p>The item <code>id.reilly.asia (Stalwart SSO)</code> is the owner's normal SSO account. It does not
+help when SSO is down.</p>
+</li>
+<li>
+<p>If the tailnet admin path fails but Stalwart runs, forward the port and open
+<code>http://localhost:18080/admin</code>. Sign-in on this URL and on the tailnet URL needs
+<a href="stalwart-admin-hardening.html#0-prepare-operator">step 0 of the hardening runbook</a>, so do that step
+before an outage:</p>
+<pre><code class="language-bash">kubectl --context karnataka-k3s -n identity port-forward svc/stalwart 18080:8080
+</code></pre>
+</li>
+</ul>
+<h3 id="copy-the-frappe-password-to-bitwarden"><a class="header" href="#copy-the-frappe-password-to-bitwarden">Copy the Frappe password to Bitwarden</a></h3>
+<p>Do this <strong>before</strong> an outage. <code>kubectl</code> needs karnataka's API server, so the Secret is not
+a sure source during one. This does not print the password:</p>
+<pre><code class="language-bash">export BW_SESSION=$(bw unlock --raw)
+kubectl --context karnataka-k3s -n life get secret life-secrets -o json |
+  jq '{type: 1, name: "life.home.reilly.asia (Frappe Administrator)", notes: null,
+       login: {username: "Administrator", password: (.data["admin-password"] | @base64d)}}' |
+  bw encode | bw create item &gt;/dev/null
+</code></pre>
+<p>Then sign in to Frappe once with the new item. Frappe reads the Secret only when it creates
+the site, so the two can differ. If the sign-in fails, set a new password at the prompt and
+put it in both places:</p>
+<pre><code class="language-bash">kubectl --context karnataka-k3s -n life exec -it deploy/frappe -c backend -- \
+  bench --site life set-admin-password
+</code></pre>
+<h2 id="dns-is-manual"><a class="header" href="#dns-is-manual">DNS is manual</a></h2>
+<p><code>id.reilly.asia</code> is a DNS-only A record in Cloudflare that points to spindle
+(<code>92.5.82.232</code>). Like <a href="spindle-vps/README.html#3-dns-cutover">spindle's other records</a>, a
+person changes it by hand. Nothing checks health or fails over.</p>
+<ul>
+<li><strong>bihar down:</strong> do not change DNS. The record points to spindle, not bihar.</li>
+<li><strong>spindle down:</strong> there is no second public entrance to point to. Use the logins above.
+If spindle is rebuilt with a new address, change the record by hand.</li>
+</ul>
+<p>Keep the name <code>id.reilly.asia</code>. <a href="stalwart-passkeys.html">Passkeys</a> and the OIDC issuer are bound to it.</p>
+<h2 id="decision-no-cold-standby-on-karnataka"><a class="header" href="#decision-no-cold-standby-on-karnataka">Decision: no cold standby on karnataka</a></h2>
+<p><strong>Recommended 2026-12-24: do not prepare a standby. Keep an off-host backup, and restore it
+on karnataka by hand only if bihar is gone for days.</strong> Nothing is deployed for this, so the
+decision is easy to reverse.</p>
+<div class="table-wrapper"><table><thead><tr><th></th><th>Cold standby (backup restore, not replication)</th><th>No standby</th></tr></thead><tbody>
+<tr><td>bihar down</td><td>SSO returns after a manual restore, but Frappe, its only user today, is down too</td><td>Matrix password login works</td></tr>
+<tr><td>spindle down</td><td>No help: the public entrance is gone</td><td>The same</td></tr>
+<tr><td>Data</td><td>Changes since the last backup are lost, including new passkeys and revoked access</td><td>No change</td></tr>
+<tr><td>Risk</td><td>Two live copies with different accounts if bihar returns</td><td>None</td></tr>
+<tr><td>Work</td><td>Volumes, manifests, regular drills, a switch in spindle's Caddy</td><td>None</td></tr>
+</tbody></table>
+</div>
+<p>Both hosts are in one k3s cluster, but that does not give failover: Stalwart's data is on
+bihar's disk, so the pod cannot start on karnataka without a restore.</p>
+<p>Look at this again when a service that does <strong>not</strong> run on bihar accepts only SSO, or when
+Frappe can run on karnataka.</p>
+<h3 id="if-bihar-is-gone-for-days"><a class="header" href="#if-bihar-is-gone-for-days">If bihar is gone for days</a></h3>
+<p>This depends on the backups in <a href="https://github.com/hanthor/dotfiles/issues/505">#505</a>.
+<strong>Until an off-host backup exists and a restore has been tested, losing bihar's disk loses
+every account, passkey and OAuth client.</strong> In outline (not tested):</p>
+<ol>
+<li>Make sure that bihar's copy cannot start again: keep bihar off, or its
+<code>deployment/stalwart</code> at 0 replicas.</li>
+<li>Through the cluster's git repository, not <code>kubectl apply</code>, give Stalwart new, empty
+volumes on karnataka. Restore the newest backup into them, with the Stalwart version
+that made it.</li>
+<li>On karnataka, forward tailnet TCP port 8446 to Stalwart's <code>http-proxy</code> port (8081).</li>
+<li>In spindle's Caddyfile, change the upstream of <code>id.reilly.asia</code> from bihar
+(<code>100.103.44.48:8446</code>) to karnataka (<code>100.66.158.127:8446</code>). Keep <code>proxy_protocol v2</code>.
+Reload Caddy. DNS does not change.</li>
+<li>Sign in at <code>https://id.reilly.asia/account</code>. Check for access that was revoked after the
+backup, and revoke it again. If step 4 of the <a href="stalwart-admin-hardening.html">hardening</a> was in the
+backup, that page does not work, and bihar's tailnet URL is gone. Forward the port as in
+<a href="#logins">Logins</a> and use <code>http://localhost:18080/account</code>, which step 0 of the hardening registers.</li>
+</ol>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../servers/identity-monitoring.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../servers/hives.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../servers/identity-monitoring.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../servers/hives.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+    </div>
+    </body>
+</html>

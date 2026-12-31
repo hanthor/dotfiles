@@ -1,0 +1,463 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Home k3s cluster - Infrastructure Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="James Reilly&#x27;s personal fleet (native dotfiles units) and the TunaOS infrastructure it administers">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" href="../highlight.css">
+        <link rel="stylesheet" href="../tomorrow-night.css">
+        <link rel="stylesheet" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root to javascript -->
+        <script>
+            var path_to_root = "../";
+            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                var theme = localStorage.getItem('mdbook-theme');
+                var sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            var theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            var sidebar = null;
+            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+            }
+            sidebar_toggle.checked = sidebar === 'visible';
+            html.classList.remove('sidebar-visible');
+            html.classList.add("sidebar-" + sidebar);
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Infrastructure Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles" title="Git repository" aria-label="Git repository">
+                            <i id="git-repository-button" class="fa fa-github"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles/edit/master/src/servers/home-k3s.md" title="Suggest an edit" aria-label="Suggest an edit">
+                            <i id="git-edit-button" class="fa fa-edit"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <h1 id="home-k3s-cluster"><a class="header" href="#home-k3s-cluster">Home k3s cluster</a></h1>
+<p>karnataka and bihar form <strong>one k3s cluster</strong> (v1.36.5+k3s1) since 2026-12-19:</p>
+<div class="table-wrapper"><table><thead><tr><th></th><th>karnataka</th><th>bihar</th></tr></thead><tbody>
+<tr><td>Role</td><td>the only server, embedded etcd</td><td>agent</td></tr>
+<tr><td>Service</td><td><code>k3s.service</code></td><td><code>k3s-agent.service</code></td></tr>
+<tr><td>Taint</td><td>none</td><td><code>tuna-os/slow-link=true:NoSchedule</code></td></tr>
+<tr><td>Config</td><td><code>/etc/rancher/k3s/config.yaml</code>, copy in <code>home-k3s/karnataka/</code></td><td><code>/etc/rancher/k3s/config.yaml</code> on the host only</td></tr>
+</tbody></table>
+</div>
+<p>The hosts are not on the same LAN, so all cluster traffic uses the tailnet. bihar's
+Wi-Fi uplink is slow, hence the taint.</p>
+<p><strong>What runs on the cluster is in git.</strong> Flux applies
+<a href="https://github.com/tuna-os/cluster">tuna-os/cluster</a> (CI, caches, hive-lite) and the
+private <code>hanthor/home-cluster</code> (personal services). etcd, snapshots and the restore
+steps are in tuna-os/cluster
+<a href="https://github.com/tuna-os/cluster/blob/main/docs/control-plane.md"><code>docs/control-plane.md</code></a>.</p>
+<blockquote>
+<p><strong>Do not run <code>home-k3s/bihar/install-host.sh</code> or <code>reset-k3s.sh</code>.</strong> They belong to
+the separate k3s server that bihar ran before 2026-12-19.</p>
+</blockquote>
+<h2 id="shared-design"><a class="header" href="#shared-design">Shared design</a></h2>
+<ul>
+<li>The k3s binary is in <code>/var/usrlocal/bin/k3s</code>. <code>/usr</code> is read-only on bootc.
+<code>k3s.service</code> waits for the tailnet (<code>k3s-wait-tailnet</code>).</li>
+<li>The API server, kubelet and node IP bind to the <strong>tailnet IP only</strong>.
+Flannel uses <code>tailscale0</code>.</li>
+<li>traefik and servicelb are disabled. Services are exposed with <code>tailscale serve</code>
+on karnataka.</li>
+<li>Pod DNS uses <code>resolv.conf</code> (1.1.1.1 and 1.0.0.1).</li>
+<li>SELinux on the host stays enforcing. The k3s SELinux module cannot be installed
+on bootc.</li>
+</ul>
+<h3 id="firewalld-required-without-these-rules-metrics-server-fails-and-pods-cannot-resolve-dns"><a class="header" href="#firewalld-required-without-these-rules-metrics-server-fails-and-pods-cannot-resolve-dns">firewalld (required: without these rules metrics-server fails and pods cannot resolve DNS)</a></h3>
+<pre><code class="language-bash"># cni0 goes in the internal zone; pods can reach the kubelet
+firewall-cmd --permanent --zone=internal --change-interface=cni0
+firewall-cmd --permanent --zone=internal --add-rich-rule='rule family=ipv4 source address=10.42.0.0/16 destination address=&lt;tailnet-ip&gt;/32 port port=10250 protocol=tcp accept'
+# pods can reach the internet
+firewall-cmd --permanent --new-policy k3s-pod-egress
+firewall-cmd --permanent --policy k3s-pod-egress --set-target CONTINUE
+firewall-cmd --permanent --policy k3s-pod-egress --add-ingress-zone internal
+firewall-cmd --permanent --policy k3s-pod-egress --add-egress-zone public
+firewall-cmd --permanent --policy k3s-pod-egress --add-rich-rule='rule family=ipv4 source address=10.42.0.0/16 accept'
+# karnataka only: API from the tailnet
+firewall-cmd --permanent --zone=public --add-rich-rule='rule family=ipv4 source address=100.64.0.0/10 destination address=&lt;tailnet-ip&gt;/32 port port=6443 protocol=tcp accept'
+</code></pre>
+<p>On karnataka, <a href="https://github.com/hanthor/dotfiles/blob/master/home-k3s/firewall.sh"><code>home-k3s/firewall.sh</code></a>
+manages these rules. <code>--check</code> is read-only. <code>--apply</code> never reloads firewalld.</p>
+<h4 id="activate-and-roll-back-pod-egress-on-karnataka"><a class="header" href="#activate-and-roll-back-pod-egress-on-karnataka">Activate and roll back pod egress on karnataka</a></h4>
+<p>firewalld creates policies only in the permanent configuration, so <code>k3s-pod-egress</code>
+starts to work at the next reload or boot. <strong>Do this only with a working console on
+karnataka</strong>, not over SSH alone. Run the commands as root from <code>home-k3s/</code>.</p>
+<ol>
+<li>
+<p>Look at the current state:</p>
+<pre><code class="language-bash">./firewall.sh --check                # success: the policy is already loaded
+./firewall-egress-bridge.sh --status # is the temporary bridge in use?
+grep FirewallBackend /etc/firewalld/firewalld.conf # stop if this is iptables
+diff &lt;(firewall-cmd --list-all-zones) &lt;(firewall-cmd --permanent --list-all-zones)
+</code></pre>
+<p>A reload drops every setting that is only in the runtime configuration, including
+the bridge. Understand each difference before you continue. If <code>--check</code> succeeds,
+a reload or boot has already loaded the policy: skip step 2, but still test the
+rollback.</p>
+</li>
+<li>
+<p>Stage the policy with <code>./firewall.sh --apply</code>. Exit status 1 with "Permanent
+k3s-pod-egress staged; runtime policy is absent" is expected here. Stop on any
+other error.</p>
+</li>
+<li>
+<p>Arm the rollback, then reload:</p>
+<pre><code class="language-bash">systemd-run --unit=k3s-pod-egress-rollback --on-active=10m /bin/sh -c \
+  'firewall-cmd --permanent --delete-policy=k3s-pod-egress &amp;&amp; firewall-cmd --reload'
+systemctl is-active k3s-pod-egress-rollback.timer &amp;&amp; firewall-cmd --reload
+</code></pre>
+</li>
+<li>
+<p>Run the checks below. The first time, let the timer fire: this tests the rollback.
+Make sure that the policy is gone and that a new SSH session works, then do steps
+2 and 3 again. When the checks pass, keep the policy:</p>
+<pre><code class="language-bash">systemctl stop k3s-pod-egress-rollback.timer
+./firewall-egress-bridge.sh --cleanup # only if --status showed a managed bridge
+</code></pre>
+</li>
+<li>
+<p>Reboot with the console open, and run the checks again. The timer does not survive a
+reboot, so recovery from here is by hand.</p>
+</li>
+</ol>
+<p>Checks:</p>
+<ul>
+<li>
+<p>Open a <strong>new</strong> SSH session from another machine.</p>
+</li>
+<li>
+<p><code>./firewall.sh --check</code> succeeds.</p>
+</li>
+<li>
+<p><code>firewall-cmd --info-policy=gateway-lan-to-world</code> shows <code>disable: yes</code>. If not, that
+wider policy can hide a fault in <code>k3s-pod-egress</code>.</p>
+</li>
+<li>
+<p>A pod gets HTTP status 200 (the taint keeps it off bihar):</p>
+<pre><code class="language-bash">kubectl run egress-check --rm -i --restart=Never --image=docker.io/curlimages/curl -- \
+  -sSL -m 20 -o /dev/null -w '%{http_code}\n' https://cloud-images.ubuntu.com/
+</code></pre>
+</li>
+</ul>
+<p>To recover from the console at any time (pods lose internet access again):</p>
+<pre><code class="language-bash">firewall-cmd --permanent --delete-policy=k3s-pod-egress &amp;&amp; firewall-cmd --reload
+# if firewalld does not start:
+firewall-offline-cmd --delete-policy=k3s-pod-egress &amp;&amp; systemctl restart firewalld
+</code></pre>
+<h2 id="secrets-encryption-at-rest"><a class="header" href="#secrets-encryption-at-rest">Secrets encryption at rest</a></h2>
+<p><code>secrets-encryption: true</code> in <code>home-k3s/karnataka/config.yaml</code> makes the API server encrypt
+Secrets before it writes them to etcd. It is set <strong>only on karnataka</strong>. bihar is an agent:
+it has no datastore, and <code>secrets-encryption</code> is a server option.</p>
+<p>What it does not protect:</p>
+<ul>
+<li>The key is on karnataka's own disk
+(<code>/var/lib/rancher/k3s/server/cred/encryption-config.json</code>).</li>
+<li>Each etcd snapshot also holds the key, encrypted with the server token. bihar has both the
+snapshot copies and that token (<code>/etc/rancher/k3s/join-token</code>), so a person who takes
+bihar's disk can still read the Secrets.</li>
+<li>Application data in volumes (Stalwart, MariaDB) is not encrypted.</li>
+</ul>
+<p>Only <a href="bihar.html#disk-encryption">disk encryption</a> covers these cases.</p>
+<h3 id="activate-on-karnataka"><a class="header" href="#activate-on-karnataka">Activate on karnataka</a></h3>
+<p>Merging the config does not change the host. The order is important: <code>enable</code> comes
+<strong>before</strong> the restart (<a href="https://docs.k3s.io/cli/secrets-encrypt#enable-secrets-encryption-on-an-existing-cluster">k3s procedure</a>).
+The API is unavailable during each restart; pods keep running. Run as root:</p>
+<ol>
+<li>
+<p>Take a snapshot and look at the current state:</p>
+<pre><code class="language-bash">k3s etcd-snapshot save --name pre-secrets-encryption
+k3s secrets-encrypt status   # Disabled, no configuration file found
+</code></pre>
+</li>
+<li>
+<p>Run <code>k3s secrets-encrypt enable</code>.</p>
+</li>
+<li>
+<p>Add <code>secrets-encryption: true</code> to <code>/etc/rancher/k3s/config.yaml</code>. Edit the file on the
+host; do not run <code>home-k3s/install-host.sh</code>, whose older config has no etcd settings.</p>
+</li>
+<li>
+<p>Restart, and check the state:</p>
+<pre><code class="language-bash">systemctl restart k3s
+k3s secrets-encrypt status   # Disabled, stage "start", all hashes match
+</code></pre>
+</li>
+<li>
+<p>Create the key and encrypt all existing Secrets:</p>
+<pre><code class="language-bash">k3s secrets-encrypt rotate-keys
+k3s secrets-encrypt status   # repeat until stage "reencrypt_finished"
+</code></pre>
+<p><strong>Then wait 15 minutes before you restart.</strong> etcd still has the old plain-text revisions
+until the API server compacts them (every 5 minutes, one interval behind). k3s
+defragments etcd when it starts, and that removes only revisions that are already
+compacted.</p>
+<pre><code class="language-bash">systemctl restart k3s
+k3s secrets-encrypt status   # Enabled, reencrypt_finished, all hashes match
+ls /var/lib/rancher/k3s/server/db/etcd/member/wal   # keep this list for step 6
+</code></pre>
+</li>
+<li>
+<p><code>status</code> says nothing about older copies on disk. When the cluster is healthy, remove
+the plain-text copies that are left:</p>
+<ul>
+<li>
+<p><strong>Snapshots from before the restart in step 5.</strong> Delete <code>pre-secrets-encryption</code>
+(<code>k3s etcd-snapshot ls</code>, then <code>k3s etcd-snapshot delete &lt;name&gt;</code>). The scheduled ones
+expire after two days on karnataka and three on bihar.</p>
+</li>
+<li>
+<p><strong>The old SQLite datastore.</strong> The change to etcd on 2026-12-19 renamed it to
+<code>state.db.migrated</code>. Nothing uses it and it does not expire:</p>
+<pre><code class="language-bash">ls -la /var/lib/rancher/k3s/server/db/
+rm -f /var/lib/rancher/k3s/server/db/state.db{.migrated,-wal,-shm}
+</code></pre>
+</li>
+<li>
+<p><strong>Old etcd directories.</strong> A snapshot restore leaves <code>etcd-old-&lt;timestamp&gt;</code>. Look in the
+list above and in <code>/var/lib/tuna-ci-scratch/</code>, and delete each one you find. Do <strong>not</strong>
+delete <code>/var/lib/tuna-ci-scratch/k3s-etcd</code>: that is the live data.</p>
+</li>
+<li>
+<p><strong>Data hidden under the etcd mount.</strong> The live directory is a bind mount, so files from
+before the move to that disk can still be below it. Look without unmounting:</p>
+<pre><code class="language-bash">mountpoint /var/lib/rancher/k3s/server/db/etcd &amp;&amp;
+  mkdir -p /run/var-below &amp;&amp; mount --bind /var /run/var-below &amp;&amp;
+  ls -la /run/var-below/lib/rancher/k3s/server/db/etcd/
+</code></pre>
+<p>If it says "is not a mountpoint", stop: that directory is the live data. If the list
+shows a <code>member</code> directory, delete it, only through the <code>/run/var-below</code> path:</p>
+<pre><code class="language-bash">rm -r /run/var-below/lib/rancher/k3s/server/db/etcd/member
+</code></pre>
+<p>Then run <code>umount /run/var-below</code>.</p>
+</li>
+<li>
+<p><strong>etcd's write-ahead log.</strong> It holds recent writes, also the plain-text ones. Do not
+delete it: etcd replaces the files itself. This is complete when no <code>.wal</code> file from the
+list in step 5 is left.</p>
+</li>
+<li>
+<p><strong>bihar.</strong> <code>/var/backups/bihar-pre-join</code> has the state of its former server and does not
+expire. Also look for <code>/var/lib/rancher/k3s/server/db</code>, which an agent does not need. The
+owner decides when to delete them.</p>
+</li>
+</ul>
+<p>Deleted data can stay readable on the disk blocks for some time. Only disk encryption
+covers that.</p>
+</li>
+</ol>
+<p>To rotate the key later, do step 5 only.</p>
+<p>To turn encryption off, do <strong>not</strong> just remove the option: the API server then cannot read
+the Secrets. Run <code>k3s secrets-encrypt disable</code>, restart, and run
+<code>k3s secrets-encrypt reencrypt --force --skip</code>.</p>
+<h2 id="history-two-clusters-and-kubestellar-until-2026-12-19"><a class="header" href="#history-two-clusters-and-kubestellar-until-2026-12-19">History: two clusters and KubeStellar (until 2026-12-19)</a></h2>
+<blockquote>
+<p>bihar was a separate cluster and the KubeStellar hub. The hub is gone. Its agents
+(<code>open-cluster-management*</code> namespaces) still run on karnataka with nothing to
+connect to. The rest of this section describes the old setup.</p>
+</blockquote>
+<p>KubeStellar 0.30.2 core chart (<code>oci://ghcr.io/kubestellar/kubestellar/core-chart</code>):</p>
+<ul>
+<li><strong>ITS <code>its1</code>:</strong> vcluster with the OCM cluster-manager.</li>
+<li><strong>WDS <code>wds1</code>:</strong> where you apply workloads.</li>
+<li>Both are served at <code>https://&lt;name&gt;.100.103.44.48.sslip.io:9443</code>. Port 9443 is open
+to the tailnet only.</li>
+<li>kubectl contexts on bihar: <code>bihar</code>, <code>its1</code>, <code>wds1</code> (in <code>~/.kube/config</code>).</li>
+<li>The join command is in <code>bihar:~/.kube/its1-join.cmd</code>. <strong>It is a secret.</strong></li>
+</ul>
+<p>Workload execution clusters (joined with <code>clusteradm</code> 1.0.0 <code>--singleton</code>):</p>
+<div class="table-wrapper"><table><thead><tr><th>Cluster</th><th>Labels</th></tr></thead><tbody>
+<tr><td>bihar</td><td><code>location-group=home name=bihar cpu=intel role=hub</code></td></tr>
+<tr><td>karnataka</td><td><code>location-group=home name=karnataka cpu=amd gpu=amd kubevirt=true</code></td></tr>
+</tbody></table>
+</div>
+<p>Use it like this: apply manifests with <code>kubectl --context wds1</code>, and add a
+<code>BindingPolicy</code> with a <code>clusterSelectors</code> label match. Set
+<code>wantSingletonReportedState: true</code> to get status back from one cluster. Notes are
+in <a href="https://github.com/hanthor/dotfiles/blob/master/home-k3s/bihar/KUBESTELLAR.md"><code>home-k3s/bihar/KUBESTELLAR.md</code></a>.</p>
+<h3 id="problems-found-during-installation-2026-11-17"><a class="header" href="#problems-found-during-installation-2026-11-17">Problems found during installation (2026-11-17)</a></h3>
+<ul>
+<li>If metrics-server is not ready, the KubeFlex hooks fail with "stale GroupVersion
+discovery". Correct the firewall, then restart <code>kubeflex-controller-manager</code>.</li>
+<li>A failed <code>ks-core</code> release stopped on the uninstall-postgresql hook. To recover,
+run <code>helm uninstall ks-core --no-hooks</code>, delete the <code>kubeflex-system</code>,
+<code>its1-system</code> and <code>wds1-system</code> namespaces, then install again.</li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../servers/karnataka.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../servers/stalwart-dcr.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../servers/karnataka.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../servers/stalwart-dcr.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+    </div>
+    </body>
+</html>

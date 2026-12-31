@@ -1,0 +1,281 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Karnataka - Infrastructure Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="James Reilly&#x27;s personal fleet (native dotfiles units) and the TunaOS infrastructure it administers">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" href="../highlight.css">
+        <link rel="stylesheet" href="../tomorrow-night.css">
+        <link rel="stylesheet" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root to javascript -->
+        <script>
+            var path_to_root = "../";
+            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                var theme = localStorage.getItem('mdbook-theme');
+                var sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            var theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            var sidebar = null;
+            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+            }
+            sidebar_toggle.checked = sidebar === 'visible';
+            html.classList.remove('sidebar-visible');
+            html.classList.add("sidebar-" + sidebar);
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Infrastructure Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles" title="Git repository" aria-label="Git repository">
+                            <i id="git-repository-button" class="fa fa-github"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles/edit/master/src/servers/karnataka.md" title="Suggest an edit" aria-label="Suggest an edit">
+                            <i id="git-edit-button" class="fa fa-edit"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <h1 id="karnataka"><a class="header" href="#karnataka">Karnataka</a></h1>
+<p>The main home workload server and the only server of the home k3s cluster: KubeVirt,
+CI, Konflux, Corral and hive-lite. Since late 2026-10 it runs Bluefin, not Talos. The
+<a href="../archive/talos-home-cluster/karnataka/README.html">Talos page</a> is archived.</p>
+<div class="table-wrapper"><table><thead><tr><th></th><th></th></tr></thead><tbody>
+<tr><td>Hardware</td><td>AMD Strix Halo APU (32 threads, integrated GPU), 125 GB of RAM</td></tr>
+<tr><td>Disks</td><td>Root NVMe, 912 GB (<code>/var</code>): 88% used, 105 GB free on 2026-12-22. Second NVMe, 916 GB (<code>/var/lib/tuna-ci-scratch</code>): 42% used</td></tr>
+<tr><td>OS</td><td>Bluefin <code>ghcr.io/projectbluefin/utah:testing</code></td></tr>
+<tr><td>Tailnet</td><td><code>karnataka</code> / <code>100.66.158.127</code></td></tr>
+<tr><td>Access</td><td><code>ssh james@karnataka</code> (passwordless sudo).</td></tr>
+<tr><td>Dotfiles units</td><td>Yes: <a href="https://github.com/hanthor/dotfiles/blob/master/host_vars/karnataka.yml"><code>host_vars/karnataka.yml</code></a></td></tr>
+</tbody></table>
+</div>
+<h2 id="k3s"><a class="header" href="#k3s">k3s</a></h2>
+<p>k3s v1.36.5+k3s1 is the cluster's only server, with embedded etcd. It runs as a binary in <code>/var/usrlocal/bin</code>. It binds to the tailnet IP
+only, uses flannel on <code>tailscale0</code>, and has traefik and servicelb disabled. The kit is in
+<a href="https://github.com/hanthor/dotfiles/tree/master/home-k3s/karnataka"><code>home-k3s/karnataka/</code></a>:</p>
+<ul>
+<li><code>install-host.sh</code> installs k3s.</li>
+<li><code>apply-stack.sh</code> installs KubeVirt v1.9.1, CDI v1.66.1, corral-web, the AMD GPU
+device plugin and Lemonade.</li>
+</ul>
+<p>See <a href="home-k3s.html">Home k3s cluster</a> for the design and the firewalld rules. etcd, snapshots
+and the restore steps: tuna-os/cluster
+<a href="https://github.com/tuna-os/cluster/blob/main/docs/control-plane.md"><code>docs/control-plane.md</code></a>.</p>
+<h3 id="workloads-2026-12-22"><a class="header" href="#workloads-2026-12-22">Workloads (2026-12-22)</a></h3>
+<p>"In git" names the repository Flux applies. Change those there, not with <code>kubectl</code>.</p>
+<div class="table-wrapper"><table><thead><tr><th>Namespace</th><th>What</th><th>In git</th></tr></thead><tbody>
+<tr><td><code>corral-vms</code></td><td>KubeVirt VMs: <code>messages</code> (running), <code>mandelbrot-visual</code> and <code>try-tuna-bootc-builder</code> (stopped), and the <code>macos-beeper*</code> disks. <strong>punjab</strong> is gone from here</td><td>no</td></tr>
+<tr><td><code>corral</code></td><td><code>corral-web</code> (VM manager UI) and its Tailscale sidecar</td><td>home-cluster</td></tr>
+<tr><td><code>beeper-bridges</code>, <code>beeper-mcp</code></td><td><code>rustpush</code> (iMessage bridge) and the Beeper MCP server</td><td><code>beeper-mcp</code>: home-cluster</td></tr>
+<tr><td><code>front-door</code>, <code>beale</code>, <code>lemonade</code></td><td>Link page and redirects, course site, AMD LLM server (1 replica wanted, none ready)</td><td>no</td></tr>
+<tr><td><code>hive-lite</code></td><td>hive-lite's <code>reef</code> spoke and its agent sessions</td><td>tuna-os/cluster</td></tr>
+<tr><td><code>pac-tuna-os</code>, <code>pipelines-as-code</code></td><td>Pull-request checks</td><td><code>pac-tuna-os</code>: tuna-os/cluster</td></tr>
+<tr><td><code>default-tenant</code>, <code>konflux-*</code>, <code>*-service</code>, <code>tekton-*</code></td><td>Konflux builds for utah-packages</td><td>placement and admission only: tuna-os/cluster</td></tr>
+<tr><td><code>kueue-system</code>, <code>tekton-kueue</code></td><td>Admission queue for builds and checks</td><td>tuna-os/cluster</td></tr>
+<tr><td><code>arc-systems</code>, <code>tuna-ci</code>, <code>tuna-ci-storage</code></td><td>GitHub Actions runner scale sets <code>tuna-ci-24.04</code>, <code>tuna-ci-26.04</code> (max 2 each), <code>tuna-ci-bihar</code> (4), <code>tuna-iso-gpu</code> (1)</td><td>described in tuna-os/cluster, not applied by Flux</td></tr>
+<tr><td><code>flux-system</code>, <code>cluster-observer</code></td><td>Flux, and the health checks</td><td>tuna-os/cluster</td></tr>
+</tbody></table>
+</div>
+<p>Frappe LMS (<code>lms</code>) is gone: the namespace no longer exists.</p>
+<p><code>tailscale serve</code> (tailnet only):</p>
+<ul>
+<li><code>:80</code> goes to front-door.</li>
+<li><code>:443</code> goes to corral-web.</li>
+<li><code>:8443</code> still points at the removed LMS service.</li>
+<li><code>:8444</code> goes to <code>127.0.0.1:8080</code> (RaveBSD books).</li>
+<li><code>:13305</code> goes to Lemonade.</li>
+<li><code>:23373</code> goes to the Beeper MCP server.</li>
+</ul>
+<h2 id="hive-lite"><a class="header" href="#hive-lite">hive-lite</a></h2>
+<p><a href="https://github.com/tuna-os/hive-lite">hive-lite</a> maintains the <code>tuna-os</code> repositories.</p>
+<ul>
+<li><strong>school</strong> runs as the user unit <code>hive-lite@school</code>, configured in
+<code>~/.config/hive-lite/school/hive.toml</code>. Its agent sessions are podman containers.</li>
+<li><strong>reef</strong> runs in the cluster (namespace <code>hive-lite</code>); its sessions are Jobs.</li>
+</ul>
+<p>The <a href="hives.html">hives</a> it replaced do not run here any more.</p>
+<h2 id="notes"><a class="header" href="#notes">Notes</a></h2>
+<ul>
+<li><strong>Disk:</strong> <code>/var</code> is the tight disk; keep at least 100 GB free. The kubelet, container
+images and new local volumes use the second NVMe, so Kubernetes does not notice when
+<code>/var</code> fills up. Host timers do (<code>hive-lite-headroom</code>, <code>hive-lite-trim-cargo</code>).</li>
+<li>The second NVMe also holds etcd. Heavy writes there have restarted k3s.</li>
+<li><strong>Tailscale DNS warning</strong> (<a href="https://github.com/hanthor/dotfiles/issues/354">#354</a>): the
+symptoms match a false positive in Tailscale before 1.100; confirm on the host with the
+<a href="../roles/tailscale.html#cant-reach-the-configured-dns-servers">read-only checks</a> before
+changing tailnet DNS or restarting <code>tailscaled</code>.</li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../servers/bihar-sso.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../servers/home-k3s.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../servers/bihar-sso.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../servers/home-k3s.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+    </div>
+    </body>
+</html>

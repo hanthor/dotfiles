@@ -1,0 +1,444 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Stalwart: open client registration - Infrastructure Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="James Reilly&#x27;s personal fleet (native dotfiles units) and the TunaOS infrastructure it administers">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon.svg">
+        <link rel="shortcut icon" href="../favicon.png">
+        <link rel="stylesheet" href="../css/variables.css">
+        <link rel="stylesheet" href="../css/general.css">
+        <link rel="stylesheet" href="../css/chrome.css">
+        <link rel="stylesheet" href="../css/print.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../FontAwesome/css/font-awesome.css">
+        <link rel="stylesheet" href="../fonts/fonts.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" href="../highlight.css">
+        <link rel="stylesheet" href="../tomorrow-night.css">
+        <link rel="stylesheet" href="../ayu-highlight.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root to javascript -->
+        <script>
+            var path_to_root = "../";
+            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc.js"></script>
+    </head>
+    <body>
+    <div id="body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                var theme = localStorage.getItem('mdbook-theme');
+                var sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            var theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            var sidebar = null;
+            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+            }
+            sidebar_toggle.checked = sidebar === 'visible';
+            html.classList.remove('sidebar-visible');
+            html.classList.add("sidebar-" + sidebar);
+        </script>
+
+        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="menu-bar-hover-placeholder"></div>
+                <div id="menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
+                            <i class="fa fa-bars"></i>
+                        </label>
+                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
+                            <i class="fa fa-paint-brush"></i>
+                        </button>
+                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        </ul>
+                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
+                            <i class="fa fa-search"></i>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Infrastructure Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <i id="print-button" class="fa fa-print"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles" title="Git repository" aria-label="Git repository">
+                            <i id="git-repository-button" class="fa fa-github"></i>
+                        </a>
+                        <a href="https://github.com/hanthor/dotfiles/edit/master/src/servers/stalwart-dcr.md" title="Suggest an edit" aria-label="Suggest an edit">
+                            <i id="git-edit-button" class="fa fa-edit"></i>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="search-wrapper" class="hidden">
+                    <form id="searchbar-outer" class="searchbar-outer">
+                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                    </form>
+                    <div id="searchresults-outer" class="searchresults-outer hidden">
+                        <div id="searchresults-header" class="searchresults-header"></div>
+                        <ul id="searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="content" class="content">
+                    <main>
+                        <h1 id="stalwart-open-client-registration"><a class="header" href="#stalwart-open-client-registration">Stalwart: open client registration</a></h1>
+<p>Decision record for <a href="https://github.com/hanthor/dotfiles/issues/509">#509</a>, 2026-12-24.
+Status: <strong>recommended, not applied</strong>. Applying it is an operator step on the live server.</p>
+<p><strong>Decision:</strong> refuse <code>/auth/register</code> on every Stalwart listener, keep client-ID metadata documents
+disabled, and pre-register the few clients we need. One setting does it, and one undoes it.</p>
+<p>The public listener alone is not enough. The tailnet and every pod in the cluster, including
+pull-request builds, reach the other listener, and a client ID issued there also works on the public issuer.</p>
+<h2 id="what-is-really-exposed"><a class="header" href="#what-is-really-exposed">What is really exposed</a></h2>
+<p>Read from the Stalwart v1.3.1 source and tested on a throwaway instance of the <code>v1.3.1</code> image's
+binary. The live server was not probed, apart from reading its public discovery document.</p>
+<div class="table-wrapper"><table><thead><tr><th>Concern in the issue</th><th>Stalwart v1.3.1</th></tr></thead><tbody>
+<tr><td>Arbitrary redirect URI</td><td>No. An anonymous client may use only <code>http://127.0.0.1/…</code>, <code>http://[::1]/…</code> or a private scheme with a dot in it. An <code>https</code> redirect gets 400.</td></tr>
+<tr><td>Registry growth</td><td>No. The client ID (<code>swc1.…</code>) is the encrypted metadata itself. Nothing is stored.</td></tr>
+<tr><td>Metadata documents</td><td><code>clientMetadataDocuments</code> is <code>Disabled</code> by default. Discovery always says they are supported, whatever the setting. Confirm the live value <a href="#apply">below</a>.</td></tr>
+<tr><td>Arbitrary client name</td><td><strong>Yes.</strong> The consent page marks the client "Unverified application", but shows the name it chose.</td></tr>
+<tr><td>Phishing</td><td><strong>Yes, through the device grant</strong>, which needs no redirect.</td></tr>
+</tbody></table>
+</div>
+<p>The attack: register "TunaOS sign-in" with the scope <code>urn:stalwart:oauth:scope:full</code>, start a device
+sign-in, and send the owner the <code>https://id.reilly.asia/device/?code=…</code> link. The link is genuine. If the
+owner approves, the attacker holds a token and a refresh token with the owner's full access. In the test,
+that token could use the admin API. The device page has no redirect host to show.</p>
+<h2 id="which-clients-need-registration"><a class="header" href="#which-clients-need-registration">Which clients need registration</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>Client</th><th>Needs it?</th><th>Instead</th></tr></thead><tbody>
+<tr><td>Frappe (<code>frappe-life</code>), Spindle (<code>spindle</code>)</td><td>No</td><td>Already registered, with a secret</td></tr>
+<tr><td>Agents using the life hub's MCP server</td><td>No</td><td>They register with Frappe, not with Stalwart</td></tr>
+<tr><td>tuna-auth, one client per machine</td><td>No</td><td>Its broker reads a fixed <code>client_id</code> from its configuration. Its registration request is not wired in, and v1.3.1 refuses it anyway (no <code>redirect_uris</code>: 400).</td></tr>
+<tr><td>GOA OAuth mail provider</td><td>By design, yes; <a href="https://github.com/tuna-os/tuna-desktop/blob/main/docs/design/accounts-sso.md">not built yet</a></td><td>One shared public client, <code>tuna-accounts</code>. The provider needs a way to be given a client ID.</td></tr>
+<tr><td><code>stalwart-cli</code></td><td>Only for its default sign-in, with no user, token or client ID given. It registers a client named "Stalwart CLI".</td><td><code>STALWART_USER</code> and the password, as <a href="#apply">below</a>, or an API key once the administrator has TOTP</td></tr>
+</tbody></table>
+</div>
+<p>So no service in use today should break, but <strong><code>stalwart-cli</code> commands without a user stop working</strong>: they
+end with <code>client registration refused: HTTP 403</code>. The interactive console (<code>stalwart-cli</code> with no arguments,
+or <code>stalwart-cli tui</code>) asks for a user name and password instead. A client ID it saved earlier works until the encryption key is
+<a href="#what-the-block-leaves-open">replaced</a>. Do not pre-register a client for it (<code>--client-id</code>): it needs the
+scope <code>full</code>, so anyone could use that known ID for the device attack, and it would show as verified.</p>
+<p>The tailnet URL is no way around the block, for the CLI or any other client that uses discovery. Discovery
+always gives the public address, <code>https://id.reilly.asia/auth/register</code>.</p>
+<p>There is also a later cost: GOA cannot add an account on this server until it
+accepts a client ID, and a shared client loses the per-machine name on the consent page. Other people's
+Stalwart servers are not affected.</p>
+<h2 id="options"><a class="header" href="#options">Options</a></h2>
+<div class="table-wrapper"><table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>Refuse registration on every listener</strong></td><td><strong>Chosen.</strong> Stops new anonymous clients, except for <a href="#what-the-block-leaves-open">one gap</a>. Needs no new software.</td></tr>
+<tr><td>Refuse it on the public listener only</td><td>Leaves it open to the tailnet and to every pod, and nothing needs it there.</td></tr>
+<tr><td>Initial access token</td><td>Not available for public clients in v1.3.1. Clients with a secret already need a signed-in account with permission to create clients.</td></tr>
+<tr><td>Loopback and private-scheme redirects only</td><td>Already enforced, and does not stop the device grant.</td></tr>
+<tr><td>Expire unused clients</td><td>Nothing is stored to expire. <code>expiresAt</code> exists only on pre-registered clients.</td></tr>
+<tr><td>Full redirect host on the consent page</td><td>Already shown for the browser flow. The device flow has none.</td></tr>
+<tr><td>Rate limit</td><td>Already there: 100 anonymous requests a minute per IP by default, shared by all endpoints. One registration is enough for the attack.</td></tr>
+<tr><td>Alert on new clients</td><td>Useful as a second layer. Stalwart logs <code>auth.client-registration</code> with the client's IP, and a <code>WebHook</code> can send it. After the block, only a client that Stalwart sees as loopback can cause it, so each event needs a look.</td></tr>
+<tr><td>Block it in spindle's Caddy</td><td>Works too, but only for the public path, and the rule would be on another host, away from Stalwart's settings.</td></tr>
+</tbody></table>
+</div>
+<h2 id="apply"><a class="header" href="#apply">Apply</a></h2>
+<p>Needs <a href="https://github.com/stalwartlabs/cli"><code>stalwart-cli</code></a> (tested with v2.0.2), a tailnet machine, and the
+Bitwarden item <code>id.reilly.asia (Stalwart admin)</code>. The CLI asks for the password. It also needs <code>jq</code>.</p>
+<p><strong>After step 1 of the <a href="stalwart-admin-hardening.html">administrator hardening</a></strong> the password alone no longer
+works in the CLI, because TOTP is on. For every command on this page, run <code>unset STALWART_USER</code> and use the
+<a href="stalwart-admin-hardening.html#temporary-api-key">temporary API key</a>.</p>
+<p>This block and the <a href="stalwart-token-policy.html">token policy</a> can be applied in either order: the commands on
+both pages use the user name and password. Only
+<a href="stalwart-token-policy.html#revocation-of-a-live-token">check 14</a> of the token policy must come before this
+block, because it needs the CLI's browser sign-in, which the block stops.</p>
+<pre><code class="language-bash">export STALWART_URL=https://bihar.manatee-basking.ts.net:8445
+export STALWART_USER=&lt;admin user name&gt;
+
+# 1. Look first. "Client ID Metadata Documents" should be Disabled.
+stalwart-cli get Http
+stalwart-cli get OidcProvider
+
+# 2. Refuse registration on every listener. This adds the rule to those already there.
+RULE="starts_with(path, '/auth/register')"
+stalwart-cli get Http --fields allowedEndpoints --json |
+  jq --arg rule "$RULE" '.allowedEndpoints
+    | .match |= with_entries(select(.value.if != $rule))
+    | .match += {(([.match | keys[] | tonumber] | max // -1) + 1 | tostring): {if: $rule, then: "403"}}
+    | {allowedEndpoints: .}' | tee /tmp/dcr-block.json
+stalwart-cli update Http --file /tmp/dcr-block.json
+
+# 3. Only if step 1 did not show Disabled.
+stalwart-cli update OidcProvider --json '{"clientMetadataDocuments":"disabled"}'
+
+# 4. Without this, the saved settings do not take effect.
+stalwart-cli create Action --json '{"@type":"ReloadSettings"}'
+</code></pre>
+<ul>
+<li>The update replaces the whole "Allowed endpoints" value, so look at what step 2 prints: it must still hold
+the rules that were there, such as the one from the
+<a href="stalwart-admin-hardening.html#4-close-the-admin-paths-on-the-public-listener-operator">administrator hardening</a>.
+The first rule that matches wins, so no rule before this one may allow <code>/auth/register</code>.</li>
+<li>Keep <code>starts_with</code>. <code>/auth/register/</code> and <code>/auth/register/x</code> also register a client, so an exact match
+can be bypassed.</li>
+<li>The rule does not apply to loopback clients (Stalwart's lockout protection), so do not test it through
+<code>kubectl port-forward</code>.</li>
+</ul>
+<h2 id="check"><a class="header" href="#check">Check</a></h2>
+<p>Run it from a tailnet machine. For each address, expect <code>403</code> three times, then <code>200</code>. Before the change,
+the first three give <code>201</code>. The first address is the public path, on listener <code>http-proxy</code>. The second is the
+tailnet path. It leads to listener <code>http</code>, which the pods can also reach, until the
+<a href="stalwart-client-ip.html#rollout">client-IP rollout</a>. After that, it leads to <code>http-proxy</code> too, and no pod except
+<code>home-proxy</code> may connect to Stalwart directly: the <a href="#close-the-loopback-gap">pod check</a> tests that.</p>
+<pre><code class="language-bash">for u in https://id.reilly.asia https://bihar.manatee-basking.ts.net:8445; do
+  for p in /auth/register /auth/register/ /auth/register/x; do
+    curl -s -o /dev/null -w "%{http_code} $u$p\n" -H 'Content-Type: application/json' \
+      -d '{"client_name":"dcr-check","redirect_uris":["http://127.0.0.1/cb"]}' "$u$p"
+  done
+  curl -s -o /dev/null -w "%{http_code} $u discovery\n" "$u/.well-known/openid-configuration"
+done
+</code></pre>
+<p>Then sign in to Frappe once, and to Stalwart's <code>/admin</code> page on the tailnet URL. That page needs
+<a href="stalwart-admin-hardening.html#0-prepare-operator">step 0 of the administrator hardening</a>.</p>
+<h2 id="undo"><a class="header" href="#undo">Undo</a></h2>
+<p>This removes only the registration rule. Do not reset the whole value: that also removes the
+administrator hardening's rule.</p>
+<pre><code class="language-bash">RULE="starts_with(path, '/auth/register')"
+stalwart-cli get Http --fields allowedEndpoints --json |
+  jq --arg rule "$RULE" '{allowedEndpoints: (.allowedEndpoints
+    | .match |= with_entries(select(.value.if != $rule)))}' | tee /tmp/dcr-block.json
+stalwart-cli update Http --file /tmp/dcr-block.json
+stalwart-cli create Action --json '{"@type":"ReloadSettings"}'
+</code></pre>
+<h2 id="what-the-block-leaves-open"><a class="header" href="#what-the-block-leaves-open">What the block leaves open</a></h2>
+<ul>
+<li><strong>Client IDs issued before the block keep working</strong>, including for the device attack. They never expire.
+The only way to cancel them is to replace <code>OidcProvider.encryptionKey</code> and reload. That key also encrypts
+every OAuth token, so everyone must sign in again; pre-registered clients stay. It cannot be undone
+without the old key. <strong>Do this last</strong>, at a quiet moment, when the block, the NetworkPolicy and the tailnet
+access rule are in place and every check on this page passes. If any path is still open, someone can get a
+client ID under the new key, and only another replacement cancels it.</li>
+<li><strong>A client that claims to be loopback can still register.</strong> Stalwart never applies the rule to loopback
+addresses, and the <code>http-proxy</code> listener (8081) believes the address in the PROXY header of any connection
+from the pod network. So a pod can send a false header with <code>127.0.0.1</code> and get <code>201</code>. In the test, this
+worked. Spindle's Caddy writes the real address, so the internet cannot do this.
+There are two ways to reach that listener, and each needs its own fix <a href="#close-the-loopback-gap">below</a>:
+<ul>
+<li><em>Directly on port 8081</em>, from any pod. The NetworkPolicy stops this.</li>
+<li><em>Through bihar's tailnet port 8446.</em> <code>tailscale serve</code> passes the bytes on, with the false header, and
+Stalwart sees a connection from its own node, which the NetworkPolicy allows. Tailnet devices can probably
+do this. So can pods on karnataka, which runs the pull-request builds: they reach the tailnet through
+their node. The tailnet access rule stops both.</li>
+</ul>
+</li>
+<li><strong>Until these are closed, and as a habit:</strong> never approve a device code you did not start yourself.</li>
+</ul>
+<h3 id="close-the-loopback-gap"><a class="header" href="#close-the-loopback-gap">Close the loopback gap</a></h3>
+<p><strong>Pods need both steps.</strong> The NetworkPolicy alone leaves port 8446 open to them. Neither step is tested.</p>
+<p><strong>1. NetworkPolicy.</strong> Use the one in
+<a href="stalwart-client-ip.html#who-can-connect">Stalwart client IPs and auto-ban</a>. It lets only <code>home-proxy</code> reach
+port 8081, and no pod reach 8080. <strong>Follow steps 1 to 3 of <a href="stalwart-client-ip.html#rollout">its rollout</a></strong>:
+the policy and the move of <code>home-proxy</code> to 8081 must land together, or <code>id.home.reilly.asia</code> stops working.
+An earlier version of this page gave a policy named <code>stalwart-no-pods-on-proxy-port</code>. If it is applied,
+remove it in that same change. The two do not work together.</p>
+<p>The public path should keep working, because k3s always lets a node reach its own pods and
+<code>tailscale serve</code> runs on the same node.</p>
+<p><strong>2. Tailnet access rule.</strong> In the Tailscale admin console, change the access rules so that only spindle can
+reach <code>100.103.44.48:8446</code>.</p>
+<ul>
+<li>Tailscale rules only allow; they cannot deny. A new rule for spindle has no effect while a wider rule, such as
+"everything to everything", still covers the port. Narrow the wider rule.</li>
+<li>The rule must also leave out karnataka and bihar, not only personal devices.</li>
+<li>Leave the other ports as they are. The cluster's own traffic uses the tailnet.</li>
+</ul>
+<p>The rule does not cover pods on bihar itself: their traffic to bihar's own address never enters the tailnet.
+There, bihar's firewall must refuse them. The <a href="home-k3s.html">documented rules</a> open only the kubelet port to
+pods, so it should; the pod check below tests it.</p>
+<p><strong>3. Check.</strong> Run the public <a href="#check">check</a> again: it must still give the same results, which also shows that
+spindle still gets through. Then run these two, which send a false header.</p>
+<p>From the tailnet machine that just ran the public check (not spindle), with curl 8.2 or later. Expect <code>000</code>
+with exit 7 or 28 (no connection):</p>
+<pre><code class="language-bash">curl -s -m 10 -o /dev/null -w '%{http_code} exit=%{exitcode}\n' --haproxy-clientip 127.0.0.1 \
+  -H 'Content-Type: application/json' \
+  -d '{"client_name":"dcr-check","redirect_uris":["http://127.0.0.1/cb"]}' \
+  http://100.103.44.48:8446/auth/register
+</code></pre>
+<p>From a pod on each node:</p>
+<pre><code class="language-bash">cat &gt; /tmp/dcr-pod-check.sh &lt;&lt;'SH'
+curl -sk -m 10 -o /dev/null -w "%{http_code} control\n" https://kubernetes.default.svc/
+try() {
+  curl -s -m 10 -o /dev/null -w "%{http_code} exit=%{exitcode} $1\n" -H 'Content-Type: application/json' \
+    -d '{"client_name":"dcr-check","redirect_uris":["http://127.0.0.1/cb"]}' "$@"
+}
+try http://stalwart.identity.svc:8080/auth/register
+try http://stalwart.identity.svc:8081/auth/register --haproxy-clientip 127.0.0.1
+try http://100.103.44.48:8446/auth/register --haproxy-clientip 127.0.0.1
+true
+SH
+for node in karnataka bihar; do
+  echo "== $node"
+  kubectl --context karnataka-k3s -n default run "dcr-check-$node" --rm -i --restart=Never \
+    --pod-running-timeout=5m --image=docker.io/curlimages/curl:8.18.0 \
+    --overrides="{\"apiVersion\":\"v1\",\"spec\":{\"nodeName\":\"$node\"}}" \
+    --command -- sh -c "$(cat /tmp/dcr-pod-check.sh)"
+done
+</code></pre>
+<p>Expect, on both nodes:</p>
+<div class="table-wrapper"><table><thead><tr><th>Line</th><th>Expect</th><th>Otherwise</th></tr></thead><tbody>
+<tr><td>control</td><td><code>401</code> or <code>403</code></td><td><code>000</code>: the pod has no working network or DNS, so the other results prove nothing</td></tr>
+<tr><td>8080</td><td><code>000</code></td><td>Any other code: the NetworkPolicy does not work, or the old one is still there</td></tr>
+<tr><td>8081</td><td><code>000</code></td><td>Any other code: the NetworkPolicy does not work</td></tr>
+<tr><td>8446</td><td><code>000</code></td><td>Any other code on karnataka: the access rule is still too wide. On bihar: its firewall lets pods in</td></tr>
+</tbody></table>
+</div>
+<p>With <code>000</code>, <code>exit</code> must be 7 (refused) or 28 (timeout). Any other value is not a pass: 6 means that the name
+was not found, and 52 or 56 that something accepted the connection. Stalwart itself must be up, which the
+public check shows.</p>
+<p>Any HTTP code from these three ports means that a path is open; <code>201</code> means that it also registers clients.
+Do not replace the encryption key until every result is as expected.</p>
+<p>To undo these steps, follow the <a href="stalwart-client-ip.html#rollback">rollback</a> of that page for the policy, and
+restore the old access rule.</p>
+<h2 id="pre-registered-clients-when-they-are-needed"><a class="header" href="#pre-registered-clients-when-they-are-needed">Pre-registered clients, when they are needed</a></h2>
+<p>Create these when tuna-auth or the GOA provider is ready to use them, not before. Neither can ask for <code>full</code>.</p>
+<pre><code class="language-bash"># tuna-auth: device sign-in, identity only.
+stalwart-cli create OAuthClient --json '{"clientId":"tuna-login","description":"Tuna login",
+  "redirectUris":{},"grantTypes":{"deviceCode":true,"refreshToken":true},"scopes":{}}'
+
+# GOA: browser sign-in. Any port on loopback matches; the path must match exactly.
+stalwart-cli create OAuthClient --json '{"clientId":"tuna-accounts","description":"Tuna Accounts",
+  "redirectUris":{"http://127.0.0.1/callback":true,"http://[::1]/callback":true},
+  "grantTypes":{"authorizationCode":true,"refreshToken":true},
+  "scopes":{"mail":true,"calendars":true,"contacts":true}}'
+</code></pre>
+<p>These are public clients: anyone can use the name <code>tuna-login</code> to start a device sign-in, and it shows as
+verified. The most they can get is the owner's identity, not mail or admin access.</p>
+<h2 id="review-this-when"><a class="header" href="#review-this-when">Review this when</a></h2>
+<ul>
+<li>Stalwart is upgraded: run every check on this page again.</li>
+<li>Stalwart <a href="identity-break-glass.html#if-bihar-is-gone-for-days">moves to karnataka</a>: port 8446 moves with it, so
+the access rule and the checks need the new address.</li>
+<li>Stalwart gains an initial access token for public clients, or a switch for anonymous registration.</li>
+<li>The GOA mail provider is ready.</li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../servers/home-k3s.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <i class="fa fa-angle-left"></i>
+                            </a>
+
+                            <a rel="next prefetch" href="../servers/stalwart-mail.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <i class="fa fa-angle-right"></i>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../servers/home-k3s.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <i class="fa fa-angle-left"></i>
+                    </a>
+
+                    <a rel="next prefetch" href="../servers/stalwart-mail.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <i class="fa fa-angle-right"></i>
+                    </a>
+            </nav>
+
+        </div>
+
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr.min.js"></script>
+        <script src="../mark.min.js"></script>
+        <script src="../searcher.js"></script>
+
+        <script src="../clipboard.min.js"></script>
+        <script src="../highlight.js"></script>
+        <script src="../book.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+    </div>
+    </body>
+</html>
