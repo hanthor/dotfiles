@@ -424,6 +424,8 @@ def main(argv=None):
     ap.add_argument("--days", type=int, default=14, help="test VMs offline longer than this are stale (default 14)")
     ap.add_argument("--k8s-days", type=int, default=None, help="report tag:k8s proxies offline longer than this (never delete them)")
     ap.add_argument("--source", choices=["auto", "api", "local"], default="auto")
+    ap.add_argument("--skip-unverifiable", action="store_true",
+                    help="with --apply: leave unverifiable k8s proxies alone and make the other changes")
     args = ap.parse_args(argv)
 
     if args.cmd == "release" and not args.name:
@@ -504,7 +506,7 @@ def main(argv=None):
         print("tailnet and inventory agree")
     if not args.apply or args.cmd == "audit":
         return 1 if count or plan["conflicts"] or plan["notes"] else 0
-    if "gc" in kinds and plan.get("gc_notes"):
+    if "gc" in kinds and plan.get("gc_notes") and not args.skip_unverifiable:
         print("error: k8s proxy ownership unverifiable; no changes made", file=sys.stderr)
         return 2
 
