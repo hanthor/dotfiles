@@ -298,3 +298,11 @@ def test_release_refuses_k8s_proxy_without_deleting_other_matches(fake_api, caps
     assert tailnet.main(["release", "lemonade"]) == 2
     assert api.deletes == []
     assert "ownership unverifiable" in capsys.readouterr().err
+
+
+def test_skip_unverifiable_applies_the_rest_and_keeps_k8s_proxies(fake_api):
+    api, _ = fake_api
+    api.devices = [api_device("lemonade", "proxy", tags=["tag:k8s"]),
+                   api_device("gate-old-vm", "candidate")]
+    assert tailnet.main(["gc", "--apply", "--k8s-days", "14", "--skip-unverifiable"]) == 0
+    assert api.deletes == ["candidate"]
