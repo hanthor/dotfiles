@@ -5,12 +5,14 @@ OAuth client. Its data is only on bihar's disk, in the PVCs `stalwart-config` an
 `stalwart-data`. [`scripts/backup-stalwart.sh`](https://github.com/hanthor/dotfiles/blob/master/scripts/backup-stalwart.sh)
 makes an encrypted copy elsewhere. Issue: [#505](https://github.com/hanthor/dotfiles/issues/505).
 
-> **Status (2026-12-24): not scheduled yet, and no restore has been tested.** Until
-> both are done, do not count on this backup. **RTO: not yet measured.**
+> **Status (2026-12-30): the schedule is in the repo, but no backup has run and no
+> restore has been tested.** Until both are done, do not count on this backup.
+> **RTO: not yet measured.** The remaining steps are [below](#remaining-steps).
 
 ## What a backup does
 
-1. Scales `deployment/stalwart` to zero. `stalwart --export` needs the store's lock,
+1. Waits until the cluster API answers, for at most 15 minutes. Then it scales
+   `deployment/stalwart` to zero. `stalwart --export` needs the store's lock,
    so **sign-in is down** from here until the export ends.
 2. Starts the pod `stalwart-backup` with the live server's image, volumes and
    tolerations, copies `config.json` and exports the store.
@@ -45,29 +47,72 @@ kubectl -n identity scale deployment/stalwart --replicas=1
 | `STALWART_BACKUP_DIR` | `~/.local/share/stalwart-backups` | Local copies |
 | `STALWART_BACKUP_KEEP` | `7` | Number of local copies |
 | `STALWART_BACKUP_MAX_AGE_HOURS` | `26` | Limit for `--check` |
+| `STALWART_BACKUP_API_WAIT_SECONDS` | `900` | How long to wait for the cluster API before the run fails |
 | `STALWART_NAMESPACE` | `identity` | |
 
-Keep the age identity (the private key) in Bitwarden only. The machine that makes
+Keep the age identity (the private key) in Bitwarden only, in the item `stalwart-backup age identity`. The machine that makes
 backups must not have it. Pre-authenticated requests expire: note the date in the
 Bitwarden item.
 
 ## Schedule
 
-- **Run it on karnataka, not bihar.** The local copies are then already off bihar, and
-  the check still runs when bihar is down.
-- Run the backup nightly, and `backup-stalwart.sh --check` as a **separate** job some
-  hours later. A backup job that never starts cannot report its own failure.
-- Give the backup job at least 6 minutes between `SIGTERM` and `SIGKILL`, so that it can
-  start Stalwart again: `terminationGracePeriodSeconds: 360` in a pod, or
-  `TimeoutStopSec=360` in a systemd unit. The defaults (30 and 90 seconds) can be too short.
-- It needs `kubectl`, `jq`, `age`, `curl`, `flock`, GNU coreutils and findutils.
-- In the cluster, its service account needs these permissions in `identity`:
-  `get`, `list` and `watch` on deployments; `get`, `patch` and `update` on
-  `deployments/scale`; `get`, `list`, `watch`, `create` and `delete` on pods; `get` and
-  `create` on `pods/exec`.
-- If Flux manages `replicas`, a reconcile can start Stalwart during the backup. The
-  store's lock protects the data, but the export can fail. Remove `replicas` from the
-  manifest in git to prevent this.
+`stalwart_backup: true` in `host_vars/karnataka.yml` makes the `system-services`
+unit install the script as `~/.local/bin/backup-stalwart.sh`, turn on user linger and
+enable two user timers. karnataka, not bihar, so that the local copies are already off
+bihar and the check still runs when bihar is down.
+
+| Timer | When (host time) | Runs |
+|---|---|---|
+| `stalwart-backup.timer` | 03:00 | `backup-stalwart.sh` |
+| `stalwart-backup-check.timer` | 09:00 | `backup-stalwart.sh --check`, a separate job: a backup that never starts cannot report its own failure |
+
+Both timers are `Persistent=true`, so a run that was missed while karnataka was off
+starts at boot. The backup then waits for the cluster API, and a check that is due at
+the same time waits for the backup to finish. Both services are **skipped while
+`~/.config/stalwart-backup.env` does not exist**: Stalwart is not scaled down and no
+alert is sent. They use `~/.kube/config-karnataka-k3s` (from the [kube unit](../roles/kube.md)).
+The backup service has `TimeoutStartSec=8h`, and `TimeoutStopSec=360` so that a stopped
+job can start Stalwart again.
+
+A secret-enabled apply writes the env file (mode 0600) from the Bitwarden item
+`stalwart-backup`. If the vault is locked, secrets are disabled, or the item is missing
+or incomplete, the apply leaves the file as it is and does not fail. So to stop the
+backup, turn off the timers; to stop it for good, also set the variable to `false`:
+
+```bash
+systemctl --user disable --now stalwart-backup.timer stalwart-backup-check.timer
+```
+
+The script needs `kubectl`, `jq`, `age`, `curl`, `flock`, GNU coreutils and findutils.
+The homebrew unit installs the first three from `core_brews`; the OS has the others.
+
+If Flux manages `replicas`, a reconcile can start Stalwart during the backup. The
+store's lock protects the data, but the export can fail. Remove `replicas` from the
+manifest in git to prevent this.
+
+### Remaining steps
+
+1. Create the age key pair (`age-keygen`) on a computer that is not karnataka, and the
+   write-only upload URL (an Oracle pre-authenticated request that ends in `/o/`).
+2. Store them in Bitwarden, with the webhook. Make an item named `stalwart-backup` with
+   three custom fields: `STALWART_BACKUP_AGE_RECIPIENT` (the `age1…` **public** key),
+   `STALWART_BACKUP_UPLOAD_URL` and `DISCORD_WEBHOOK_URL`. Put the private key in a
+   **separate** item, `stalwart-backup age identity`, and note when the URL expires.
+3. On karnataka, run a secret-enabled apply: `just apply`. Then
+   `ls -l ~/.config/stalwart-backup.env` must show the file with mode `-rw-------`.
+4. Start the backup once. **Sign-in is down during the export.** Then confirm that the
+   log ends in `ok:` and that the archive is in the bucket:
+
+   ```bash
+   systemctl --user start stalwart-backup.service
+   journalctl --user -u stalwart-backup.service -n 50
+   ```
+
+5. Run the [restore drill](#restore-into-a-scratch-namespace) with that archive and
+   record the RTO.
+
+Step 3 turns the services on. From then until the first backup, the 09:00 check reports
+that there is no backup.
 
 ## Restore into a scratch namespace
 

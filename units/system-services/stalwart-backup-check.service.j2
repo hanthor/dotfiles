@@ -1,0 +1,12 @@
+[Unit]
+Description=Check that a recent Stalwart backup exists
+# If both catch up after a reboot, check only when the backup has finished.
+After=stalwart-backup.service
+ConditionPathExists=%h/.config/stalwart-backup.env
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/stalwart-backup.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:{{ brew_prefix }}/bin
+Environment=KUBECONFIG=%h/.kube/config-karnataka-k3s
+ExecStart=%h/.local/bin/backup-stalwart.sh --check

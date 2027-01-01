@@ -1,0 +1,14 @@
+[Unit]
+Description=Back up Stalwart, the identity provider
+ConditionPathExists=%h/.config/stalwart-backup.env
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/stalwart-backup.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:{{ brew_prefix }}/bin
+Environment=KUBECONFIG=%h/.kube/config-karnataka-k3s
+ExecStart=%h/.local/bin/backup-stalwart.sh
+# The export, the copy and the upload (with retries) can take hours.
+TimeoutStartSec=8h
+# Time to scale Stalwart back up before SIGKILL.
+TimeoutStopSec=360
