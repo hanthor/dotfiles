@@ -3,7 +3,7 @@
 # Usage: scripts/run-units.sh [--no-secrets] [--tags a,b]
 set -uo pipefail
 
-ALL_UNITS="sudo sshd apk-packages termux-packages homebrew flatpak chezmoi fonts omp atuin shell-ai ssh-keys ssh-mesh github kube forgejo-registry tailscale bluefin gnome zen-browser browser-fxa beeper-login pipewire-audio syncthing laptop-services system-services osquery server-hardening retired-services proxy tailscale-cert bst-dashboard resilience fleet-facts"
+ALL_UNITS="sudo sshd apk-packages termux-packages homebrew flatpak chezmoi fonts omp local-llm atuin shell-ai ssh-keys ssh-mesh github kube forgejo-registry tailscale bluefin gnome zen-browser browser-fxa beeper-login pipewire-audio syncthing laptop-services system-services osquery server-hardening retired-services proxy tailscale-cert bst-dashboard resilience fleet-facts"
 tasks_for_tag() { case "$1" in
   system) echo "sudo sshd apk-packages termux-packages retired-services server-hardening" ;;
   sudo) echo sudo ;;
@@ -14,7 +14,7 @@ tasks_for_tag() { case "$1" in
   termux) echo termux-packages ;;
   homebrew) echo homebrew ;;
   flatpak) echo flatpak ;;
-  dotfiles) echo "chezmoi fonts omp atuin shell-ai" ;;
+  dotfiles) echo "chezmoi fonts omp local-llm atuin shell-ai" ;;
   shell) echo "chezmoi fonts atuin shell-ai" ;;
   fonts) echo fonts ;;
   git|neovim|editor) echo chezmoi ;;
@@ -27,7 +27,8 @@ tasks_for_tag() { case "$1" in
   kube) echo kube ;;
   forgejo|registry) echo forgejo-registry ;;
   tailscale) echo tailscale ;;
-  omp) echo omp ;;
+  omp) echo "omp local-llm" ;;
+  local_llm) echo local-llm ;;
   desktop) echo "flatpak bluefin gnome zen-browser browser-fxa beeper-login pipewire-audio" ;;
   bluefin) echo bluefin ;;
   gnome) echo gnome ;;
@@ -133,7 +134,8 @@ for unit in chezmoi bluefin gnome; do
 done
 zen_ok=1; run_stage zen-browser || { zen_ok=0; rc=1; }
 
-later=(fonts omp atuin shell-ai kube forgejo-registry beeper-login pipewire-audio syncthing laptop-services system-services osquery server-hardening retired-services bst-dashboard)
+run_stage omp || rc=1
+later=(fonts atuin shell-ai kube forgejo-registry beeper-login pipewire-audio syncthing laptop-services system-services osquery server-hardening retired-services bst-dashboard)
 if [ "$zen_ok" = 1 ]; then
   later+=(browser-fxa)
 elif selected browser-fxa; then
@@ -155,6 +157,8 @@ fi
 # race server-hardening's /swapfile handling, and its user-systemd reloads
 # should not interleave with laptop/system-services.
 run_stage "${later[@]}" || rc=1
+# local-llm edits omp's config, so it runs after omp.
+run_stage local-llm || rc=1
 run_stage resilience || rc=1
 run_stage fleet-facts || rc=1
 exit "$rc"

@@ -4,21 +4,30 @@
 #
 #   ./deploy.sh <vps-tailnet-ip-or-host> [ssh-user]  full deploy (idempotent)
 #   ./deploy.sh --render-only <dir>               write the rendered configs to <dir> and stop
+#   ./deploy.sh --render-only <dir> --stalwart    the same, plus Stalwart sign-in in spindle.toml (#501)
 #
 # A full deploy needs a host whose store is already in place (data/.restored); see README.md.
 # Secrets are read from the age-encrypted cluster-state into a private temp directory, then copied
-# into /srv/spindle (0700); they are never printed or committed. No ESS chart or workload runs here.
+# into /srv/spindle (0700); they are never printed or committed. The Stalwart client secret comes
+# from Bitwarden. No ESS chart or workload runs here.
 set -euo pipefail
 
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BK="${BACKUP_DIR:-$HOME/backups/tunaos-aws-2026-10-25}"
 STATE="$BK/cluster-state.himachal.tar.gz.age"
+STALWART_ITEM="spindle-stalwart-oidc" # Bitwarden login; password = secret of the OAuth client `spindle`
 export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
 
 render_only=""
 if [ "${1:-}" = "--render-only" ]; then render_only="${2:?usage: --render-only <dir>}"; fi
+stalwart=""
+if [ -n "$render_only" ] && [ $# -eq 3 ] && [ "$3" = "--stalwart" ]; then
+  stalwart=1
+elif [[ " $* " == *" --stalwart "* ]] || { [ -n "$render_only" ] && [ $# -gt 2 ]; }; then
+  echo "usage: --render-only <dir> [--stalwart]; --stalwart cannot deploy" >&2; exit 2
+fi
 vps="${1:-}"; user="${2:-ubuntu}"
-[ -n "$render_only" ] || [ -n "$vps" ] || { sed -n '2,10p' "$0"; exit 2; }
+[ -n "$render_only" ] || [ -n "$vps" ] || { sed -n '2,12p' "$0"; exit 2; }
 
 [ -f "$STATE" ] || { echo "missing $STATE" >&2; exit 1; }
 for t in age yq jq tar; do command -v "$t" >/dev/null || { echo "need $t" >&2; exit 1; }; done
@@ -44,8 +53,18 @@ jq -n --rawfile secret "$out/livekit.secret" '{"keys":{"matrix-rtc": $secret}}' 
 yq eval-all 'select(fileIndex == 0) * select(fileIndex == 1)' "$KIT/livekit.yaml" "$work/livekit-keys.yaml" > "$out/livekit.yaml"
 yq '.' "$out/livekit.yaml" > /dev/null
 
-cp "$KIT/compose.yaml" "$KIT/Caddyfile" "$out/"
+cp "$KIT/compose.yaml" "$out/"
 cp "$KIT/spindle.base.toml" "$out/spindle.toml"
+# Caddy mounts the directory caddy-etc/ at /etc/caddy (#513).
+mkdir -p "$out/caddy-etc" && cp "$KIT/Caddyfile" "$out/caddy-etc/Caddyfile"
+if [ -n "$stalwart" ]; then
+  # Spindle stays the issuer and signs users in through Stalwart; its own password login stays on.
+  BW_SESSION="$("$KIT/../../../../scripts/bw-unlock.sh")" bw get password "$STALWART_ITEM" \
+    > "$out/stalwart-client.secret" || true
+  grep -q . "$out/stalwart-client.secret" ||
+    { rm -f "$out/spindle.toml"; echo "no password in Bitwarden item $STALWART_ITEM (new item? run bw sync)" >&2; exit 1; }
+  { printf '\n'; cat "$KIT/spindle.stalwart.toml"; } >> "$out/spindle.toml"
+fi
 python3 - "$out/spindle.toml" <<'PY'
 import sys, tomllib
 tomllib.load(open(sys.argv[1], "rb"))
@@ -71,11 +90,16 @@ rsh 'test -f /srv/spindle/data/.restored' ||
 # are 0644; the secrets stay private because /srv/spindle itself is 0700 for the ssh user.
 rsh 'chmod 700 /srv/spindle'
 # The live files may hold settings the kit lacks; keep a copy of each before the rsync replaces it.
-rsh 'cd /srv/spindle && ts=$(date -u +%Y%m%dT%H%M%SZ) && for f in compose.yaml Caddyfile spindle.toml; do if [ -f "$f" ]; then cp -p "$f" "$f.bak-$ts" || exit 1; fi; done'
+rsh 'cd /srv/spindle && ts=$(date -u +%Y%m%dT%H%M%SZ) && for f in compose.yaml caddy-etc/Caddyfile spindle.toml; do if [ -f "$f" ]; then cp -p "$f" "$f.bak-$ts" || exit 1; fi; done'
 rsync -a -e "ssh ${ssh_opts[*]}" --chmod=D755,F644 "$out/" "$user@$vps:/srv/spindle/"
+# /srv/spindle/Caddyfile is a link to the mounted file, so an edit there reaches Caddy. A regular file
+# left by an older kit (it may hold live routes) is kept as Caddyfile.bak-<time>.
+rsh 'cd /srv/spindle && { [ -L Caddyfile ] || [ ! -e Caddyfile ] || mv Caddyfile "Caddyfile.bak-$(date -u +%Y%m%dT%H%M%S)"; } && ln -sfn caddy-etc/Caddyfile Caddyfile'
 
 # ── run ───────────────────────────────────────────────────────────────────
 rsh 'cd /srv/spindle && docker compose pull && docker compose up -d && docker compose restart caddy spindle'
+rsh 'cd /srv/spindle && docker compose exec -T caddy cat /etc/caddy/Caddyfile | cmp - caddy-etc/Caddyfile' ||
+  { echo "Caddy does not see /srv/spindle/caddy-etc/Caddyfile; check the caddy service and its mount" >&2; exit 1; }
 echo "up. Point matrix.reilly.asia, auth.reilly.asia, and call.reilly.asia to 92.5.82.232; keep the reilly.asia Worker domain unchanged, then:"
 echo "  curl https://matrix.reilly.asia/_matrix/client/versions"
 echo "  curl https://auth.reilly.asia/.well-known/openid-configuration"

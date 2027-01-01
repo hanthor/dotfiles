@@ -27,10 +27,12 @@ PROMPT = "NODE_SMOKE_PROMPT> "
 # Utah ships sudo-rs ("[sudo: authenticate] Password:"); C sudo's prompt is still accepted.
 SUDO_PROMPT = r"\[sudo(?:\] password for [^\r\n]*|: [^\]\r\n]+\] [^\r\n]*):"
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+# Titles of the multi-boot menu entries.
+RECIPE = Path(__file__).with_name("tacklebox") / "recipe.json"
 
 
 class VM:
-    def __init__(self, args, node, *, live=False, lan_port=None, outbound=False):
+    def __init__(self, args, node, *, live=False, iso=None, lan_port=None, outbound=False):
         self.node = node
         self.artifacts = args.artifacts
         self.child = None
@@ -54,7 +56,7 @@ class VM:
                 "-netdev", f"user,id=nat,restrict={'off' if lan_port or outbound else 'on'}",
                 "-device", "virtio-net-pci,netdev=nat"]
         if live:
-            qemu += ["-cdrom", str(args.artifacts / f"{node}-installer.iso"), "-boot", "order=d"]
+            qemu += ["-cdrom", str(iso or args.artifacts / f"{node}-installer.iso"), "-boot", "order=d"]
         else:
             qemu += ["-boot", "order=c"]
         if lan_port:
@@ -366,14 +368,39 @@ def section(output, marker):
     return match.group(1)
 
 
+def select_boot_entry(vm, node):
+    """Boot the node's entry from the multi-boot systemd-boot menu on serial.
+
+    The position comes from the drawn menu: systemd-boot orders entries by
+    sort-key, which puts Tacklebox's default entry last, not by recipe order.
+    Raising leaves the caller to kill the VM before the default entry installs.
+    """
+    entries = {env["title"]: env["id"] for env in json.loads(RECIPE.read_text())["bootable_environments"]}
+    pattern = "|".join(map(re.escape, entries))
+    drawn = []
+    while len(drawn) < len(entries):
+        # The whole menu is drawn at once; only its first line waits for firmware.
+        if vm.child.expect([pattern, pexpect.TIMEOUT, pexpect.EOF], timeout=5 if drawn else 120) != 0:
+            raise RuntimeError(f"{node}: multi-boot boot menu not seen on the serial console "
+                               f"(entries found: {drawn}); not booting the default entry")
+        entry = entries[vm.child.match.group(0)]
+        if entry not in drawn:
+            drawn.append(entry)
+    # The first key stops the countdown. Up does not wrap, so this reaches the top.
+    for key in ["\x1b[A"] * len(drawn) + ["\x1b[B"] * drawn.index(node) + ["\r"]:
+        vm.send(key)
+
+
 def install(args):
     node = args.node
     hostname = "starter-smoke" if node == "starter" else node
-    iso = args.artifacts / f"{node}-installer.iso"
+    iso = args.multiboot_iso or args.artifacts / f"{node}-installer.iso"
     if not iso.is_file():
         raise RuntimeError(f"Missing installer ISO: {iso}")
-    vm = VM(args, node, live=True)
+    vm = VM(args, node, live=True, iso=args.multiboot_iso)
     try:
+        if args.multiboot_iso:
+            select_boot_entry(vm, node)
         vm.child.expect("Run: bootc-installer-tui", timeout=420)
         vm.child.expect(r"(?m)[^\r\n]*# ")
         vm.root_prompt()
@@ -381,6 +408,8 @@ def install(args):
         media = json.loads(section(output, "MEDIA"))
         if media["image"] != PAYLOAD:
             raise RuntimeError("Installer must use its embedded offline OCI payload")
+        if args.multiboot_iso and not re.search(rf"/home-k8s-{node}(?:[:@]|$)", media["targetImgref"]):
+            raise RuntimeError(f"Booted media tracks {media['targetImgref']!r}, not the {node} profile")
         if node == "starter" and not re.fullmatch(r"ghcr\.io/[^/]+/home-k8s-starter:testing", media["targetImgref"]):
             raise RuntimeError("Starter media must track its canonical GHCR starter image")
         (args.artifacts / f"{node}-media.json").write_text(json.dumps(media, indent=2) + "\n")
@@ -601,6 +630,8 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     installer = commands.add_parser("install")
     installer.add_argument("node", choices=("starter", "bihar", "karnataka"))
+    installer.add_argument("--multiboot-iso", type=Path, metavar="PATH",
+                           help="Boot the node's menu entry of this multi-boot ISO instead of <node>-installer.iso")
     commands.add_parser("cluster")
     switcher = commands.add_parser("switch-starter", help="Switch the TUI-installed starter, reboot, and verify persistent state")
     switcher.add_argument("--image", required=True, help="Exact target registry image reference")
@@ -613,6 +644,8 @@ def main():
         if "/" not in args.image or args.image.startswith("-") or any(character.isspace() for character in args.image):
             parser.error("--image must be a fully qualified registry image reference")
     args.artifacts = args.artifacts.resolve()
+    if getattr(args, "multiboot_iso", None):
+        args.multiboot_iso = args.multiboot_iso.resolve()
     args.artifacts.mkdir(parents=True, exist_ok=True)
     if args.accel == "kvm" and not os.access("/dev/kvm", os.R_OK | os.W_OK):
         parser.error("KVM requested but /dev/kvm is unavailable; select a KVM runner or explicitly use --accel tcg")

@@ -32,6 +32,7 @@
   - [Bihar](servers/bihar.md)
     - [Upgrade Stalwart](servers/stalwart-upgrade.md)
     - [Stalwart client IPs and auto-ban](servers/stalwart-client-ip.md)
+    - [Stalwart backup and restore](servers/stalwart-backup.md)
     - [Stalwart administrator hardening](servers/stalwart-admin-hardening.md)
     - [Stalwart token policy](servers/stalwart-token-policy.md)
     - [Stalwart brand](servers/stalwart-brand.md)
@@ -81,6 +82,7 @@
 - [shell_atuin (chezmoi + unit)](roles/shell_atuin.md)
 - [shell_ai (unit)](roles/shell_ai.md)
 - [omp (unit)](roles/omp.md)
+- [local-llm (unit)](roles/local-llm.md)
 - [git (chezmoi)](roles/git.md)
 - [neovim (chezmoi)](roles/neovim.md)
 

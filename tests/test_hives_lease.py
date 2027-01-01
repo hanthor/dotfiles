@@ -41,6 +41,14 @@ esac
 '''
 
 
+# The container sees the host Caddyfile, unless FAKE_CADDY_SEES names a stale one.
+DOCKER = LOG + r'''
+case "$*" in
+  *"cat /etc/caddy/Caddyfile") cat "${FAKE_CADDY_SEES:-$HIVE_FAILOVER_CADDYFILE}" ;;
+esac
+'''
+
+
 @pytest.fixture
 def env(stub_env, tmp_path):
     bindir, e = stub_env
@@ -49,7 +57,7 @@ def env(stub_env, tmp_path):
     e["FAKE_LOG"] = str(log)
     write_stub(bindir, "curl", CURL)
     write_stub(bindir, "ssh", SSH)
-    write_stub(bindir, "docker", LOG)
+    write_stub(bindir, "docker", DOCKER)
     write_stub(bindir, "logger", LOG)
     write_stub(bindir, "sleep", LOG)
     write_stub(bindir, "podman", LOG + 'echo "${FAKE_PODMAN_PS:-}" | tr " " "\\n" | grep .\n')
@@ -138,6 +146,44 @@ def test_failover_pending_old_stopped_activates(fo):
     assert "100.66.158.127:3104" in caddy.read_text()
     assert "100.103.44.48" not in caddy.read_text()
     assert not (state / "pending").exists()
+    # Reload from the directory mount, not from a copy (#513).
+    assert any(l.endswith("--config /etc/caddy/Caddyfile") for l in calls(log, "docker"))
+    assert not calls(log, "docker cp")
+    assert "hives now active" in ntfy(log)[-1]
+
+
+def pending_move(state):
+    (state / "active").write_text("none\n")
+    (state / "pending").write_text("karnataka\n")
+    (state / "down_since").write_text(ago(6))
+
+
+def test_failover_stale_container_caddyfile_no_reload_and_alerts(fo, tmp_path):
+    e, log, state, _ = fo
+    pending_move(state)
+    stale = tmp_path / "stale"
+    stale.write_text("stale\n")
+    e.update(FAKE_RUNNING_bihar="0", FAKE_CADDY_SEES=str(stale))
+    run("hive-failover", e, "check")
+    assert lease(state) == "karnataka"
+    assert not any("reload" in l for l in calls(log, "docker"))
+    assert "Caddy was not switched" in ntfy(log)[-1]
+
+
+def test_failover_missing_caddyfile_is_not_created_empty(fo):
+    e, log, state, caddy = fo
+    pending_move(state)
+    caddy.unlink()
+    e["FAKE_RUNNING_bihar"] = "0"
+    run("hive-failover", e, "check")
+    assert not caddy.exists()
+    assert not any("reload" in l for l in calls(log, "docker"))
+    assert "Caddy was not switched" in ntfy(log)[-1]
+
+
+def test_failover_default_caddyfile_is_in_the_mounted_directory():
+    script = (HIVES / "hive-failover").read_text()
+    assert "HIVE_FAILOVER_CADDYFILE:-/srv/spindle/caddy-etc/Caddyfile}" in script
 
 
 def test_failover_pending_old_still_running_waits(fo):

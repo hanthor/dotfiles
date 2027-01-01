@@ -63,6 +63,7 @@ enabledModels:
   - openrouter/*
   - local/*
   - lemonade/*
+  - karnataka/* # units/local-llm
   - web/*
   - workers-ai/* # provider and `free` chain: workers-ai.yml
 disabledProviders:

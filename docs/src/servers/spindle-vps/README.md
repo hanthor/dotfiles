@@ -69,10 +69,14 @@ cd ~/.local/share/dotfiles/docs/src/servers/spindle-vps   # a checkout of this b
 ```
 
 It renders the LiveKit secret from `cluster-state.himachal.tar.gz.age`, backs up the host's
-`compose.yaml`, `Caddyfile` and `spindle.toml` as `<name>.bak-<UTC time>`, copies the kit to
+`compose.yaml`, `caddy-etc/Caddyfile` and `spindle.toml` as `<name>.bak-<UTC time>`, copies the kit to
 `/srv/spindle` and starts the stack. It stops before changing anything on a host without
 `/srv/spindle/data/.restored`. It restarts Spindle and Caddy, causing an interruption. Nothing secret
 is printed or committed.
+
+Caddy mounts the directory `/srv/spindle/caddy-etc` at `/etc/caddy`, so the live Caddyfile is
+`caddy-etc/Caddyfile`. The script links `/srv/spindle/Caddyfile` to it, keeps a regular file that was
+there as `Caddyfile.bak-<time>`, and fails if the container does not see the host file.
 
 **Compare before a full deploy.** The live `Caddyfile` and `spindle.toml` may hold settings that the
 kit lacks, and the deploy replaces both. Render with `--render-only`, compare with the files on the
@@ -95,6 +99,41 @@ Commit `aacffe6` is the last one whose `deploy.sh` renders the MAS configuration
 
 After the store is restored to `/srv/spindle/data`, owned by uid 1000, and the accounts are imported,
 create `/srv/spindle/data/.restored` and run `deploy.sh`. Do not restore old data over live data.
+
+### Stalwart sign-in (prototype, #501)
+
+```bash
+./deploy.sh --render-only /tmp/r --stalwart
+```
+
+This renders a `spindle.toml` in which Spindle is the issuer (`https://auth.reilly.asia/`) and offers
+sign-in through Stalwart (`https://id.reilly.asia`), from [`spindle.stalwart.toml`](spindle.stalwart.toml).
+Password login stays on. The client secret comes from the password of the Bitwarden login
+`spindle-stalwart-oidc` and goes to `stalwart-client.secret`, not into the TOML.
+The flag works only with `--render-only`. The other rendered files are the same as without it.
+
+Rollout, by an operator:
+
+1. Copy the secret of the Stalwart OAuth client `spindle` (Kubernetes Secret `identity/oidc-spindle`) into
+   the Bitwarden login `spindle-stalwart-oidc`, then run `bw sync` and the command above.
+2. Upgrade Spindle to v0.1.12 or later, which has the admin `external_ids`
+   ([tuna-os/spindle#1243](https://github.com/tuna-os/spindle/pull/1243)).
+3. Copy `stalwart-client.secret` to `/srv/spindle/`, readable by uid 1000, and mount it read-only at
+   `/etc/spindle/stalwart-client.secret` in the live `compose.yaml`. Add the `[[auth.upstream_oidc]]`
+   block to the live `spindle.toml`, and compare its `[auth]` table with the rendered one. Recreate the
+   `spindle` container.
+4. Before anyone uses the new button, link the owner's account. `<sub>` is Stalwart's numeric account
+   id, not the email address. The list replaces all upstream links of the account:
+
+   ```bash
+   curl -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+     https://matrix.reilly.asia/_synapse/admin/v2/users/@james:reilly.asia \
+     -d '{"external_ids":[{"auth_provider":"stalwart","external_id":"<sub>"}]}'
+   ```
+
+5. Test a throwaway Stalwart account first. Its description in Stalwart becomes the Matrix localpart, so
+   use a valid one, such as `sso-test`. Then test `@james`, and then a password login.
+6. Delete the rendered directory.
 
 ## 2b. Join the tailnet and lock down
 
