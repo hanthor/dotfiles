@@ -1,0 +1,30 @@
+{
+  "OidcProvider": {
+    "accessTokenExpiry": 900000,
+    "refreshTokenExpiry": 1209600000,
+    "idTokenExpiry": 300000,
+    "userCodeExpiry": 600000,
+    "authCodeExpiry": 600000,
+    "clientMetadataDocuments": "disabled"
+  },
+  "Http": {
+    "rateLimitAnonymous": {"count": 60, "period": 60000},
+    "rateLimitAuthenticated": {"count": 300, "period": 60000}
+  },
+  "OAuthClient": {
+    "frappe-life": {
+      "description": "Frappe life hub (bihar)",
+      "grantTypes": {"authorizationCode": true, "refreshToken": true},
+      "scopes": {},
+      "postLogoutRedirectUris": {},
+      "redirectHost": "life.home.reilly.asia"
+    },
+    "spindle": {
+      "description": "Matrix (reilly.asia)",
+      "grantTypes": {"authorizationCode": true, "refreshToken": true},
+      "scopes": {},
+      "postLogoutRedirectUris": {},
+      "redirectHost": "auth.reilly.asia"
+    }
+  }
+}
