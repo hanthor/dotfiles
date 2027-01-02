@@ -25,7 +25,7 @@ all:
     # Android/bionic libc — no root, no systemd, no Homebrew. Package
     # management goes through units/termux-packages.sh, gated on this group.
     termux:
-      ansible_host: 100.115.116.35
+      ansible_host: 100.99.183.125
       ansible_port: 8022
       ansible_user: u0_a372
       ansible_connection: ssh
@@ -34,10 +34,9 @@ all:
       ansible_host: localhost
       ansible_connection: local
     kerala:
-      ansible_host: 100.96.124.92
+      ansible_host: 100.77.10.64
       ansible_user: james
       ansible_connection: ssh
-      tailnet_name: kerala-1
     vm:
       ansible_host: localhost
       ansible_connection: local
@@ -64,7 +63,6 @@ all:
       ansible_host: 100.79.182.70
       ansible_user: james
       ansible_connection: ssh
-      tailnet_name: himachal-1
     dilli:
       ansible_host: dilli
       ansible_user: james

@@ -1,0 +1,52 @@
+name: Tailnet name cleanup
+
+# Daily `tailnet.py sync --apply`: delete offline duplicates and stale test
+# VMs, rename `host-1` back to `host`. Does nothing until the repository secret
+# TS_OAUTH_CLIENT_SECRET exists. This repo and its logs are public, so device
+# names and addresses are never printed, only counts.
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Make the changes (off = dry run)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tailnet-sync
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Sync tailnet names
+        env:
+          TS_OAUTH_CLIENT_SECRET: ${{ secrets.TS_OAUTH_CLIENT_SECRET }}
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
+        run: |
+          if [ -z "$TS_OAUTH_CLIENT_SECRET" ]; then
+            echo "::notice::TS_OAUTH_CLIENT_SECRET is not set; nothing to do"
+            exit 0
+          fi
+          args=(sync --source api --skip-unverifiable)
+          [ "$APPLY" = true ] && args+=(--apply)
+          out="$RUNNER_TEMP/tailnet.log"
+          rc=0
+          python3 scripts/tailnet.py "${args[@]}" >"$out" 2>&1 || rc=$?
+          count() { grep -cE "^$1 " "$out" || true; }
+          echo "planned: $(count delete) delete, $(count rename) rename, $(count conflict) conflict, $(count note) note"
+          echo "done: $(count deleted) deleted, $(count renamed) renamed, $(count FAILED) failed"
+          # A dry run exits 1 when there is something to do.
+          if [ "$rc" -gt 1 ] || { [ "$APPLY" = true ] && [ "$rc" -ne 0 ]; }; then
+            echo "::error::tailnet sync failed (exit $rc); run \`just tailnet-audit\` on a fleet machine"
+            exit 1
+          fi
